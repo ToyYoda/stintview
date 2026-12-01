@@ -2,6 +2,10 @@
 
 Alle veröffentlichten Versionen, neueste zuerst. Installer und Updates: [GitHub Releases](https://github.com/ToyYoda/stintview/releases) – die App aktualisiert sich selbst.
 
+## 0.27.3 – 01.12.2026
+
+- **Recenter-Knopf trotz HidHide festlegen:** Wer sein Lenkrad mit HidHide vor anderen Programmen versteckt, konnte den Lenkradknopf bei „Recenter mit iRacing koppeln“ nicht festlegen, auch wenn StintView in HidHide freigegeben war. Jetzt erkennt StintView den Knopf auch auf einem zweiten Weg, bei dem die Freigabe greift. Danach StintView einmal ganz beenden (Tray-Symbol → Beenden) und neu starten.
+
 ## 0.27.2 – 23.11.2026
 
 - **Anzeigen kurz leer, Sprit-Panel oft ohne Daten:** iRacing liefert etwa einmal pro Minute einen leeren Datensatz. StintView hielt ihn für eine neue Session: Die Anzeigen waren dann kurz leer („Noch keine Daten“), und das Sprit-Panel verlor seine gemessenen Runden. Solche Datensätze werden jetzt übergangen.
