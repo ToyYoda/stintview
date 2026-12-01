@@ -47,6 +47,8 @@ const HidD_GetProductString = hid.func('bool HidD_GetProductString(intptr_t h, u
 const joyGetNumDevs = winmm.func('uint32_t joyGetNumDevs()');
 const joyGetDevCapsW = winmm.func('uint32_t joyGetDevCapsW(uintptr_t id, _Out_ JOYCAPSW *caps, uint32_t size)');
 const joyGetPosEx = winmm.func('uint32_t joyGetPosEx(uint32_t id, _Inout_ JOYINFOEX *info)');
+const advapi32 = koffi.load('advapi32.dll');
+const RegGetValueW = advapi32.func('int32_t RegGetValueW(intptr_t hkey, const char16_t *subKey, const char16_t *value, uint32_t flags, void *type, uint8_t *data, _Inout_ uint32_t *size)');
 
 const HWND_MESSAGE = -3;
 const RIDEV_INPUTSINK = 0x100, RIDEV_REMOVE = 0x1;
@@ -150,11 +152,65 @@ function pollJoystick() {
   joy.primed = true; // a button held when watching starts isn't a press
 }
 
+// Learning also through the joystick API: tools like HidHide hide a wheel from Raw Input
+// (Windows reads it there, not StintView) even when StintView.exe is on their allow list –
+// the joystick API is read inside StintView.exe, so the allow list counts.
+
+/** While learning: [{ id, vid, pid, buttons, primed }] of all joysticks. */
+let joyLearn = null;
+
+const hex4 = (n) => n.toString(16).padStart(4, '0');
+
+/** Name Windows shows in the game controller settings, else the winmm name, else VID/PID. */
+function joystickName(vid, pid, pname) {
+  const vp = `VID_${hex4(vid).toUpperCase()}&PID_${hex4(pid).toUpperCase()}`;
+  // Same device seen through Raw Input: its HID product string.
+  for (const d of devices.values()) if (d.name.includes(vp.toLowerCase())) return productName(d.path);
+  for (const hkey of [0x80000001 /* HKCU */, 0x80000002 /* HKLM */]) {
+    const buf = Buffer.alloc(512), size = [buf.length];
+    const key = `System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Joystick\\OEM\\${vp}`;
+    if (RegGetValueW(hkey, key, 'OEMName', 0x2 /* RRF_RT_REG_SZ */, null, buf, size) === 0) {
+      const text = buf.toString('utf16le', 0, size[0]).replace(/\0.*$/s, '').trim();
+      if (text) return text;
+    }
+  }
+  return pname && !/^microsoft/i.test(pname) ? pname : vp;
+}
+
+function startJoyLearn() {
+  joyLearn = [];
+  const caps = {};
+  const n = Math.min(joyGetNumDevs(), 16);
+  for (let id = 0; id < n; id++) {
+    if (joyGetDevCapsW(id, caps, koffi.sizeof(JOYCAPSW)) !== JOYERR_NOERROR) continue;
+    const pname = String.fromCharCode(...caps.szPname).replace(/\0.*$/s, '');
+    joyLearn.push({ id, vid: caps.wMid, pid: caps.wPid, pname, buttons: 0, primed: false });
+  }
+  send({ t: 'log', text: `learning: ${joyLearn.length} joystick(s) through the joystick API` });
+}
+
+function pollJoyLearn() {
+  if (!joyLearn || mode !== 'learn') return;
+  const info = { dwSize: koffi.sizeof(JOYINFOEX), dwFlags: JOY_RETURNBUTTONS };
+  for (const j of joyLearn) {
+    if (joyGetPosEx(j.id, info) !== JOYERR_NOERROR) continue;
+    const pressed = info.dwButtons & ~j.buttons;
+    j.buttons = info.dwButtons;
+    if (!j.primed) { j.primed = true; continue; } // held when learning started (switches that stay on)
+    if (!pressed) continue;
+    const button = Math.clz32(0) - Math.clz32(pressed & -pressed); // lowest new bit, 1-based
+    // No HID path here: the device string carries VID/PID, which is all watching needs.
+    return learned({ kind: 'button', device: `joy:vid_${hex4(j.vid)}&pid_${hex4(j.pid)}`, button,
+      name: `${joystickName(j.vid, j.pid, j.pname)} – ${button}` });
+  }
+}
+
 /** What to listen to for the current mode and binding. */
 function updateSources() {
   const learning = mode === 'learn';
   const viaJoystick = !learning && mode === 'watch' && setupJoystick();
   if (learning || mode !== 'watch') joy = null;
+  if (learning) { if (!joyLearn) startJoyLearn(); } else joyLearn = null;
   setRawInput(KEYBOARD, learning || (mode === 'watch' && binding?.kind === 'key'));
   setRawInput(CONTROLLERS, learning || (mode === 'watch' && binding?.kind === 'button' && !viaJoystick));
   if (mode === 'watch' && binding?.kind === 'button') {
@@ -291,7 +347,7 @@ function pump() {
   }
 }
 const timer = setInterval(pump, POLL_MS);
-const joyTimer = setInterval(pollJoystick, JOY_POLL_MS);
+const joyTimer = setInterval(() => { pollJoystick(); pollJoyLearn(); }, JOY_POLL_MS);
 
 process.parentPort.on('message', (e) => {
   const m = e.data;
