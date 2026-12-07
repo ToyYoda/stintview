@@ -2,6 +2,10 @@
 
 Alle veröffentlichten Versionen, neueste zuerst. Installer und Updates: [GitHub Releases](https://github.com/ToyYoda/stintview/releases) – die App aktualisiert sich selbst.
 
+## 0.27.6 – 07.12.2026
+
+- **Startaufstellung vor dem Start:** In der Startaufstellung und in der Einführungsrunde zeigen Position, Duell, Relative und Wertung jetzt die Startaufstellung aus dem Qualifying. So weiß jeder, wo er beim Start hingehört. Ab Grün gilt wie bisher die Reihenfolge auf der Strecke.
+
 ## 0.27.5 – 07.12.2026
 
 - **Bremsdruck in Schikanen:** Eine Schikane zählt jetzt als eine Kurve. Vorher zeigte das Eingaben-Panel nach einer Schikane nur den schwächeren zweiten Bremspunkt an, jetzt bleibt der höchste Wert stehen. Eine neue Kurve beginnt erst, wenn die Bremse mindestens 1,5 Sekunden gelöst war.
