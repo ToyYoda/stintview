@@ -2,6 +2,10 @@
 
 Alle veröffentlichten Versionen, neueste zuerst. Installer und Updates: [GitHub Releases](https://github.com/ToyYoda/stintview/releases) – die App aktualisiert sich selbst.
 
+## 0.27.4 – 07.12.2026
+
+- **Maximaler Bremsdruck der letzten Kurve:** Das Eingaben-Panel zeigt jetzt, wie stark in der letzten Kurve höchstens gebremst wurde („max 87 %“). Eine rot gestrichelte Linie im Verlauf und ein weißer Strich am Bremsbalken markieren den Wert. Er bleibt auch über lange Geraden stehen und wird erst beim nächsten Anbremsen durch den neuen ersetzt. Leichtes Antippen der Bremse unter 10 % zählt nicht.
+
 ## 0.27.3 – 01.12.2026
 
 - **Recenter-Knopf trotz HidHide festlegen:** Wer sein Lenkrad mit HidHide vor anderen Programmen versteckt, konnte den Lenkradknopf bei „Recenter mit iRacing koppeln“ nicht festlegen, auch wenn StintView in HidHide freigegeben war. Jetzt erkennt StintView den Knopf auch auf einem zweiten Weg, bei dem die Freigabe greift. Danach StintView einmal ganz beenden (Tray-Symbol → Beenden) und neu starten.
