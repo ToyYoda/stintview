@@ -6,8 +6,6 @@ const WIDTH = 420;
 const HEIGHT = 150;
 const TRACE_SECONDS = 5;
 const TRACE_W = 300;
-/** Peak brake pressure is taken over this many seconds (the last corner). */
-const PEAK_SECONDS = 2;
 /**
  * At most this many drawings a second: the trace moves on every animation frame, which on a
  * 144 Hz monitor meant 144 repaints of the overlay window over iRacing (VR: also capped by the app).
@@ -88,16 +86,27 @@ function render(ctx: CanvasRenderingContext2D, buf: InputBuffer) {
   trace(1, COLORS.throttle, pedal, 2);
   trace(2, COLORS.brake, pedal, 2);
 
-  // Peak brake pressure of the last corner: dashed line over the last 2 s of the trace, with its value.
-  const peak = buf.max(2, now - PEAK_SECONDS, now);
-  const showPeak = peak >= 0.05; // below: resting a foot on the pedal, not a braking zone
-  if (showPeak) {
+  // Peak brake pressure of the last corner (braking zone), held until the next one:
+  // dashed over the zone, dotted on to now, with its value at the right.
+  const zone = buf.lastBrakeZone(now);
+  const showPeak = zone !== null;
+  const peak = zone?.peak ?? 0;
+  if (zone) {
     const py = pedal(peak);
+    const left = now - TRACE_SECONDS;
+    const end = zone.end ?? now;
     ctx.save();
     ctx.strokeStyle = COLORS.brake;
     ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 3]);
-    line(ctx, x(now - PEAK_SECONDS), py, x(now), py);
+    if (end > left) {
+      ctx.setLineDash([4, 3]);
+      line(ctx, x(Math.max(zone.start, left)), py, x(end), py);
+    }
+    if (end < now) {
+      ctx.globalAlpha = 0.5;
+      ctx.setLineDash([1, 4]);
+      line(ctx, x(Math.max(end, left)), py, x(now), py);
+    }
     ctx.restore();
     ctx.fillStyle = COLORS.text;
     ctx.textAlign = 'right';

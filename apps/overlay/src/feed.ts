@@ -210,6 +210,11 @@ export async function loadLocalConfig(): Promise<LocalConfig | null> {
   return res.ok ? res.json() : null;
 }
 
+/** Brake at least this much counts as braking (below: a foot resting on the pedal or a light dab). */
+const BRAKE_ON = 0.1;
+/** Off the brake this long (s) ends a braking zone; shorter lifts (trail braking) stay in it. */
+const BRAKE_RELEASE = 0.3;
+
 /** Input samples in a ring buffer, read by canvas widgets every animation frame. */
 export class InputBuffer {
   readonly times: number[] = [];
@@ -221,12 +226,22 @@ export class InputBuffer {
   private anchorLocal = 0;
   private anchorSession = 0;
 
+  /**
+   * Recent braking zones (one per corner), oldest first: brake at least BRAKE_ON, ending once
+   * it stays below that for BRAKE_RELEASE s. `end` = last time above BRAKE_ON, null while open.
+   * Kept apart from the sample buffer so the last corner survives long straights.
+   */
+  readonly brakeZones: { start: number; end: number | null; peak: number }[] = [];
+  private lastBrakeOn = 0;
+
   push(m: Inputs) {
     // A jump backwards means a new session/replay – start over.
     if (this.times.length && m.st < this.times.at(-1)! - 1) this.clear();
     m.samples.forEach((s, i) => {
-      this.times.push(m.st + i * m.dt);
+      const t = m.st + i * m.dt;
+      this.times.push(t);
       this.samples.push(s);
+      this.trackBrake(t, s[2]);
     });
     const drop = this.times.length - 30 * 12;
     if (drop > 0) {
@@ -243,6 +258,35 @@ export class InputBuffer {
   clear() {
     this.times.length = 0;
     this.samples.length = 0;
+    this.brakeZones.length = 0;
+  }
+
+  private trackBrake(t: number, brake: number) {
+    const open = this.brakeZones.at(-1)?.end === null ? this.brakeZones.at(-1)! : null;
+    if (brake >= BRAKE_ON) {
+      if (open) open.peak = Math.max(open.peak, brake);
+      else {
+        this.brakeZones.push({ start: t, end: null, peak: brake });
+        if (this.brakeZones.length > 8) this.brakeZones.shift();
+      }
+      this.lastBrakeOn = t;
+    } else if (open && t - this.lastBrakeOn > BRAKE_RELEASE) {
+      open.end = this.lastBrakeOn;
+    }
+  }
+
+  /**
+   * The braking zone of the last corner as seen at playhead time `now` (the playhead runs a bit
+   * behind the newest samples): a zone still going on at `now` has its peak up to `now` only.
+   */
+  lastBrakeZone(now: number): { start: number; end: number | null; peak: number } | null {
+    for (let i = this.brakeZones.length - 1; i >= 0; i--) {
+      const z = this.brakeZones[i]!;
+      if (z.start > now) continue;
+      if (z.end !== null && z.end <= now) return z;
+      return { start: z.start, end: null, peak: Math.max(BRAKE_ON, this.max(2, z.start, now)) };
+    }
+    return null;
   }
 
   /**
