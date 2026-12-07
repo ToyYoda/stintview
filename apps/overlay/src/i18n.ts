@@ -48,6 +48,7 @@ const de = {
   'edit.done': 'Fertig',
   // Inputs
   'inputs.none': 'Keine Eingabedaten',
+  'inputs.brakeMax': 'max {pct} %',
   // Fuel
   'fuel.title': 'Sprit',
   'fuel.toFinish': 'Bis zum Ziel',
@@ -520,6 +521,7 @@ const en: Record<Key, string> = {
   'edit.endsWith': '{key} ends',
   'edit.done': 'Done',
   'inputs.none': 'No input data',
+  'inputs.brakeMax': 'max {pct}%',
   'fuel.title': 'Fuel',
   'fuel.toFinish': 'To the finish',
   'fuel.lapsToGo': '{n} L',

@@ -255,6 +255,18 @@ export class InputBuffer {
     return this.anchorSession - delay + Math.min(elapsed, delay);
   }
 
+  /** Highest value of one channel (0 steer, 1 throttle, 2 brake, 3 clutch) between session times from..to. */
+  max(channel: number, from: number, to: number): number {
+    let best = 0;
+    for (let i = this.times.length - 1; i >= 0; i--) {
+      const t = this.times[i]!;
+      if (t > to) continue;
+      if (t < from) break;
+      best = Math.max(best, this.samples[i]![channel]!);
+    }
+    return best;
+  }
+
   /** Linearly interpolated sample at session time t. */
   at(t: number): InputSample | null {
     const n = this.times.length;

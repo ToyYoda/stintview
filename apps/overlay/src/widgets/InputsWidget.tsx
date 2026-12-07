@@ -6,6 +6,8 @@ const WIDTH = 420;
 const HEIGHT = 150;
 const TRACE_SECONDS = 5;
 const TRACE_W = 300;
+/** Peak brake pressure is taken over this many seconds (the last corner). */
+const PEAK_SECONDS = 2;
 /**
  * At most this many drawings a second: the trace moves on every animation frame, which on a
  * 144 Hz monitor meant 144 repaints of the overlay window over iRacing (VR: also capped by the app).
@@ -86,6 +88,24 @@ function render(ctx: CanvasRenderingContext2D, buf: InputBuffer) {
   trace(1, COLORS.throttle, pedal, 2);
   trace(2, COLORS.brake, pedal, 2);
 
+  // Peak brake pressure of the last corner: dashed line over the last 2 s of the trace, with its value.
+  const peak = buf.max(2, now - PEAK_SECONDS, now);
+  const showPeak = peak >= 0.05; // below: resting a foot on the pedal, not a braking zone
+  if (showPeak) {
+    const py = pedal(peak);
+    ctx.save();
+    ctx.strokeStyle = COLORS.brake;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    line(ctx, x(now - PEAK_SECONDS), py, x(now), py);
+    ctx.restore();
+    ctx.fillStyle = COLORS.text;
+    ctx.textAlign = 'right';
+    ctx.font = '700 15px ui-monospace, Consolas, monospace';
+    ctx.fillText(t('inputs.brakeMax', { pct: Math.round(clamp(peak) * 100) }), x(now) - 2, py < pad + 20 ? py + 17 : py - 5);
+    ctx.textAlign = 'start';
+  }
+
   const cur = buf.at(now);
   if (!cur) return;
   const [steer, throttle, brake] = cur;
@@ -93,6 +113,11 @@ function render(ctx: CanvasRenderingContext2D, buf: InputBuffer) {
   // Pedal bars
   const barW = 16, barX = TRACE_W + 12;
   bar(ctx, barX, pad, barW, h, brake, COLORS.brake);
+  if (showPeak) {
+    // Peak-hold mark on the brake bar
+    ctx.fillStyle = COLORS.text;
+    ctx.fillRect(barX - 2, Math.min(pad + h - 3, pedal(peak) - 1.5), barW + 4, 3);
+  }
   bar(ctx, barX + barW + 6, pad, barW, h, throttle, COLORS.throttle);
 
   // Steering wheel (positive angle = counter-clockwise in iRacing)
