@@ -212,8 +212,11 @@ export async function loadLocalConfig(): Promise<LocalConfig | null> {
 
 /** Brake at least this much counts as braking (below: a foot resting on the pedal or a light dab). */
 const BRAKE_ON = 0.1;
-/** Off the brake this long (s) ends a braking zone; shorter lifts (trail braking) stay in it. */
-const BRAKE_RELEASE = 0.3;
+/**
+ * Off the brake this long (s) ends a braking zone; shorter lifts (trail braking, the second
+ * braking point of a chicane) stay in it, so a chicane counts as one corner.
+ */
+const BRAKE_RELEASE = 1.5;
 
 /** Input samples in a ring buffer, read by canvas widgets every animation frame. */
 export class InputBuffer {

@@ -43,6 +43,19 @@ describe('InputBuffer.lastBrakeZone', () => {
     expect(buf.brakeZones.length).toBe(2);
   });
 
+  it('a chicane (second, lighter braking within 1.5 s) stays one corner with the first peak', () => {
+    const chicane = buffer(10, (t) => (t >= 101 && t < 102 ? 0.9 : t >= 103 && t < 103.5 ? 0.2 : 0));
+    expect(chicane.brakeZones.length).toBe(1);
+    expect(chicane.lastBrakeZone(108)!.peak).toBeCloseTo(0.9);
+    expect(chicane.lastBrakeZone(108)!.end).toBeCloseTo(103.5, 1);
+  });
+
+  it('braking again after a longer pause is the next corner', () => {
+    const two = buffer(10, (t) => (t >= 101 && t < 102 ? 0.9 : t >= 104 && t < 104.5 ? 0.2 : 0));
+    expect(two.brakeZones.length).toBe(2);
+    expect(two.lastBrakeZone(108)!.peak).toBeCloseTo(0.2);
+  });
+
   it('switches to the next corner as it starts, with the peak so far', () => {
     expect(buf.lastBrakeZone(120.2)!.peak).toBeCloseTo(0.3);
     expect(buf.lastBrakeZone(120.2)!.end).toBeNull();
