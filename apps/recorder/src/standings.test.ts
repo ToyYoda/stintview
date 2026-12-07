@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countryCode } from './country.ts';
-import { bestClassPositions, bestProjection, betweenRows, classBestStandings, focusCar, physicalGap, classStandings, computeBestStandings, relativeRows, computeStandings, isRaceSession, lappingRows, officialBestLaps, parseSessions, PitStopTracker, RaceField, StandingsTracker, trackGap, type CarInfo, type CarProgress, type PitState } from './standings.ts';
+import { bestClassPositions, bestProjection, betweenRows, classBestStandings, focusCar, physicalGap, classStandings, computeBestStandings, relativeRows, computeStandings, isRaceSession, lappingRows, officialBestLaps, parseGrid, parseSessions, PitStopTracker, RaceField, StandingsTracker, trackGap, type CarInfo, type CarProgress, type PitState } from './standings.ts';
 import type { Standings } from '@stintview/protocol';
 
 const info = new Map<number, CarInfo>(
@@ -555,5 +555,45 @@ describe('focusCar', () => {
     expect(focusCar(f({ PlayerCarIdx: 1, CamCarIdx: 2, CarIdxLapDistPct: [0.1, -1, 0.3] }))).toBe(2);
     // own entry is a spectator slot (not racing)
     expect(focusCar(f({ PlayerCarIdx: 0, CamCarIdx: 2, CarIdxLapDistPct: [0.1, 0.2, 0.3] }), (i) => i === 0)).toBe(2);
+  });
+});
+
+describe('Grid and formation lap: starting grid (wish 07.12.2026)', () => {
+  const frame = (vars: Record<string, number | number[]>) => ({
+    num: (n: string, i = 0) => { const v = vars[n]; return Array.isArray(v) ? v[i]! : (v ?? NaN); },
+    has: (n: string) => n in vars,
+    count: (n: string) => { const v = vars[n]; return Array.isArray(v) ? v.length : 0; },
+    bool: (n: string) => vars[n] === 1,
+  }) as never;
+  // Car 0 (player) starts 3rd but is furthest round the formation lap; car 2 is on pole.
+  // CarIdxPosition 1, 2, 3 (as the car numbers) must not count.
+  const at = (t: number, state: number) => frame({
+    SessionTime: t, SessionNum: 2, SessionState: state, PlayerCarIdx: 0,
+    CarIdxLapCompleted: [-1, -1, -1], CarIdxLapDistPct: [0.6, 0.5, 0.4], CarIdxOnPitRoad: [0, 0, 0],
+    CarIdxPosition: [1, 2, 3],
+  });
+  const order = (s: Standings | null) => s?.rows.map((r) => [r.pos, r.carIdx]);
+  const grid = parseGrid([
+    'QualifyResultsInfo:', ' Results:', ' - Position: 0', '   CarIdx: 2', ' - Position: 1', '   CarIdx: 1', ' - Position: 2', '   CarIdx: 0', '',
+  ].join('\n'));
+
+  it('before green the rows follow the qualifying grid, not the order on track or CarIdxPosition', () => {
+    const s = new StandingsTracker(() => {});
+    s.setGrid(grid);
+    expect(order(s.onFrame(at(100, 1)))).toEqual([[1, 2], [2, 1], [3, 0]]);
+    expect(s.onFrame(at(102, 3))!.relative!.find((r) => r.carIdx === 0)!.pos).toBe(3);
+  });
+
+  it('from the green flag on: live order on track again', () => {
+    const s = new StandingsTracker(() => {});
+    s.setGrid(grid);
+    s.onFrame(at(100, 3));
+    expect(order(s.onFrame(at(102, 4)))).toEqual([[1, 0], [2, 1], [3, 2]]);
+  });
+
+  it('no qualifying results: order on track also before green', () => {
+    const s = new StandingsTracker(() => {});
+    s.setGrid(parseGrid('WeekendInfo:\n TrackName: suzuka\n'));
+    expect(order(s.onFrame(at(100, 3)))).toEqual([[1, 0], [2, 1], [3, 2]]);
   });
 });

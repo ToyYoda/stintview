@@ -22,11 +22,19 @@ export interface CarProgress {
   finishedAt?: number;
   /** No longer in the world (left the car, disconnected): last seen values, kept for the order (race). */
   gone?: boolean;
+  /**
+   * Starting position before the green flag (grid, formation lap): then it decides the order,
+   * so everyone sees where they belong at the start (wish 07.12.2026). Unset once racing.
+   */
+  grid?: number;
 }
 
-/** Running order: further first; on the same progress the earlier finisher first. */
+/**
+ * Running order: before the green flag the starting position (cars without one after those
+ * with one), else further first; on the same progress the earlier finisher first.
+ */
 export const byRunningOrder = (a: CarProgress, b: CarProgress) =>
-  b.progress - a.progress || (a.finishedAt ?? Infinity) - (b.finishedAt ?? Infinity);
+  (a.grid ?? Infinity) - (b.grid ?? Infinity) || b.progress - a.progress || (a.finishedAt ?? Infinity) - (b.finishedAt ?? Infinity);
 
 /** Gap between two finishers on the same lap: the difference of their finish times (+ = `car` ahead). */
 function finishGap(car: CarProgress, team: CarProgress): number | null {
@@ -452,8 +460,24 @@ export function readProgress(f: Frame, estLap: (carIdx: number) => number | null
   return out;
 }
 
-/** iRacing's SessionState: 4 = racing, 5 = checkered, 6 = cool-down. */
+/** iRacing's SessionState: 1 = get in car, 2 = warmup, 3 = parade laps, 4 = racing, 5 = checkered, 6 = cool-down. */
+const STATE_GET_IN_CAR = 1;
 const STATE_RACING = 4;
+
+/** Before the green flag: in the car, warming up or on the formation lap. */
+export const beforeGreen = (state: number | null) => state !== null && state >= STATE_GET_IN_CAR && state < STATE_RACING;
+
+/**
+ * Before the green flag: each car gets its starting position from the qualifying results
+ * (`grid`, carIdx -> position, 1 = first). Not `CarIdxPosition`: not trusted before the start
+ * (Philipp, 07.12.2026: may follow the car numbers there). No grid known: order on track.
+ */
+export function withGrid(cars: CarProgress[], grid: Map<number, number>): CarProgress[] {
+  return cars.map((c) => {
+    const pos = grid.get(c.carIdx);
+    return pos ? { ...c, grid: pos } : c;
+  });
+}
 const STATE_CHECKERED = 5;
 
 /**
@@ -760,6 +784,18 @@ export function parseSessions(text: string): Map<number, SessionResults> {
 }
 
 /**
+ * Starting grid from the qualifying results of the session YAML (`QualifyResultsInfo.Results`,
+ * Position counted from 0): carIdx -> position, 1 = first. Empty if there are none.
+ */
+export function parseGrid(text: string): Map<number, number> {
+  type Pos = { Position?: number; CarIdx?: number };
+  const y = parseSessionYaml<{ QualifyResultsInfo?: { Results?: Pos[] | null } | null }>(text);
+  return new Map((y.QualifyResultsInfo?.Results ?? [])
+    .filter((p) => typeof p.CarIdx === 'number' && typeof p.Position === 'number' && p.Position >= 0)
+    .map((p) => [p.CarIdx!, p.Position! + 1]));
+}
+
+/**
  * Time the lap in progress will end with: own best lap + iRacing's live delta to it.
  * null without a best lap, without a valid delta or on pit road.
  */
@@ -814,6 +850,7 @@ export class StandingsTracker {
   private ownOdo: number | null = null;
   private ownOnPit = false;
   private sessions = new Map<number, SessionResults>();
+  private grid = new Map<number, number>();
   private field = new RaceField();
 
   private tires: string[] = [];
@@ -885,6 +922,11 @@ export class StandingsTracker {
     this.sessions = sessions;
   }
 
+  /** Starting grid from the qualifying results (`parseGrid`), used before the green flag. */
+  setGrid(grid: Map<number, number>) {
+    this.grid = grid;
+  }
+
   /**
    * Standings about once a second – also while this PC's user is not in the car (since 0.24.1):
    * then main.ts hands them to this PC's displays only, which show them while nobody in the
@@ -906,7 +948,10 @@ export class StandingsTracker {
     const session = this.sessions.get(sessionNum);
     const bestMode = !isRaceSession(session?.type) && f.has('CarIdxBestLapTime');
     // Race order with the cars that finished or left the world – on every frame, so no finish is missed.
-    const field = bestMode ? cars : this.field.update(cars, t, f.has('SessionState') ? f.num('SessionState') : null);
+    const state = f.has('SessionState') ? f.num('SessionState') : null;
+    const raceField = bestMode ? cars : this.field.update(cars, t, state);
+    // Grid and formation lap: the starting grid, so everyone knows where they belong at the start.
+    const field = !bestMode && beforeGreen(state) ? withGrid(raceField, this.grid) : raceField;
     if (t - this.lastSent < (bestMode ? SEND_EVERY_BEST_S : SEND_EVERY_S) && t >= this.lastSent) return null;
     this.lastSent = t;
     const teamIdx = focusCar(f, (idx) => this.info.get(idx)?.notRacing ?? false);

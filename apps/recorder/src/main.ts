@@ -8,7 +8,7 @@ import type { TelemetrySource } from './irsdk/layout.ts';
 import { Recorder } from './recorder.ts';
 import { Spectator, type CameraCommand, type CameraResult, type CameraState } from './spectator.ts';
 import { HazardDetector } from './hazard.ts';
-import { parseSessions, StandingsTracker } from './standings.ts';
+import { parseGrid, parseSessions, StandingsTracker } from './standings.ts';
 import { countryCode } from './country.ts';
 import { parseSessionCars } from './spectator.ts';
 import { PitModelStore, PitPlanner, type PitOverride } from './pitstop.ts';
@@ -179,6 +179,7 @@ async function record(source: TelemetrySource, label: string, spectator?: Specta
         className: d.className, classColor: d.classColor, classSpeed: d.classSpeed, notRacing: d.notRacing }]));
       standings.setDrivers(info, cars.trackLength, cars.tires);
       standings.setSessions(parseSessions(yaml));
+      standings.setGrid(parseGrid(yaml));
       pit.setSession(yaml, info);
       const cleared = hazard?.onSessionInfo(yaml);
       if (cleared) send(cleared);
