@@ -54,10 +54,33 @@ export interface VarHeader {
   unit: string;
 }
 
+const UTF8 = new TextDecoder('utf-8', { fatal: true });
+/** Windows-1252 bytes 0x80–0x9F (own table: Electron's Node treats 'windows-1252' as Latin-1). */
+const CP1252_HIGH = [
+  0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f,
+  0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
+];
+
+/**
+ * Text from iRacing (session YAML, var names). iRacing writes Windows-1252 (checked in .ibt files:
+ * "Aleš" = 0x9A, which Latin-1 turns into an invisible control character). Valid UTF-8 is taken as
+ * UTF-8 so a switch on iRacing's side would not turn "Müller" into "MÃ¼ller". Names outside
+ * Windows-1252 (e.g. Japanese) arrive from iRacing as "?" already.
+ */
+export function decodeText(b: Uint8Array): string {
+  try {
+    return UTF8.decode(b);
+  } catch {
+    return Buffer.from(b.buffer, b.byteOffset, b.byteLength)
+      .toString('latin1')
+      .replace(/[\u0080-\u009f]/g, (c) => String.fromCharCode(CP1252_HIGH[c.charCodeAt(0) - 0x80]!));
+  }
+}
+
 const cstr = (b: Buffer, start: number, len: number) => {
   const s = b.subarray(start, start + len);
   const end = s.indexOf(0);
-  return s.subarray(0, end < 0 ? len : end).toString('latin1');
+  return decodeText(s.subarray(0, end < 0 ? len : end));
 };
 
 export function readVarHeaders(b: Buffer, count: number): Map<string, VarHeader> {

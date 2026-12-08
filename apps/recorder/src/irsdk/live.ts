@@ -1,6 +1,6 @@
 import koffi from 'koffi';
 import {
-  Frame, HEADER_SIZE, STATUS_CONNECTED, VAR_HEADER_SIZE, isBlankFrame, readHeader, readVarHeaders,
+  Frame, HEADER_SIZE, STATUS_CONNECTED, VAR_HEADER_SIZE, decodeText, isBlankFrame, readHeader, readVarHeaders,
   type Header, type TelemetrySource, type VarHeader,
 } from './layout.ts';
 
@@ -78,7 +78,7 @@ export class LiveSource implements TelemetrySource {
       this.lastSessionUpdate = h.sessionInfoUpdate;
       const yaml = this.read(h.sessionInfoOffset, h.sessionInfoLen);
       const end = yaml.indexOf(0);
-      onSessionInfo(yaml.subarray(0, end < 0 ? undefined : end).toString('latin1'));
+      onSessionInfo(decodeText(yaml.subarray(0, end < 0 ? undefined : end)));
     }
 
     const rec = this.latestRecord(h);

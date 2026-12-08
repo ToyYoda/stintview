@@ -161,6 +161,8 @@ Fahrer-Name im Overlay kommt aus der iRacing-Session (`UserName`), nicht aus dem
 
 **Session-YAML mit ungequoteten Namen (14.11.2026):** iRacing schreibt Fahrer-/Teamnamen und Kürzel ohne Anführungszeichen. Werte wie `TeamName: - BLACKSUIT - …` (liest YAML als Liste) oder `AbbrevName:  ,  ` machten die **ganze** Session-Info unlesbar – keine Fahrer, keine Session-Art, kein Fahrername (5 von 438 eigenen .ibt-Dateien). `parseSessionYaml` (`session.ts`) setzt solche Werte bei einem Fehler in Anführungszeichen und liest erneut (`quoteOddValues`, getestet in `session.test.ts`); danach sind alle 438 lesbar. Namen sind immer Text (`String(…)`), auch wenn YAML sie als Zahl liest.
 
+**Zeichensatz der Session-Info (08.12.2026):** iRacing schreibt Namen in **Windows-1252** (geprüft in den eigenen .ibt-Dateien: „Aleš“ = Byte 0x9A, kein gültiges UTF-8). Bis 0.27.6 las der Recorder Latin-1 – š, Š, ž, Ž, Œ, € usw. wurden dadurch zu unsichtbaren Steuerzeichen. `decodeText` (`apps/recorder/src/irsdk/layout.ts`) nimmt gültiges UTF-8 als UTF-8 (falls iRacing umstellt, sonst würde „Müller“ zu „MÃ¼ller“), sonst Windows-1252. Namen außerhalb von Windows-1252 (z. B. japanisch, chinesisch) liefert iRacing selbst schon als „?“ – nicht behebbar.
+
 Sonstiges: Der Shared-Memory-Bereich existiert auch, wenn nur die iRacing-UI läuft, teils mit **eingefrorenem** letzten Frame → der Recorder gilt nach 2 s ohne neuen Tick als „iRacing nicht aktiv“.
 
 ## 6. VR (SteamVR)

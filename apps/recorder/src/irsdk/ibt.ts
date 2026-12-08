@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import {
-  Frame, HEADER_SIZE, VAR_HEADER_SIZE, readHeader, readVarHeaders,
+  Frame, HEADER_SIZE, VAR_HEADER_SIZE, decodeText, readHeader, readVarHeaders,
   type Header, type TelemetrySource, type VarHeader,
 } from './layout.ts';
 
@@ -26,7 +26,7 @@ export class IbtSource implements TelemetrySource {
     this.header = readHeader(this.read(0, HEADER_SIZE));
     const h = this.header;
     this.vars = readVarHeaders(this.read(h.varHeaderOffset, h.numVars * VAR_HEADER_SIZE), h.numVars);
-    this.yaml = this.read(h.sessionInfoOffset, h.sessionInfoLen).toString('latin1').replace(/\0+$/, '');
+    this.yaml = decodeText(this.read(h.sessionInfoOffset, h.sessionInfoLen)).replace(/\0+$/, '');
     const dataStart = h.varBufs[0]!.bufOffset;
     this.records = Math.floor((fstatSync(this.fd).size - dataStart) / h.bufLen);
   }
