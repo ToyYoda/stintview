@@ -2,6 +2,10 @@
 
 Alle veröffentlichten Versionen, neueste zuerst. Installer und Updates: [GitHub Releases](https://github.com/ToyYoda/stintview/releases) – die App aktualisiert sich selbst.
 
+## 0.27.7 – 11.12.2026
+
+- **Namen mit Umlauten und Akzenten:** Seit dem letzten iRacing-Update wurden Namen mit Zeichen wie ä, ö, ü, ß oder é in den Panels falsch angezeigt (z. B. „GaiÃer“ statt „Gaißer“). Jetzt stimmen sie wieder, auch bei älteren Aufzeichnungen. Außerdem fehlen Buchstaben wie š, ž oder Œ nicht mehr.
+
 ## 0.27.6 – 07.12.2026
 
 - **Startaufstellung vor dem Start:** In der Startaufstellung und in der Einführungsrunde zeigen Position, Duell, Relative und Wertung jetzt die Startaufstellung aus dem Qualifying. So weiß jeder, wo er beim Start hingehört. Ab Grün gilt wie bisher die Reihenfolge auf der Strecke.
