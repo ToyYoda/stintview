@@ -61,19 +61,39 @@ const CP1252_HIGH = [
   0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
 ];
 
+/** Length of the valid UTF-8 multi-byte character at `i`, 0 if there is none. */
+function utf8Length(b: Uint8Array, i: number): number {
+  const c = b[i]!;
+  const len = c >= 0xc2 && c <= 0xdf ? 2 : c >= 0xe0 && c <= 0xef ? 3 : c >= 0xf0 && c <= 0xf4 ? 4 : 0;
+  for (let k = 1; k < len; k++) if (((b[i + k] ?? 0) & 0xc0) !== 0x80) return 0;
+  return len;
+}
+
 /**
- * Text from iRacing (session YAML, var names). iRacing writes Windows-1252 (checked in .ibt files:
- * "Aleš" = 0x9A, which Latin-1 turns into an invisible control character). Valid UTF-8 is taken as
- * UTF-8 so a switch on iRacing's side would not turn "Müller" into "MÃ¼ller". Names outside
- * Windows-1252 (e.g. Japanese) arrive from iRacing as "?" already.
+ * Text from iRacing (session YAML, var names): UTF-8 since the update of December 2026, Windows-1252
+ * before (older .ibt files). Decided per character, not for the whole text: iRacing cuts "Initials"
+ * in the middle of a character (seen live 12.12.2026 with a Chinese name), and those two broken
+ * bytes must not turn every other name into "MÃ¼ller".
  */
 export function decodeText(b: Uint8Array): string {
   try {
     return UTF8.decode(b);
   } catch {
-    return Buffer.from(b.buffer, b.byteOffset, b.byteLength)
-      .toString('latin1')
-      .replace(/[\u0080-\u009f]/g, (c) => String.fromCharCode(CP1252_HIGH[c.charCodeAt(0) - 0x80]!));
+    const buf = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+    let out = '';
+    let done = 0; // everything before is in `out`
+    for (let i = 0; i < buf.length; i++) {
+      const c = buf[i]!;
+      if (c < 0x80) continue;
+      const len = utf8Length(buf, i);
+      if (len) {
+        i += len - 1;
+        continue;
+      }
+      out += buf.toString('utf8', done, i) + String.fromCharCode(c < 0xa0 ? CP1252_HIGH[c - 0x80]! : c);
+      done = i + 1;
+    }
+    return out + buf.toString('utf8', done);
   }
 }
 
