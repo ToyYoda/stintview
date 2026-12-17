@@ -33,11 +33,26 @@ export function LivePlan(props:LiveProps){
   const view=valid?next:s;
   const rows=view.forecast.stints??[];
   const current=rows[r.index];
-  const name=(id:string|null)=>id?people.find(p=>p.id===id)?.name||s.formerNames?.[id]||id:t('open');
-  const label=(v:Snapshot,i:number)=>{
-    const row=v.plan.stints[i]!,f=v.forecast.stints?.[i];
-    return f?clock(f.startMs)+' – '+clock(f.endMs)+' · '+name(row.driverId)+' / '+name(row.spotterId):'—';
+  const display=(id:string)=>people.find(p=>p.id===id)?.name||s.formerNames?.[id]||id;
+  const ids=new Set([...assigned,...s.plan.stints.flatMap(row=>[row.driverId,row.spotterId])]);
+  const name=(id:string|null)=>{
+    if(!id)return t('open');
+    const text=display(id);
+    return [...ids].some(other=>other&&other!==id&&display(other)===text)?text+' ['+id+']':text;
   };
+  const label=(v:Snapshot,i:number,precise=false)=>{
+    const row=v.plan.stints[i]!,f=v.forecast.stints?.[i];
+    if(!f)return '—';
+    const time=(ms:number)=>precise?new Date(ms).toISOString():clock(ms);
+    const duration=precise?' · '+Number(((row.to-row.from)/60000).toFixed(5))+' '+t('minutesShort'):'';
+    return time(f.startMs)+' – '+time(f.endMs)+duration+' · '+name(row.driverId)+' / '+name(row.spotterId);
+  };
+  const diffs=s.plan.stints.flatMap((row,i)=>{
+    const next=view.plan.stints[i]!,before=s.forecast.stints?.[i],after=rows[i];
+    const timed=before?.startMs!==after?.startMs||before?.endMs!==after?.endMs||row.to-row.from!==next.to-next.from;
+    if(!timed&&row.driverId===next.driverId&&row.spotterId===next.spotterId)return [];
+    return [<p key={row.id}>#{i+1} · {label(s,i,timed)} → {label(view,i,timed)}</p>];
+  });
   const mine=view.plan.stints.findIndex((v,i)=>i>=r.index&&[v.driverId,v.spotterId].includes(actor.memberId));
   const arrival=rows[mine]?.startMs;
   const editable=allowed(props)&&s.live;
@@ -48,7 +63,13 @@ export function LivePlan(props:LiveProps){
       (current.endMs-s.serverMs)/Math.max(1,current.endMs-current.startMs)))):undefined;
   function change(c:LiveChange){
     hold(revision(s));
-    save([...history,[...changes.filter(d=>d.id!==c.id),{...changes.find(d=>d.id===c.id),...c}]]);
+    const base=s.plan.stints.find(row=>row.id===c.id)!;
+    const patch={...changes.find(d=>d.id===c.id),...c};
+    for(const role of ['driverId','spotterId'] as const)if(patch[role]===base[role])delete patch[role];
+    if(patch.minutes!==undefined&&Math.round(patch.minutes*60000)===base.to-base.from)delete patch.minutes;
+    const pending=changes.filter(d=>d.id!==c.id);
+    if(Object.keys(patch).length>1)pending.push(patch);
+    save([...history,pending]);
   }
   return <section>
     <h3>{t(r.finished?'finished':'live')} · {s.key.carEntryId==='first'?t('first'):s.key.carEntryId} · {t('stint')} {r.index+1} / {rows.length}</h3>
@@ -62,28 +83,29 @@ export function LivePlan(props:LiveProps){
       {props.fairShare&&<p>{t('estimateShare')} · {drivers?.length&&total!==undefined?fairShare(total,drivers.length):t('unknown-laps')}</p>}
     </>}
     <fieldset disabled={busy}>
-      <Timeline t={t} people={people.filter(p=>assigned.includes(p.id))} plan={view.plan}
+      <Timeline t={t} people={people.filter(p=>assigned.includes(p.id)).map(p=>({...p,name:name(p.id)}))} plan={view.plan}
         lockedUntil={editable&&!stale&&valid?current?.startMs??Infinity:Infinity}
         forecast={{starts:view.forecast.starts,stopsCharged:r.index,stints:rows.map(f=>({...f,source:'live',fuelSource:'live',
           pace:null,litresPerLap:null,seconds:(f.endMs-f.startMs)/1000,stopSeconds:f.stopSeconds??0}))}}
         onChange={plan=>plan.stints.forEach(({id,driverId,spotterId},i)=>{
           const old=view.plan.stints[i]!;
-          if(old.driverId!==driverId||old.spotterId!==spotterId)change({id,driverId,spotterId});
+          if(old.driverId!==driverId||old.spotterId!==spotterId)change({id,
+            ...(old.driverId!==driverId?{driverId}:{}),...(old.spotterId!==spotterId?{spotterId}:{})});
         })}/>
       {editable&&editableStints(s).map(n=>{
         const old=s.plan.stints[n-1]!;
         return <label key={old.id}>#{n} · {t('minutesShort')}
-          <input type="number" disabled={stale} min={1} max={1440}
+          <input type="number" disabled={stale} min={1} max={1440} step="any"
             value={changes.find(c=>c.id===old.id)?.minutes??Number(((old.to-old.from)/60000).toFixed(2))}
             onChange={e=>change({id:old.id,minutes:Number(e.target.value)})}/></label>;
       })}
       {dirty&&<>
-        {s.plan.stints.map((v,i)=>label(s,i)!==label(view,i)&&<p key={v.id}>#{i+1} · {label(s,i)} → {label(view,i)}</p>)}
+        {diffs}
         {!valid&&<p role="alert">{t('error')}</p>}
         {stale&&<p role="alert">{t('conflict')} <button disabled={!valid} onClick={()=>hold(revision(s))}>{t('reviewLive')}</button></p>}
         <button onClick={()=>save(history.slice(0,-1))}>{t('undo')}</button>
         <button onClick={()=>save([])}>{t('discard')}</button>
-        <button disabled={stale||!valid||!editable} onClick={async()=>{
+        <button disabled={stale||!valid||!editable||!diffs.length} onClick={async()=>{
           wait(true);
           try{if(!('error' in await send(command(s,action))))save([])}finally{wait(false)}
         }}>{t('applyLive')}</button>
