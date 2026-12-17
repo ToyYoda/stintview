@@ -69,6 +69,8 @@ contextBridge.exposeInMainWorld('stintview', {
   beginPair: () => ipcRenderer.invoke('cloud:beginPair'),
   finishPair: code => ipcRenderer.invoke('cloud:finishPair', code),
   unlink: () => ipcRenderer.invoke('cloud:unlink'),
+  cloudTeams: () => ipcRenderer.invoke('cloud:teams'),
+  selectCloud: id => ipcRenderer.invoke('cloud:select', id),
   cloudState: () => ipcRenderer.invoke('cloud:readRendererState'),
   onState: (cb) => ipcRenderer.on('app-state', (_e, state) => cb(state)),
   join: (data) => ipcRenderer.invoke('app:join', data),

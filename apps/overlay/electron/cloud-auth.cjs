@@ -1,7 +1,21 @@
 const fs = require('node:fs');
-const origin = 'http://localhost:8797';
+const local = 'http://localhost:8797';
 
-function cloudAuth({ safeStorage, file, open, request = fetch }) {
+function cloudAuth({ safeStorage, file, open, request = fetch, origin = local }) {
+  if (origin !== local) {
+    const url = new URL(origin);
+    if (url.protocol !== 'https:' || url.origin !== origin) throw Error('invalid-cloud-origin');
+    file += '.' + require('node:crypto').createHash('sha256').update(origin).digest('hex');
+  }
+  function token() {
+    secure();
+    return safeStorage.decryptString(fs.readFileSync(file));
+  }
+  async function teams() {
+    const response = await post('teams', {}, { Authorization: 'Bearer ' + token() });
+    if (!response.ok) throw Error('teams-failed');
+    return response.json();
+  }
   let pending;
   function secure() {
     if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text')
@@ -53,7 +67,7 @@ function cloudAuth({ safeStorage, file, open, request = fetch }) {
     if (!result.ok) throw Error('unlink-failed');
     fs.unlinkSync(file);
   }
-  return { beginPair, finishPair, unlink, readRendererState };
+  return { teams, token, beginPair, finishPair, unlink, readRendererState };
 }
 
 module.exports = { cloudAuth };

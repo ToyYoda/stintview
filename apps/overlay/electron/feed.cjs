@@ -15,6 +15,38 @@ const subscribers = new Map();
 let loadConfig = () => null;
 let serverTarget = () => Promise.reject(new Error('no team'));
 let teamFeed = null;
+let cloud = null;
+
+function switchFeed(options) {
+  cloud?.stop();
+  cloud = null;
+  stopTeamFeed();
+  setOtherSession(false);
+  if (!options) return;
+  const { teamId, teamName, token, origin, status } = options;
+  // Reuse TeamFeed's snapshot cache without starting its local transport.
+  const cache = teamFeed = new (bundle().TeamFeed)(null, '', {
+    onMessage(m) {
+      teamCar(m);
+      broadcast('feed', m);
+      if (m.t === 'message') onTeamMessage(m);
+    },
+    onState: m => broadcast('feed', m),
+  });
+  const bridge = require(path.join(BUNDLES, 'cloud-bridge.cjs'));
+  cloud = require('./cloud-link.cjs').cloudLink({
+    ...bridge,
+    dial: id => bridge.dial(origin, id, token()),
+    local: onLocalTelemetry,
+    receive: m => cache.onMessage(m),
+    state(conn, reason) {
+      setOtherSession(reason === 'other-session');
+      cache.setState({ conn: conn === 'standby' ? 'connected' : conn, teamName });
+      status(conn);
+    },
+  });
+  void cloud.connectCloud(teamId);
+}
 let lingerTimer = null;
 
 // Own recorder: latest message per type (not inputs), for pages that open later.
@@ -72,7 +104,7 @@ function stopTeamFeed() {
 }
 
 function lingerStop() {
-  if (!teamFeed || lingerTimer) return;
+  if (cloud || !teamFeed || lingerTimer) return;
   lingerTimer = setTimeout(() => {
     lingerTimer = null;
     if (!subscribers.size) stopTeamFeed();
@@ -100,6 +132,7 @@ ipcMain.handle('feed:subscribe', (e, types) => {
 
 /** Team joined or left: connect again with the new access (or none). */
 function restartTeamFeed() {
+  if (cloud) return;
   stopTeamFeed();
   if (subscribers.size) startTeamFeed();
 }
@@ -129,6 +162,9 @@ function onTeamMessage(msg) {
 module.exports = {
   init: (opts) => { ({ loadConfig, serverTarget } = opts); },
   restartTeamFeed,
+  switchFeed,
+  publishLocal: msg => cloud ? cloud.publishLocal(msg) : onLocalTelemetry(msg),
+  sendCloud: msg => cloud?.send(msg) ?? false,
   setOtherSession,
   onLocalTelemetry,
   onTeamMessage,

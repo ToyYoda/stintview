@@ -72,6 +72,7 @@ export interface AppState {
   /** Started from the sources, not installed: shown as "Testinstanz" instead of the version. */
   testInstance?: boolean;
   configured: boolean;
+  cloudTeam?: { teamId: string; teamName: string; origin: string } | null;
   /** security: connection to the team server (since 0.26); fingerprint of its remembered certificate. */
   team: { teamName: string; memberName: string; serverUrl: string; inviteCode: string; security: 'local' | 'encrypted' | 'plain'; fingerprint: string | null } | null;
   /** Team server on this PC: fingerprint of its certificate (null = off or not started yet). */
@@ -181,6 +182,12 @@ declare global {
       onCamera(cb: (m: { t: 'camera-state' | 'camera-result' } & Record<string, unknown>) => void): void;
       getState(): Promise<AppState>;
       onState(cb: (state: AppState) => void): void;
+      cloudState(): Promise<{ paired: boolean }>;
+      beginPair(): Promise<{ deviceCode: string }>;
+      finishPair(code: string): Promise<boolean>;
+      unlink(): Promise<void>;
+      cloudTeams(): Promise<{ teamId: string; teamName: string }[]>;
+      selectCloud(id: string | null): Promise<void>;
       join(data: { serverUrl: string; inviteCode: string; memberName: string }): Promise<AppState>;
       create(data: { serverUrl: string; teamName: string; memberName: string; hostHere: boolean }): Promise<AppState>;
       updateSettings(patch: Partial<AppState['settings']>): Promise<AppState>;

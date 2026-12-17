@@ -82,7 +82,7 @@ export class TeamFeed {
     };
   }
 
-  private setState(patch: Partial<FeedState>) {
+  setState(patch: Partial<FeedState>) {
     this.state = { ...this.state, ...patch };
     this.events.onState(this.state);
   }
@@ -123,7 +123,7 @@ export class TeamFeed {
     ws.on('error', (e) => { certError ||= isCertError(e); }); // 'close' follows and handles reconnect
   }
 
-  private onMessage(m: ServerMessage) {
+  onMessage(m: ServerMessage) {
     switch (m.t) {
       case 'welcome':
         this.retry = 1000;

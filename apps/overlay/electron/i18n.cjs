@@ -5,6 +5,15 @@ const { brandText } = require('./brand.cjs');
 
 const de = {
   'app.testInstance': 'Testinstanz',
+  'cloud.title': 'Cloud',
+  'cloud.pair': 'Gerät im Browser koppeln',
+  'cloud.finish': 'Kopplung abschließen',
+  'cloud.local': 'Lokale Einstellungen verwenden',
+  'cloud.teams': 'Cloud-Teams laden',
+  'cloud.unlink': 'Gerät abmelden',
+  'cloud.failed': 'Cloud-Aktion fehlgeschlagen. Prüfe Verbindung und Freigabe.',
+  'cloud.empty': 'Keine Teammitgliedschaft',
+  'cloud.choose': 'Cloud-Team aktivieren',
   'status.noTeam': 'Ohne Team · Anzeigen nur für diesen PC',
   'status.noTeamNoIracing': 'Ohne Team · iRacing nicht aktiv',
   'status.noTeamDriving': 'Ohne Team · du fährst – Anzeigen nur hier',
@@ -91,6 +100,15 @@ const de = {
 
 const en = {
   'app.testInstance': 'test instance',
+  'cloud.title': 'Cloud',
+  'cloud.pair': 'Pair device in browser',
+  'cloud.finish': 'Complete pairing',
+  'cloud.local': 'Use local settings',
+  'cloud.teams': 'Load cloud teams',
+  'cloud.unlink': 'Unlink device',
+  'cloud.failed': 'Cloud action failed. Check your connection and approval.',
+  'cloud.empty': 'No team membership',
+  'cloud.choose': 'Activate cloud team',
   'status.noTeam': 'No team · displays for this PC only',
   'status.noTeamNoIracing': 'No team · iRacing not running',
   'status.noTeamDriving': "No team · you're driving – displays here only",

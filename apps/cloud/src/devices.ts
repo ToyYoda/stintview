@@ -27,6 +27,17 @@ const json = (body: object) => Response.json(body, { headers: { 'cache-control':
 
 export async function devices(req: Request, env: MemberEnv, op: string) {
   const db = env.DB;
+  if (op === 'teams') {
+    const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);
+    if (!bearer) return status(401);
+    const digest = await hash(bearer[1]!);
+    const rows = await db.prepare(`SELECT teamId,name AS teamName FROM devices
+      JOIN members USING(userId) JOIN teams USING(teamId) WHERE tokenHash=? ORDER BY name,teamId`)
+      .bind(digest).all();
+    if (!rows.results.length && !await db.prepare('SELECT deviceId FROM devices WHERE tokenHash=?').bind(digest).first())
+      return status(401);
+    return json(rows.results);
+  }
   if (op === 'unlink') {
     const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);
     if (!bearer) return status(401);

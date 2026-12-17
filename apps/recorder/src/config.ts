@@ -15,6 +15,7 @@ export const configPath = () =>
   join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'StintView', 'config.json');
 
 export function loadConfig(): Config | null {
+  if (process.env.STINTVIEW_CLOUD_ONLY === '1') return null;
   try {
     return JSON.parse(readFileSync(configPath(), 'utf8')) as Config;
   } catch {

@@ -83,11 +83,11 @@ function supervise(name, file, args, env, onMessage) {
     const stamp = () => new Date().toISOString();
     proc.stdout?.on('data', (d) => logFile.write(`${stamp()} ${d}`));
     proc.stderr?.on('data', (d) => logFile.write(`${stamp()} [err] ${d}`));
-    proc.on('message', onMessage);
+    proc.on('message', m => { if (!state.stopped) onMessage(m); });
     proc.on('exit', (code) => {
       state.proc = null;
       logFile.write(`${stamp()} exited with code ${code}\n`);
-      onMessage({ t: 'exit', code });
+      if (!state.stopped) onMessage({ t: 'exit', code });
       if (!state.stopped && !quitting) state.timer = setTimeout(start, RESTART_MS);
     });
   };
@@ -108,6 +108,8 @@ function supervise(name, file, args, env, onMessage) {
   };
 }
 
+const { cloudOrigin } = require('./config.cjs');
+const recorderEnv = () => ({ STINTVIEW_CONFIG: configPath(), STINTVIEW_CLOUD_ONLY: settings.cloudTeam ? '1' : '0' });
 let recorder = null;
 let relay = null;
 
@@ -158,7 +160,7 @@ async function startImport({ command, event, service, get, set, done }, choose) 
   }
   set({ ...get(), running: true, finished: false, done: 0, total: 0, tracks: 0, folder: dir, error: null });
   const proc = utilityProcess.fork(path.join(BUNDLES, 'recorder.cjs'), [command, dir], {
-    serviceName: `${brand.name} ${service}`, stdio: 'pipe', env: { ...process.env, STINTVIEW_CONFIG: configPath() },
+    serviceName: `${brand.name} ${service}`, stdio: 'pipe', env: { ...process.env, ...recorderEnv() },
   });
   proc.stdout?.on('data', (d) => console.log(`[${event}] ${String(d).trim()}`));
   proc.stderr?.on('data', (d) => console.error(`[${event}] ${String(d).trim()}`));
@@ -272,14 +274,26 @@ function reloadDisplays() {
 function startRecorder() {
   recorder?.stop();
   feed.clearLocal();
+  feed.switchFeed(settings.cloudTeam && {
+    ...settings.cloudTeam,
+    token: () => {
+      if (settings.cloudTeam.origin !== cloudOrigin) throw Error('origin-changed');
+      return cloud.token();
+    },
+    status(conn) {
+      status.server = ['connected','standby'].includes(conn) ? conn : 'offline';
+      status.serverText = '';
+      refresh();
+    },
+  });
   // Also without a team: the displays then show this PC's own sessions.
   let needsPitSettings = true;
   // Tests without iRacing: STINTVIEW_REPLAY=<file.ibt>, STINTVIEW_REPLAY_OPTS="--speed 10 --start 60".
   const args = process.env.STINTVIEW_REPLAY
     ? ['replay', process.env.STINTVIEW_REPLAY, ...(process.env.STINTVIEW_REPLAY_OPTS ?? '').split(' ').filter(Boolean)]
     : ['run'];
-  recorder = supervise('recorder', 'recorder.cjs', args, { STINTVIEW_CONFIG: configPath() }, (m) => {
-    if (m.t === 'telemetry') return feed.onLocalTelemetry(m.msg); // many per second: no refresh
+  recorder = supervise('recorder', 'recorder.cjs', args, recorderEnv(), (m) => {
+    if (m.t === 'telemetry') return feed.publishLocal(m.msg); // many per second: no refresh
     if (m.t === 'other-session') feed.setOtherSession(m.on);
     // (Re)started process: hand it the manual pit stop values with its first message.
     if (m.t === 'exit') needsPitSettings = true;
@@ -302,8 +316,9 @@ function startRecorder() {
     if (m.t === 'exit') {
       feed.setOtherSession(false);
       // Displays fall back to the team's data (they show our own while we drive).
-      if (feed.localDriving()) feed.onLocalTelemetry({ t: 'driving', driving: false, driverName: '', session: '' });
-      Object.assign(status, { iracing: false, inCar: false, server: 'offline' });
+      if (feed.localDriving()) feed.publishLocal({ t: 'driving', driving: false, driverName: '', session: '' });
+      Object.assign(status, { iracing: false, inCar: false });
+      if (!settings.cloudTeam) status.server = 'offline';
       setDriving(false);
       setAutoProfile(false);
       setSimRunning(false);
@@ -493,7 +508,7 @@ function updateSettings(patch) {
 // ---------------------------------------------------------------------------
 
 function statusLine() {
-  const config = loadConfig();
+  const config = settings.cloudTeam ?? loadConfig();
   if (!config) return !status.iracing ? t('status.noTeamNoIracing') : status.inCar ? t('status.noTeamDriving') : t('status.noTeam');
   // The recorder's text for another certificate than the remembered one (connection.ts, CERT_CHANGED).
   if (status.server === 'error' && status.serverText.includes('certificate has changed')) return t('status.certChanged');
@@ -606,7 +621,8 @@ function appState() {
     version: app.getVersion(),
     // Started from the sources (npx electron .): the version is the placeholder from package.json.
     testInstance: !app.isPackaged,
-    configured: Boolean(config),
+    configured: Boolean(config || settings.cloudTeam),
+    cloudTeam: settings.cloudTeam ?? null,
     team: config ? { teamName: config.teamName, memberName: config.memberName, serverUrl: config.serverUrl, inviteCode: config.inviteCode, ...serverSecurity(config) } : null,
     // Team server on this PC: its certificate, so members can compare what their app remembered.
     hostFingerprint: settings.server ? hostFingerprint() : null,
@@ -632,16 +648,27 @@ function appState() {
 // ---------------------------------------------------------------------------
 
 ipcMain.handle('get-config', () => {
-  const c = loadConfig();
+  const c = settings.cloudTeam ? null : loadConfig();
   return c ? { serverUrl: c.serverUrl, token: c.token, teamName: c.teamName, memberName: c.memberName } : null;
 });
 
 ipcMain.handle('app:state', () => appState());
 const cloud = require('./cloud-auth.cjs').cloudAuth({
   safeStorage: require('electron').safeStorage, file: path.join(dataDir, 'cloud-device.bin'),
-  open: url => shell.openExternal(url),
+  origin: cloudOrigin, open: url => shell.openExternal(url),
 });
-for (const method of ['beginPair', 'finishPair', 'unlink', 'readRendererState']) {
+function selectTeam(team) {
+  const next = { ...settings, cloudTeam: team };
+  saveSettings(next);
+  settings = next;
+  Object.assign(status, { iracing: false, inCar: false, server: 'offline', serverText: '' });
+  setDriving(false);
+  startRecorder();
+  reloadDisplays();
+  refresh();
+}
+let changingTeam = false;
+for (const method of ['beginPair', 'finishPair', 'unlink', 'readRendererState', 'teams', 'select']) {
   ipcMain.handle('cloud:' + method, async (event, code) => {
     const frame = event.senderFrame;
     if (!frame || event.sender !== setupWin?.webContents || frame !== event.sender.mainFrame)
@@ -651,8 +678,20 @@ for (const method of ['beginPair', 'finishPair', 'unlink', 'readRendererState'])
       : require('node:url').pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html'));
     if (target.origin !== expected.origin || target.pathname !== expected.pathname ||
         !/^#\/setup(?:\/|$)/.test(target.hash)) throw Error('forbidden');
-    try { return await cloud[method](code); }
+    if (changingTeam) throw Error('busy');
+    changingTeam = method === 'select' || method === 'unlink';
+    try {
+      if (method === 'select') {
+        if (code === null) return selectTeam(null);
+        const team = (await cloud.teams()).find(t => t.teamId === code);
+        if (!team) throw Error('forbidden');
+        return selectTeam({ teamId: code, teamName: team.teamName, origin: cloudOrigin });
+      }
+      if (method === 'unlink' && settings.cloudTeam) throw Error('select-local-first');
+      return await cloud[method](code);
+    }
     catch { throw Error('cloud-auth-failed'); }
+    finally { if (method === 'select' || method === 'unlink') changingTeam = false; }
   });
 }
 
@@ -801,11 +840,11 @@ app.whenReady().then(() => {
   tray.on('click', () => openSetup());
   startRecorder();
   startCamera((msg) => recorder?.post(msg) ?? false);
-  startMessages((msg) => recorder?.post(msg) ?? false);
+  startMessages(msg => settings.cloudTeam ? feed.sendCloud(msg) : recorder?.post(msg) ?? false);
   applySettings();
   setupUpdates(onUpdateChange);
   // First run (or started manually): show the window. Autostart passes --hidden.
-  if (!loadConfig() || !process.argv.includes('--hidden')) openSetup();
+  if ((!settings.cloudTeam && !loadConfig()) || !process.argv.includes('--hidden')) openSetup();
 });
 
 // A tray app keeps running without windows.
@@ -814,6 +853,7 @@ app.on('window-all-closed', () => {});
 app.on('before-quit', () => {
   quitting = true;
   recorder?.stop();
+  feed.switchFeed(null);
   stopCamera();
   stopMessages();
   stopRelay();

@@ -35,7 +35,7 @@ test('pairOnce', async ({ onTestFinished }) => {
   const file = dir+'/device';
   const safeStorage = { isEncryptionAvailable:()=>true, encryptString:s=>Buffer.from(s.split('').reverse().join('')),
     decryptString:b=>b.toString().split('').reverse().join('') };
-  const { beginPair, finishPair, unlink, readRendererState } = cloudAuth({
+  const { teams, beginPair, finishPair, unlink, readRendererState } = cloudAuth({
     safeStorage, file, open, request:(url,init)=>fetch(new Request(url,init),env)
   });
   const { deviceCode:code,url } = await beginPair();
@@ -48,12 +48,17 @@ test('pairOnce', async ({ onTestFinished }) => {
   expect(await finishPair(code)).toBe(false);
   expect(await readRendererState()).not.toHaveProperty('token');
   const token = safeStorage.decryptString(readFileSync(file));
+  expect(await teams()).toEqual([{teamId:'a',teamName:'A'}]);
+  const changed = cloudAuth({ safeStorage, file, open, origin:'https://test.invalid' });
+  expect(changed.readRendererState().paired).toBe(false);
+  expect(() => changed.token()).toThrow();
   expect(url).not.toContain(token);
   expect(await deviceActor(env,token,'a')).toMatchObject({ memberId:'m' });
   expect(await deviceActor(env,token,'b')).toBeNull();
   const [{deviceId}] = await (await fetch(new Request(origin+'/api/v1/devices',{headers:browser}),env)).json();
   expect((await post('revoke',{deviceId},browser)).ok).toBe(true);
   expect(await deviceActor(env,token,'a')).toBeNull();
+  await expect(teams()).rejects.toThrow();
   await unlink();
   const second = await beginPair();
   await post('approve',{code:second.deviceCode},browser);
