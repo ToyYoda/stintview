@@ -10,3 +10,8 @@ export interface CloudFrame {
   seq: number;
   payloads: Uint8Array[];
 }
+
+/** Binary MessagePack on the negotiated stintview.v1 device socket. */
+export type CloudControl =
+  | { t: 'ready'; sourceId: string; carEntryId: string }
+  | ({ t: 'lease' } & Pick<CloudFrame, 'sourceId' | 'sessionId' | 'epoch' | 'seq'>);

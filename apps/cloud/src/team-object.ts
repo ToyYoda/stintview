@@ -1,17 +1,198 @@
+import { decode, encode } from '@msgpack/msgpack';
+import type { Actor, CloudFrame, DrivingState, SendMessage } from '@stintview/protocol';
+import { ACTIVE_STALE_MS } from '@stintview/relay-core';
+import type { CloudControl } from '../../../packages/protocol/src/cloud';
+import { hash } from './auth';
+import { members, type MemberEnv } from './members';
+import { protocol, commitRemoval, type Removal } from './pilot';
+import { Relay, type Checkpoint } from './relay';
+
+type Attachment = {
+  actor: Actor; deviceId: string; sourceId: string; id: number; carEntryId: string;
+  epoch?: number; seq?: number; lastDataAt?: number; revoked?: boolean;
+};
+interface Socket {
+  send(data: Uint8Array): void;
+  close(code: number, reason: string): void;
+  serializeAttachment(data: Attachment): void;
+  deserializeAttachment(): Attachment;
+}
+declare const WebSocketPair: new () => [Socket, Socket];
 interface TeamState {
-  getWebSockets(tag: string): { close(code: number, reason: string): void }[];
+  getWebSockets(tag?: string): Pick<Socket,'close'>[];
+  acceptWebSocket?(socket: Socket, tags: string[]): void;
+  blockConcurrencyWhile?<T>(fn: () => Promise<T>): Promise<T>;
+  storage?: {
+    get(key: string): Promise<Checkpoint | undefined>;
+    put(key: string, value: Checkpoint): Promise<void>;
+    setAlarm(at: number): Promise<void>;
+  };
 }
 
-// Internal binding only. Register every live socket with its authenticated memberId tag.
 export class TeamObject {
-  constructor(private readonly state: TeamState) {}
+  private relay!: Relay;
+
+  constructor(private readonly state: TeamState, private readonly env?: MemberEnv) {
+    if (env?.PILOT_TEAM_ID) state.blockConcurrencyWhile!(async () => {
+      const saved = await state.storage!.get('relay:' + env.PILOT_CAR_ENTRY_ID);
+      const sockets = state.getWebSockets() as Socket[];
+      const live = sockets.filter(socket => {
+        const a = socket.deserializeAttachment();
+        if (!a || a.revoked || a.carEntryId !== env.PILOT_CAR_ENTRY_ID || a.actor.teamId !== env.PILOT_TEAM_ID) {
+          socket.close(4003,'revoked');
+          return false;
+        }
+        if (saved?.source?.sourceId === a.sourceId && a.epoch === saved.epoch) {
+          saved.seq = Math.max(a.seq!,saved.seq);
+          saved.room.lastDataAt = Math.max(a.lastDataAt!, saved.room.lastDataAt);
+        }
+        return true;
+      });
+      // Keep Room's ten-second reservation even if the socket disappeared.
+      // An uncertain lease needs a fresh driving claim and a new generation.
+      if (saved?.source && !live.some(socket => {
+        const a = socket.deserializeAttachment();
+        return a.sourceId === saved.source!.sourceId && a.epoch === saved.epoch;
+      })) saved.source = undefined;
+      this.relay = new Relay(env.PILOT_TEAM_ID!, saved);
+      this.relay.expire(Date.now());
+      for (const socket of live) {
+        const a = socket.deserializeAttachment();
+        const allowed = await env.DB.prepare(`SELECT 1 FROM devices JOIN members USING(userId)
+          WHERE deviceId=? AND memberId=? AND teamId=? AND tokenHash IS NOT NULL`)
+          .bind(a.deviceId,a.actor.memberId,a.actor.teamId).first();
+        if (allowed) this.attach(socket);
+        else this.disconnect(socket);
+      }
+    });
+  }
+
+  private attach(socket: Socket) {
+    this.relay.attach(socket.deserializeAttachment(), msg => {
+      try { socket.send(encode(msg)); } catch { /* close callback removes peer */ }
+    });
+  }
+
+  private async persist() {
+    await this.state.storage!.put('relay:' + this.env!.PILOT_CAR_ENTRY_ID, this.relay.save());
+  }
+
+  private disconnect(socket: Socket) {
+    if (this.relay) {
+      const a = socket.deserializeAttachment();
+      socket.serializeAttachment({...a,revoked:true});
+      this.relay.release(a.sourceId,Date.now(),true);
+    }
+    socket.close(4003,'revoked');
+  }
 
   async fetch(req: Request) {
-    if (req.method !== 'POST' || new URL(req.url).pathname !== '/revoke')
-      return new Response(null, { status: 404 });
-    const memberId = await req.text();
-    if (!memberId) return new Response(null, { status: 400 });
-    for (const socket of this.state.getWebSockets(memberId)) socket.close(4003, 'revoked');
-    return new Response(null, { status: 204 });
+    const path = new URL(req.url).pathname;
+    if (req.method === 'GET' && this.env?.PILOT_TEAM_ID && path === '/api/v1/teams/' + this.env.PILOT_TEAM_ID + '/stream')
+      return this.state.blockConcurrencyWhile!(() => this.upgrade(req,this.env!));
+    if (req.method === 'POST' && path === '/remove') {
+      const change = await req.json() as Removal;
+      return this.state.blockConcurrencyWhile!(async () => {
+        await commitRemoval(this.env!, change);
+        for (const socket of this.state.getWebSockets() as Socket[]) {
+          const {actor} = socket.deserializeAttachment();
+          const affected = change.kind === 'erase' ? actor.userId === change.userId :
+            change.kind === 'leave' ? actor.memberId === change.actor.memberId :
+              actor.role === 'member' && actor.memberId === change.memberId;
+          if (affected) this.disconnect(socket);
+        }
+        await this.persist();
+        return new Response(null, {status:204});
+      });
+    }
+    if (req.method !== 'POST' || !['/revoke','/device'].includes(path))
+      return new Response(null, {status:404});
+    const id = await req.text();
+    if (!id) return new Response(null, {status:400});
+    const revoke = async () => {
+      if (path === '/device')
+        await this.env!.DB.prepare('DELETE FROM devices WHERE deviceId=?').bind(id).run();
+      for (const socket of this.state.getWebSockets(path === '/device' ? 'device:' + id : id) as Socket[]) {
+        this.disconnect(socket);
+      }
+      if (this.relay) await this.persist();
+      return new Response(null, {status:204});
+    };
+    return this.state.blockConcurrencyWhile ? this.state.blockConcurrencyWhile(revoke) : revoke();
   }
+
+  private async upgrade(req: Request, env: MemberEnv) {
+    const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);
+    if (!bearer) return new Response(null, {status:401});
+    const row = await env.DB.prepare(`SELECT deviceId,userId,memberId,role,teamId
+      FROM devices JOIN members USING(userId) WHERE tokenHash=? AND teamId=?`)
+      .bind(await hash(bearer[1]!), env.PILOT_TEAM_ID).first<Actor & { deviceId:string }>();
+    if (!row || !await members(env).authorize(row,env.PILOT_TEAM_ID!)) return new Response(null,{status:403});
+    const {deviceId,...actor} = row;
+    const [client,socket] = new WebSocketPair();
+    const sourceId = crypto.randomUUID(), carEntryId = env.PILOT_CAR_ENTRY_ID!;
+    this.state.acceptWebSocket!(socket,[actor.memberId,'device:' + deviceId]);
+    socket.serializeAttachment({actor,deviceId,sourceId,carEntryId,id:parseInt(sourceId.replaceAll('-','').slice(0,13),16)});
+    socket.send(encode({t:'ready',sourceId,carEntryId} satisfies CloudControl));
+    this.relay.expire(Date.now());
+    this.attach(socket);
+    return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':protocol}} as ResponseInit);
+  }
+
+  async webSocketMessage(socket: Socket, bytes: ArrayBuffer | string) {
+    const a = socket.deserializeAttachment();
+    if (!a || a.revoked || a.actor.teamId !== this.env?.PILOT_TEAM_ID || a.carEntryId !== this.env?.PILOT_CAR_ENTRY_ID) return;
+    const now = Date.now();
+    const before = this.relay.epoch;
+    let persist = false;
+    try {
+      if (typeof bytes === 'string' || bytes.byteLength > 262144) throw Error();
+      const msg = decode(new Uint8Array(bytes)) as DrivingState | SendMessage | CloudFrame;
+      if ('version' in msg) {
+        if (msg.sourceId !== a.sourceId || !this.relay.receive(msg,now)) return;
+        persist = this.relay.historyChanged;
+        a.seq = msg.seq;
+        a.lastDataAt = now;
+        socket.serializeAttachment(a);
+      } else if (msg.t === 'driving' && typeof msg.driving === 'boolean' &&
+                 typeof msg.session === 'string' && typeof msg.driverName === 'string') {
+        if (!msg.driving) {
+          this.relay.release(a.sourceId,now);
+          persist = true;
+        } else if (this.relay.claim(a.actor,a.sourceId,msg.session,now,msg.driverName) === 'active') {
+          if (before !== this.relay.epoch) {
+            a.epoch = this.relay.epoch;
+            a.seq = -1;
+            socket.send(encode({t:'lease',sourceId:a.sourceId,sessionId:msg.session,epoch:a.epoch,seq:0} satisfies CloudControl));
+            persist = true;
+          }
+          a.lastDataAt = now;
+          socket.serializeAttachment(a);
+        }
+      } else if (msg.t === 'send-message') {
+        persist = !!this.relay.message(a.sourceId,msg.text,msg.color,now);
+      } else throw Error();
+    } catch {
+      socket.close(4002,'protocol');
+      return;
+    }
+    if (persist) await this.persist();
+    if (before !== this.relay.epoch) await this.state.storage!.setAlarm(now + ACTIVE_STALE_MS + 1);
+  }
+
+  async alarm() {
+    if (!this.relay) return;
+    this.relay.expire(Date.now());
+    const saved = this.relay.save();
+    await this.persist();
+    if (saved.source) await this.state.storage!.setAlarm(saved.room.lastDataAt + ACTIVE_STALE_MS + 1);
+  }
+
+  async webSocketClose(socket: Socket) {
+    if (!this.relay || !socket.deserializeAttachment()) return;
+    this.relay.release(socket.deserializeAttachment().sourceId,Date.now(),true);
+    await this.persist();
+  }
+
+  webSocketError(socket: Socket) { return this.webSocketClose(socket); }
 }

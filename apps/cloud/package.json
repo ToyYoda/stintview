@@ -4,5 +4,6 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": { "typecheck": "tsc -p .", "dev": "wrangler dev --local" },
-  "devDependencies": { "miniflare": "^4.0.0", "wrangler": "^4.0.0" }
+  "dependencies": { "@stintview/relay-core": "workspace:*", "@stintview/protocol": "workspace:*", "@msgpack/msgpack": "^3.0.0-beta2" },
+  "devDependencies": { "esbuild": "0.24.2", "miniflare": "^4.0.0", "wrangler": "^4.0.0" }
 }

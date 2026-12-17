@@ -1,4 +1,5 @@
 import { authenticate, identity, login, oauth, validWrite } from './auth';
+import { stream } from './pilot';
 import { uuid } from './env';
 import { devices } from './devices';
 import { CleanupPending, privacy } from './privacy';
@@ -13,6 +14,8 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   if (get && (pathname === login || pathname === login + '/callback')) return oauth(req, env);
   if (req.method === 'POST' && pathname.startsWith('/api/v1/devices/'))
     return devices(req, env, pathname.slice('/api/v1/devices/'.length));
+  const route = /^\/api\/v1\/teams\/([^/]+)\/stream$/.exec(pathname);
+  if (get && route) return stream(req, env, route[1]!);
   const user = await identity(req, env);
   if (get && pathname === '/api/v1/devices' && user) {
     const rows = await env.DB.prepare('SELECT deviceId FROM devices WHERE userId=? AND tokenHash IS NOT NULL')

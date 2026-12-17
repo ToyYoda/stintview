@@ -2,6 +2,8 @@ import type { Miniflare } from 'miniflare';
 
 export interface Env {
   DB: Awaited<ReturnType<Miniflare['getD1Database']>>;
+  PILOT_TEAM_ID?: string;
+  PILOT_CAR_ENTRY_ID?: string;
   ORIGIN: string;
   ADMIN_DISCORD_ID: string;
   DISCORD_CLIENT_ID: string;

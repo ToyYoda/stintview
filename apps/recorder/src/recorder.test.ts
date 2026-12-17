@@ -60,6 +60,20 @@ describe('Recorder: who is driving', () => {
     expect(out.every((m) => !m.driving)).toBe(true);
   });
 
+  it('retries every two seconds and debounces leaving for three seconds', () => {
+    const { out, recorder } = drivingMessages(teamYaml(1, 1, 'Test'), true, 1);
+    const initial = out.length;
+    recorder.onFrame(frame(1.99, true));
+    expect(out).toHaveLength(initial);
+    recorder.onFrame(frame(2, true));
+    expect(out).toHaveLength(initial + 1);
+    recorder.onFrame(frame(3, false));
+    recorder.onFrame(frame(5.99, false));
+    expect(out.at(-1)?.driving).toBe(true);
+    recorder.onFrame(frame(6, false));
+    expect(out.at(-1)?.driving).toBe(false);
+  });
+
   it('after a driver swap the previous driver stops streaming', () => {
     const { out, recorder } = drivingMessages(teamYaml(PHILIPP, PHILIPP, 'Phil Kipp'), true);
     expect(out.at(-1)?.driving).toBe(true);

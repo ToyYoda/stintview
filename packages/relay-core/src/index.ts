@@ -58,6 +58,28 @@ export class Room {
     this.active = { t: 'active', driverName: null, memberName: null, since: now() };
   }
 
+  /** Serializable room data only. Transport adapters reattach their own peers. */
+  checkpoint() {
+    return {
+      activeId: this.activeId, active: this.active, latest: [...this.latest.values()],
+      sessionKey: this.sessionKey, raceSession: this.raceSession, lastDataAt: this.lastDataAt,
+      messages: this.messages, nextMessageId: this.nextMessageId, lastMessageAt: [...this.lastMessageAt],
+    };
+  }
+
+  restore(data: ReturnType<Room['checkpoint']>) {
+    this.clearHistory();
+    for (const msg of data.latest) this.latest.set(msg.t, this.merge(msg));
+    this.activeId = data.activeId;
+    this.active = data.active;
+    this.sessionKey = data.sessionKey;
+    this.raceSession = data.raceSession;
+    this.lastDataAt = data.lastDataAt;
+    this.messages = data.messages;
+    this.nextMessageId = data.nextMessageId;
+    this.lastMessageAt = new Map(data.lastMessageAt);
+  }
+
   get empty() {
     return this.recorders.size === 0 && this.overlays.size === 0;
   }

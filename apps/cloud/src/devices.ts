@@ -1,7 +1,22 @@
 import { hash, identity, validWrite, type Actor } from './auth';
 import { time, uuid, type Env } from './env';
 
-// Resolve again on every write, including frames from established connections.
+import type { MemberEnv } from './members';
+
+// Route pilot device deletion through the same object that serializes upgrades.
+// No successful deletion can race an in-flight handshake or leave its socket open.
+async function remove(env: MemberEnv, sql: string, ...args: string[]) {
+  const match = await env.DB.prepare('SELECT deviceId FROM devices WHERE ' + sql).bind(...args)
+    .first<{ deviceId: string }>();
+  if (!match) return status(204);
+  if (env.PILOT_TEAM_ID) {
+    const result = await env.TEAMS?.getByName(env.PILOT_TEAM_ID).fetch(
+      new Request('https://team/device', { method:'POST', body:match.deviceId }));
+    return status(result?.ok ? 204 : 503);
+  }
+  await env.DB.prepare('DELETE FROM devices WHERE deviceId=?').bind(match.deviceId).run();
+  return status(204);
+}
 export async function deviceActor(env: Env, token: string, teamId: string) {
   return env.DB.prepare(`SELECT memberId,userId,teamId,role FROM devices JOIN members USING(userId)
     WHERE tokenHash=? AND teamId=?`).bind(await hash(token), teamId).first<Actor>();
@@ -10,13 +25,12 @@ export async function deviceActor(env: Env, token: string, teamId: string) {
 const status = (status: number) => new Response(null, { status });
 const json = (body: object) => Response.json(body, { headers: { 'cache-control': 'no-store' } });
 
-export async function devices(req: Request, env: Env, op: string) {
+export async function devices(req: Request, env: MemberEnv, op: string) {
   const db = env.DB;
   if (op === 'unlink') {
     const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);
     if (!bearer) return status(401);
-    await db.prepare('DELETE FROM devices WHERE tokenHash=?').bind(await hash(bearer[1]!)).run();
-    return status(204);
+    return remove(env, 'tokenHash=?', await hash(bearer[1]!));
   }
   if (op === 'begin') {
     const code = uuid(env), proof = uuid(env);
@@ -41,8 +55,7 @@ export async function devices(req: Request, env: Env, op: string) {
   if (!user) return status(401);
   if (!validWrite(req, env, user)) return status(403);
   if (op === 'revoke' && typeof data?.deviceId === 'string') {
-    await db.prepare('DELETE FROM devices WHERE deviceId=? AND userId=?').bind(data.deviceId,user.userId).run();
-    return status(204);
+    return remove(env, 'deviceId=? AND userId=?', data.deviceId, user.userId);
   }
   if (op === 'approve' && typeof data?.code === 'string') {
     const result = await db.prepare(`UPDATE devices SET userId=? WHERE userId IS NULL

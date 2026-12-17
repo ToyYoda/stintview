@@ -1,3 +1,4 @@
+import { removeAccess } from './pilot';
 import { hash, type Actor } from './auth';
 import { uuid, type Env } from './env';
 
@@ -49,12 +50,7 @@ export function members(env: MemberEnv) {
     const teamId = actor.teamId;
     // Delete membership and its subscriptions atomically. Keep a retryable tombstone
     // even if the object is temporarily unreachable.
-    await db.batch([
-      db.prepare(`INSERT OR IGNORE INTO bans(memberId,teamId,userId)
-        SELECT memberId,teamId,userId FROM members WHERE teamId=? AND memberId=? AND role='member'`)
-        .bind(teamId, memberId),
-      db.prepare("DELETE FROM members WHERE teamId=? AND memberId=? AND role='member'").bind(teamId, memberId),
-    ]);
+    await removeAccess(env, { kind: 'revoke', memberId, teamId });
     const ban = await db.prepare('SELECT pending FROM bans WHERE teamId=? AND memberId=?')
       .bind(teamId, memberId).first<{ pending: number }>();
     if (!ban) throw new Forbidden();
@@ -68,14 +64,7 @@ export function members(env: MemberEnv) {
   async function leave(actor: Actor) {
     if (actor.role !== 'member' || !await authorize(actor, actor.teamId)) throw new Forbidden();
     const key = await hash(actor.userId);
-    await db.batch([
-      db.prepare(`INSERT OR IGNORE INTO former_members SELECT memberId,teamId,userId FROM members
-        WHERE memberId=? AND userId=? AND teamId=? AND role='member'`)
-        .bind(actor.memberId, actor.userId, actor.teamId),
-      db.prepare('INSERT OR IGNORE INTO cleanup SELECT memberId,teamId,? FROM former_members WHERE memberId=?')
-        .bind(key, actor.memberId),
-      db.prepare("DELETE FROM members WHERE memberId=? AND role='member'").bind(actor.memberId),
-    ]);
+    await removeAccess(env, { kind: 'leave', actor, key });
     return key;
   }
 

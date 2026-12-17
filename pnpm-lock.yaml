@@ -22,7 +22,20 @@ importers:
         version: 2.1.9(@types/node@22.20.4)
 
   apps/cloud:
+    dependencies:
+      '@msgpack/msgpack':
+        specifier: ^3.0.0-beta2
+        version: 3.1.3
+      '@stintview/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@stintview/relay-core':
+        specifier: workspace:*
+        version: link:../../packages/relay-core
     devDependencies:
+      esbuild:
+        specifier: 0.24.2
+        version: 0.24.2
       miniflare:
         specifier: ^4.0.0
         version: 4.20260730.0

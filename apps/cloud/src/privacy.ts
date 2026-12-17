@@ -1,3 +1,4 @@
+import { removeAccess } from './pilot';
 import { hash, type Actor } from './auth';
 import { Forbidden, members, type MemberEnv } from './members';
 
@@ -60,14 +61,7 @@ export function privacy(env: MemberEnv) {
   async function erase(userId: string): Promise<void> {
     const key = await hash(userId);
     // Persist only opaque routing data before the FK cascade removes all personal links.
-    await db.batch([
-      ...['members', 'former_members', 'bans'].map(table =>
-        db.prepare('INSERT OR IGNORE INTO cleanup SELECT memberId,teamId,? FROM ' + table + ' WHERE userId=?')
-          .bind(key, userId)),
-      db.prepare("DELETE FROM invitations WHERE teamId IN (SELECT teamId FROM members WHERE userId=? AND role='chief')")
-        .bind(userId),
-      db.prepare('DELETE FROM users WHERE userId=?').bind(userId),
-    ]);
+    await removeAccess(env, { kind: 'erase', userId, key });
     await afterCommit(key);
   }
 
