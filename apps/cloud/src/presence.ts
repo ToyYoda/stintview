@@ -1,5 +1,5 @@
 import type {Actor,Action,EntryKey,RaceEvent,Snapshot} from '../../../packages/protocol/src/cloud';
-import {currentCheckIn,timeoutMs} from '../../../packages/planner/src/endurance/history';
+import {attendanceOpen,currentCheckIn,timeoutMs} from '../../../packages/planner/src/endurance/history';
 
 export function dutyEvent(s:Snapshot,a:Action,actor:Actor,participants:string[]):RaceEvent|undefined{
   const at=s.serverMs,memberId=actor.memberId;
@@ -12,7 +12,8 @@ export function dutyEvent(s:Snapshot,a:Action,actor:Actor,participants:string[])
       memberId!==null&&!participants.includes(memberId))return;
     return {type:'correction',role,memberId,startMs,endMs,at};
   }
-  if(!s.live)return;
+  if(!s.live&&a.type!=='checkOut'&&
+    (!(a.type==='checkIn'||a.type==='heartbeat')||!attendanceOpen(s)))return;
   switch(a.type){
     case 'checkIn':case 'heartbeat':case 'checkOut':{
       const ref=a.checkInRef;

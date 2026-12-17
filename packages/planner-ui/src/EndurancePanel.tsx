@@ -49,7 +49,7 @@ export function EndurancePanel(props:LiveProps){
         <button onClick={()=>{if(window.confirm(t('finishRace')+'?'))void race({type:'finish',at:0})}}>{t('finishRace')}</button>
       </>}
       {!r.binding&&<p>{t('manualDriver')}</p>}
-      <History snapshot={s} me={actor.memberId} people={people} chief={actor.role==='chief'} fairShare={fairShare} t={t} send={submit}/>
     </>}
+    <History snapshot={s} me={actor.memberId} people={people} chief={actor.role==='chief'} fairShare={fairShare} t={t} send={submit}/>
   </section>;
 }

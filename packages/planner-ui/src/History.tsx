@@ -1,11 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {currentCheckIn,history,scoredLaps,timeoutMs,fairShare as minimum} from '@stintview/planner';
+import {attendanceOpen,currentCheckIn,history,scoredLaps,timeoutMs,fairShare as minimum} from '@stintview/planner';
 import type {Snapshot,DutyAction} from '../../protocol/src/cloud';
 
 type Props={
   snapshot:Snapshot;me:string;people:{id:string;name:string}[];chief:boolean;fairShare:boolean;
   send:(a:DutyAction)=>Promise<boolean>;
-  t:(key:'history'|'checkIn'|'checkOut'|'takeover'|'release'|'guest'|'stale'|'actualDuty'|'plannedDuty'|
+  t:(key:'first'|'history'|'checkIn'|'checkOut'|'takeover'|'release'|'guest'|'stale'|'actualDuty'|'plannedDuty'|
     'driverMark'|'correction'|'unknownLaps'|'scored'|'missingLaps'|'stint'|'driver'|'spotter'|'open'|
     'from'|'until'|'cancel'|'provisional'|'invalid')=>string;
 };
@@ -20,13 +20,15 @@ export function History({snapshot:s,me,people,chief,send,t,fairShare}:Props){
   const mine=spot?.type==='spotter'&&spot.memberId===me;
   const last=latest.find(e=>'memberId' in e&&e.memberId===me&&['checkIn','heartbeat','checkOut'].includes(e.type));
   const [clock,setClock]=useState(s.serverMs);
+  const ticking=s.live||!s.race&&(s.finalized||!!last);
   useEffect(()=>{
     const origin=performance.now();
-    if(!s.live)return;
+    if(!ticking)return;
     const tick=setInterval(()=>setClock(s.serverMs+Math.floor(performance.now()-origin)),10000);
     return ()=>clearInterval(tick);
-  },[s.live,s.serverMs]);
-  const now=s.live?Math.max(clock,s.serverMs):s.serverMs;
+  },[ticking,s.serverMs]);
+  const now=ticking?Math.max(clock,s.serverMs):s.serverMs;
+  const open=attendanceOpen(s,now);
   const checked=last&&last.type!=='checkOut'&&now-last.at<timeoutMs;
   const [index,select]=useState<number>();
   const [error,setError]=useState(false);
@@ -42,12 +44,18 @@ export function History({snapshot:s,me,people,chief,send,t,fairShare}:Props){
   const submit=useRef(run);
   submit.current=run;
   useEffect(()=>{
-    if(!checked||!s.live||!authorized)return;
+    if(!checked||!open||!authorized)return;
     const timer=setInterval(()=>void submit.current({type:'heartbeat',checkInRef:device}),60000);
     return ()=>clearInterval(timer);
-  },[checked,s.live,device,authorized]);
+  },[checked,open,device,authorized]);
   const r=s.race;
-  if(!r)return null;
+  const attendance=<>
+      {open&&(!checked||!authorized)&&<button onClick={()=>run({type:'checkIn',checkInRef:crypto.randomUUID()})}>{t('checkIn')}</button>}
+      {checked&&<button onClick={()=>run({type:'checkOut'})}>{t('checkOut')}</button>}
+  </>;
+  if(!r)return open||checked?<section>{s.key.carEntryId==='first'?t('first'):s.key.carEntryId} · {attendance}
+    {error&&<p role="alert">{t('invalid')}</p>}
+  </section>:null;
   const rows=history(events,now);
   const laps=scoredLaps(events);
   const name=(id?:string|null)=>id?people.find(p=>p.id===id)?.name||s.formerNames?.[id]||id:t('open');
@@ -61,8 +69,7 @@ export function History({snapshot:s,me,people,chief,send,t,fairShare}:Props){
   return <section>
     <h3>{t('history')}</h3>
     {s.live&&<>
-      {(!checked||!authorized)&&<button onClick={()=>run({type:'checkIn',checkInRef:crypto.randomUUID()})}>{t('checkIn')}</button>}
-      {checked&&<button onClick={()=>run({type:'checkOut'})}>{t('checkOut')}</button>}
+      {attendance}
       <button disabled={r.driverId===me&&!mine} onClick={()=>run({type:mine?'release':'spotter'})}>{t(mine?'release':'takeover')}</button>
       <p>{t('driver')} · {name(r.driverId)} · {t('spotter')} · {name(spot?.type==='spotter'&&spot.memberId!==r.driverId?spot.memberId:null)}</p>
     </>}

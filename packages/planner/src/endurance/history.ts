@@ -1,4 +1,10 @@
+import type {Snapshot} from '../../../protocol/src/cloud';
 import type {RaceEvent} from './live';
+
+export function attendanceOpen(s:Snapshot,now=s.serverMs){
+  const start=s.forecast.starts[0];
+  return !!s.live||(!s.race&&!!s.finalized&&!!s.canActivate&&start!==undefined&&now>=start-3600000&&now<start);
+}
 
 export type DutySegment={
   memberId:string; role:'driver'|'spotter'|'guest'; startMs:number; endMs:number;
