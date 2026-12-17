@@ -2,7 +2,8 @@
 
 ## Teamvorstellung
 
-- [Sechs Seiten zum Zeigen oder Drucken](StintView-Endurance-Planner.pdf)
+- [Teamhandbuch für Fahrer und Spotter · 18 Seiten](StintView-Teamhandbuch.pdf)
+- [Handbuch als durchsuchbarer Markdown-Text](StintView-Teamhandbuch.md)
 - [Interaktive Offline-Demo als HTML-Datei](StintView-Planner-Demo.html)
 
 Die HTML-Datei lokal speichern und im Browser öffnen. Die Bilder sind eingebettet. Alle Namen, Runden und Termine sind Beispiele. Die Demo sendet keine Nachrichten und benötigt kein Konto. Ein Neuladen setzt sie zurück. Sie zeigt den geplanten Ablauf unabhängig vom Entwicklungsstand der App.
@@ -18,3 +19,23 @@ Die HTML-Datei lokal speichern und im Browser öffnen. Die Bilder sind eingebett
 ## Entwicklung
 
 Das [Konzept](superpowers/specs/2026-12-17-endurance-planner-design.md) beschreibt den Zielzustand. Die [Aufgaben und Abnahmekriterien](superpowers/plans/2026-12-17-endurance-planner.md) trennen lokale Tests, Simulation und späteren Pilotbetrieb.
+
+### Lokaler Test des Workers
+
+Nach Installation der Workspace-Abhängigkeiten im Ordner `apps/cloud` ausführen. Die lokale Testdatenbank liegt getrennt von StintView unter `.wrangler`. Der Desktop-Teamserver verwendet weiterhin seinen bisherigen Port.
+
+```powershell
+$env:WRANGLER_SEND_METRICS = 'false'
+pnpm exec wrangler d1 migrations apply stintview-local --local
+pnpm dev
+```
+
+Unter `http://localhost:8797/api/v1/health` muss der Dienst mit HTTP 200 antworten. Ohne Anmeldung liefert `/api/v1/session` HTTP 401. Für die automatisierten Tests genügen simulierte Discord-Antworten. Die OAuth-Anmeldung benötigt eine gesondert eingerichtete Discord-Anwendung mit der Rücksprungadresse `http://localhost:8797/api/v1/auth/discord/callback`. Nur im lokalen Worker in der ignorierten Datei `.dev.vars` die Werte `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` und `ADMIN_DISCORD_ID` setzen. Keine Secrets in die Desktop-App, Demo oder Versionsverwaltung übernehmen.
+
+### Anmeldung und Zugriff
+
+Für den Pilot ist nur eine geschlossene Gruppe vorgesehen. Ein Beitritt erfordert eine aktive Einladung und eine explizite Bestätigung nach der Discord-Anmeldung. Der Administrator kann den Link rotieren und ein Mitglied entfernen. Beim freiwilligen Austritt verliert ein Mitglied seinen Zugriff. Bei einer Sperre funktioniert der alte Link auch nach einer erneuten Anmeldung nicht.
+
+Die Desktop-Kopplung verwendet zwei getrennte Werte. Nur der Bestätigungscode gelangt in das Browserfragment. Nach spätestens zwei Minuten muss eine neue Kopplung begonnen werden. Das dauerhafte Gerätesecret verlässt den Electron-Hauptprozess nur zur Anmeldung beim Dienst. Der lokale Test prüft die Verschlüsselung mit einem Ersatz für den Betriebssystemspeicher.
+
+Vor einem echten Pilot müssen Datenfristen und organisatorischer Zugriff geklärt sein. Ein persönlicher Export und ein Team-Export haben unterschiedliche Inhalte. Eine Kontolöschung darf nicht mit dem Entkoppeln eines Geräts verwechselt werden. Für die Tests ausschließlich künstliche Konten verwenden.

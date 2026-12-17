@@ -5,6 +5,10 @@ Stand: 2026-12-12, Version 0.27.8. Diese Datei ist die maßgebliche Beschreibung
 
 **Geplant · A32 – StintView Cloud und Endurance Planner (17.12.2026).** Variante B mit zentraler Teamkoordination bei Cloudflare und lokaler Telemetrieverarbeitung und Planung ist als [Konzept](superpowers/specs/2026-12-17-endurance-planner-design.md) freigegeben. Der [Implementierungsplan](superpowers/plans/2026-12-17-endurance-planner.md) gliedert die Weiterentwicklung von A22 und der Pitwall in sieben Teilpläne. Der ausgelieferte Stand bleibt unverändert.
 
+### A32 · Stand der Entwicklung
+
+Der separate Worker unter `apps/cloud` verwendet im lokalen Test Port 8797, D1 für Identitäten sowie `TEAMS` als Bindung pro Team. Der lokale v3-Server und die bestehende Konfiguration bleiben unverändert. Die Anmeldesitzung ist browsergebunden, Schreibzugriffe erfordern Origin und CSRF-Prüfung. Einladungen im Linkfragment werden erst nach ausdrücklichem Beitritt eingelöst. [Lokale Vorschau und Entwicklungsstand](PLANNER.md).
+
 ## 1. Zweck und Anforderungen
 
 StintView ist ein Werkzeug für das iRacing-Endurance-Team **Outcast Endurance** (Teamchef: Philipp, Repo-Besitzer `ToyYoda`).

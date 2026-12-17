@@ -9,3 +9,4 @@ release/
 release-backseat/
 dist-bundles/
 tools/live_vars.txt
+.superpowers/

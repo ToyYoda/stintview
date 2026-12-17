@@ -1,5 +1,7 @@
 # StintView – Installation für Teammitglieder
 
+**Endurance Planner · Entwicklungsvorschau.** Der [Rundgang](docs/PLANNER.md) funktioniert lokal mit Beispieldaten. Für den geschlossenen Cloud-Test öffnest du den Einladungslink deines Teams, wählst „Mit Discord anmelden“ und bestätigst „Team beitreten“. Gib den Link nur im privaten Teamkanal weiter. Die bisherige lokale Einrichtung bleibt verfügbar.
+
 StintView zeigt dir während eines Teamrennens die Daten deines Teamkollegen, der gerade fährt:
 Lenkung, Gas, Bremse, Spritverbrauch pro Runde und Reifen – am Monitor oder in VR.
 

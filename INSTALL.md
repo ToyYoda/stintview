@@ -1,5 +1,7 @@
 # StintView – Setup for team members
 
+**Endurance Planner · development preview.** The [offline demonstration](docs/PLANNER.md) uses sample data. For the private cloud pilot, open your team invitation, choose “Sign in with Discord”, then confirm “Join team”. Keep the invitation in your private team channel. The existing local setup remains available.
+
 During a team race, StintView shows you the data of the teammate who is currently driving:
 steering, throttle, brake, fuel used per lap and tyres – on your monitor or in VR.
 

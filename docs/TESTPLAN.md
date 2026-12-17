@@ -1,5 +1,14 @@
 # StintView – Testplan mit dem Team
 
+## A32 · Abnahme vor dem Pilotbetrieb
+
+Nur Testkonten, isoliertes Profil und lokale Bindungen verwenden. [Entwicklungsstand und Rundgang](PLANNER.md). Für den Test mit echten Konten ist eine separate Freigabe erforderlich.
+
+- [ ] Discord simulieren. Fremder oder wiederverwendeter Anmeldezustand scheitert. Ausschließlich der konfigurierte Administrator kann ein Team anlegen.
+- [ ] Mit zwei Mandanten und wiederholtem Beitritt testen. Widerruf, Linkrotation, Rechte nach einem Verbindungsabbruch und Sperre des alten Links prüfen.
+- [ ] Desktop koppeln und entkoppeln. Kein dauerhafter Schlüssel in URL, Logs oder Renderer. Gerätefreigabe nach zwei Minuten ungültig.
+- [ ] Teamexport ohne fremde Kontokennungen und Tokens. Löschung bei Verbindungsabbruch wiederholen. Keine doppelte Wirkung.
+
 Gilt ab **Version 0.5.0** (Block 4: „Unfall voraus“). Ziel: alle Funktionen einmal unter echten Bedingungen prüfen – mehrere PCs, Internet, echte iRacing-Session, Fahrerwechsel, gelbe Flaggen, VR.
 Hintergrund zu jeder Funktion: [SPEC.md](SPEC.md). Installation: [ANLEITUNG.md](../ANLEITUNG.md).
 
