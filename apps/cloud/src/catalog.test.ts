@@ -31,7 +31,7 @@ test('calendarFilter', async ({onTestFinished}) => {
     headers:{origin:'http://localhost',cookie:'__Host-session='+session,'x-csrf-token':'csrf'},
     method:body?'POST':'GET',body:JSON.stringify(body)});
   const base = {source:'test',season:'2026',seriesId:'other',layout:'GP',startMs:Date.UTC(2026,1,1),
-    durationSec:14400,classes:['GT'],rules:{},officialDay:6};
+    durationSec:14400,classes:['GT'],rules:{drivers:{min:2,max:6},fuel:100},officialDay:6};
   const rows = [{...base,id:'6h',durationSec:21600},{...base,id:'nec4',seriesId:'NEC'},
     {...base,id:'gtSat',seriesId:'GT Endurance Series by Simucube'},
     {...base,id:'gtSun',seriesId:'GT Endurance Series by Simucube',officialDay:0},{...base,id:'short'}];
@@ -58,6 +58,11 @@ test('calendarFilter', async ({onTestFinished}) => {
   expect(planned).toHaveLength(2);
   expect(planned[0].race.startMs).toBe(base.startMs);
   expect(planned[0].correction.startMs).toBe(changed.startMs);
+  const reordered = {...rows[0],rules:{fuel:100,drivers:{max:6,min:2}}};
+  expect((await api('catalog/publish',[reordered])).status).toBe(200);
+  expect((await list(path))[0].correction).toBeNull();
+  expect(await (await api('catalog/preview',[rows[0]])).json()).toEqual([]);
+  expect(await (await api('catalog/preview',[rows[0],reordered])).json()).toEqual([]);
   const later = {...changed,slot:'late',startMs:changed.startMs+7200000};
   await api('catalog/publish',[later,later]);
   const second = (await list()).find(x=>x.slot==='late');

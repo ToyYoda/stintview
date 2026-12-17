@@ -6,6 +6,14 @@ import type { MemberEnv } from './members';
 
 type Slot = CatalogRow & { eventId: string; slotId: string };
 type Published = Slot & { publishedMs: number };
+
+// Only the publication timestamp is metadata. Preserve array order and nested rule fields.
+function content({publishedMs: _, ...slot}: Slot & {publishedMs?: number}) {
+  return JSON.stringify(slot, (_key, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+  });
+}
 type RecordRow = { payload: string; publishedMs: number };
 const decode = (r: RecordRow): Published => ({...JSON.parse(r.payload), publishedMs:r.publishedMs});
 const invalid = () => new Response(null,{status:422});
@@ -48,7 +56,8 @@ export async function catalog(req: Request, env: MemberEnv, admin: boolean) {
     const eventId = await hash(JSON.stringify([source,id]));
     const slotId = await hash(JSON.stringify([eventId,slot]));
     const after = {source,id,slot,season,seriesId,layout,startMs,officialDay,durationSec,classes,rules,eventId,slotId};
-    if (slots.has(slotId) && JSON.stringify(slots.get(slotId)) !== JSON.stringify(after)) return invalid();
+    const duplicate = slots.get(slotId);
+    if (duplicate && content(duplicate) !== content(after)) return invalid();
     slots.set(slotId,after);
   }
   const changes = [];
@@ -58,7 +67,7 @@ export async function catalog(req: Request, env: MemberEnv, admin: boolean) {
     const before = existing.get(after.slotId) ?? null;
     const included = eligible(after);
     if (!before && !included) continue;
-    if (before && JSON.stringify({...before,publishedMs:undefined}) === JSON.stringify(after)) continue;
+    if (before && content(before) === content(after)) continue;
     changes.push({before,after,included});
     writes.push(env.DB.prepare('INSERT OR REPLACE INTO catalog VALUES (?,?,?,?)')
       .bind(after.slotId,JSON.stringify(after),time(env),Number(included)));
@@ -93,7 +102,7 @@ export function races(env: MemberEnv, sql: RaceSql) {
     return copies.map(({race,carEntryId}) => {
       const {slotId,eventId} = race;
       const latest = catalog.get(slotId);
-      const correction = latest && JSON.stringify(latest) !== JSON.stringify(race) ? latest : null;
+      const correction = latest && content(latest) !== content(race) ? latest : null;
       return {key:{teamId,eventId,slotId,carEntryId},race,correction};
     });
   }
