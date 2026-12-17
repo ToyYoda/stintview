@@ -1,7 +1,7 @@
 import { authenticate, identity, login, oauth, validWrite } from './auth';
 import { uuid } from './env';
 import { devices } from './devices';
-import { privacy } from './privacy';
+import { CleanupPending, privacy } from './privacy';
 import { members, Forbidden, type MemberEnv } from './members';
 export { TeamObject } from './team-object';
 export { authenticate } from './auth';
@@ -113,7 +113,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
       if (/^\/api\/v1\/teams\/[^/]+\/leave$/.test(pathname)) {
         const actor = await authenticate(req, env);
         if (!actor) throw new Forbidden();
-        await privacy(env).retry(await access.leave(actor));
+        await privacy(env).afterCommit(await access.leave(actor));
         return new Response(null, { status: 204 });
       }
       if (pathname === '/api/v1/join') {
@@ -136,6 +136,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
         return new Response(null, { status: 204 });
       }
     } catch (error) {
+      if (error instanceof CleanupPending) return new Response(null, { status: 202 });
       return new Response(null, { status: error instanceof Forbidden ? 403 : 503 });
     }
   }

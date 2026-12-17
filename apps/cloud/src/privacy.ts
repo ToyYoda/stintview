@@ -1,6 +1,8 @@
 import { hash, type Actor } from './auth';
 import { Forbidden, members, type MemberEnv } from './members';
 
+export class CleanupPending extends Error {}
+
 export function privacy(env: MemberEnv) {
   const db = env.DB;
   const encode = (data: unknown) => new TextEncoder().encode(JSON.stringify(data));
@@ -46,6 +48,15 @@ export function privacy(env: MemberEnv) {
     if (failed) throw Error('sync');
   }
 
+  // Only after a successful D1 commit. The scheduled handler retries without a session.
+  async function afterCommit(key: string) {
+    try {
+      await retry(key);
+    } catch {
+      throw new CleanupPending();
+    }
+  }
+
   async function erase(userId: string): Promise<void> {
     const key = await hash(userId);
     // Persist only opaque routing data before the FK cascade removes all personal links.
@@ -57,8 +68,8 @@ export function privacy(env: MemberEnv) {
         .bind(userId),
       db.prepare('DELETE FROM users WHERE userId=?').bind(userId),
     ]);
-    await retry(key);
+    await afterCommit(key);
   }
 
-  return { self, exportData, erase, retry };
+  return { self, exportData, erase, retry, afterCommit };
 }

@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { privacy } from './privacy';
 import { TeamObject } from './team-object';
 import { hash } from './auth';
-import { fetch } from './index';
+import worker, { fetch } from './index';
 
 test('retryDeletion', async ({ onTestFinished }) => {
   const root = fileURLToPath(new URL('../.wrangler/', import.meta.url));
@@ -45,7 +45,12 @@ test('retryDeletion', async ({ onTestFinished }) => {
     { headers: { cookie:'__Host-session=session' } }), env);
   expect((await get('teams/a/export')).status).toBe(403);
   expect((await get('teams/b/export')).status).toBe(403);
-  expect((await post('teams/a/leave')).status).toBe(204);
+  sync.mockRejectedValueOnce(Error('offline'));
+  expect((await post('teams/a/leave')).status).toBe(202);
+  expect((await post('teams/a/leave')).status).toBe(403);
+  await worker.scheduled({}, env);
+  expect(sync).toHaveBeenCalledTimes(2);
+  expect(await DB.prepare('SELECT * FROM cleanup').first()).toBeNull();
   const personal = await get('export');
   expect(personal.headers.get('cache-control')).toBe('no-store');
   expect(await personal.text()).not.toMatch(/secret|csrf|admin/);
@@ -53,11 +58,14 @@ test('retryDeletion', async ({ onTestFinished }) => {
   expect(await DB.prepare('SELECT * FROM devices').first()).toBeTruthy();
   expect(await DB.prepare('SELECT * FROM former_members').first()).toBeTruthy();
   sync.mockClear().mockRejectedValueOnce(Error('offline'));
-  await expect(erase('anna')).rejects.toThrow();
+  expect((await post('erase')).status).toBe(202);
+  expect((await post('erase')).status).toBe(401);
   expect(await DB.prepare('SELECT * FROM sessions').first()).toBeNull();
   expect(await DB.prepare('SELECT * FROM devices').first()).toBeNull();
   expect(await DB.prepare('SELECT * FROM former_members').first()).toBeNull();
   expect(sync).toHaveBeenCalledTimes(2);
+  await worker.scheduled({}, env);
+  expect(sync).toHaveBeenCalledTimes(3);
   await erase('anna');
   await erase('anna');
   expect(sync).toHaveBeenCalledTimes(3);
