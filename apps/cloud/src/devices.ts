@@ -17,10 +17,7 @@ async function remove(env: MemberEnv, sql: string, ...args: string[]) {
   await env.DB.prepare('DELETE FROM devices WHERE deviceId=?').bind(match.deviceId).run();
   return status(204);
 }
-export async function deviceActor(env: Env, token: string, teamId: string) {
-  return env.DB.prepare(`SELECT memberId,userId,teamId,role FROM devices JOIN members USING(userId)
-    WHERE tokenHash=? AND teamId=?`).bind(await hash(token), teamId).first<Actor>();
-}
+export {deviceActor} from './auth';
 
 const status = (status: number) => new Response(null, { status });
 const json = (body: object) => Response.json(body, { headers: { 'cache-control': 'no-store' } });

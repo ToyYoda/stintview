@@ -4,6 +4,7 @@ import {snapshot,loadCalendar,request,teamPath,type Published,type Race,type Ros
 import {Availability,LimitFields} from './Availability';
 import type {Translate} from './i18n';
 
+import {LivePage} from './LivePage';
 import {PlanPage} from './PlanPage';
 import type {Training} from '@stintview/planner';
 
@@ -135,8 +136,11 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
               <button key={c.key.carEntryId} onClick={()=>run(async()=>{await dispatch(current(c),{type:'assign',memberId:r.memberId})})}>{t('assign')} · {carName(c.key.carEntryId)}</button>)}
           </div>)}
         </section>
-        {cars.map(c=><PlanPage key={JSON.stringify([c.key.teamId,c.key.eventId,c.key.slotId,c.key.carEntryId])}
-          t={t} current={current(c)} snapshots={data.snapshots} entry={c} training={data.training} roster={roster} run={run}/>)}
+        {cars.map(c=><React.Fragment key={JSON.stringify(c.key)}>
+          <LivePage s={current(c)} roster={roster} entry={c} t={t} reload={load}/>
+          {!current(c).race&&<PlanPage key={JSON.stringify([c.key.teamId,c.key.eventId,c.key.slotId,c.key.carEntryId])}
+          t={t} current={current(c)} snapshots={data.snapshots} entry={c} training={data.training} roster={roster} run={run}/>}
+        </React.Fragment>)}
       </>}
     </>}
     {!entry&&<p role="status">{message}</p>}

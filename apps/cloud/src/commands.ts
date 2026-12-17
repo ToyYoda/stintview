@@ -1,4 +1,5 @@
 import type {Actor,Command,EntryKey,Reply,Snapshot} from '../../../packages/protocol/src/cloud';
+import {previewLive} from '../../../packages/planner/src/endurance/replan';
 import {applyPlan,withdraw} from './plan-actions';
 import type {RaceEvent,RaceSample} from '../../../packages/protocol/src/cloud';
 import {activate,applyEvent,observe} from './live';
@@ -90,7 +91,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       input.actual=Object.fromEntries(current.plan.stints.map(s=>[s.id,{startMs:s.from,endMs:s.to,laps:0}]));
       const affected=new Set(validate(current.plan,input).filter(v=>v.memberId===memberId&&v.stintId).map(v=>v.stintId!));
       if(!affected.size)continue;
-      Object.assign(current,withdraw(current.plan,memberId,current.serverMs,!!current.live,affected));
+      Object.assign(current,withdraw(current.plan,memberId,current.serverMs,!!current.live,affected,current.race?.index));
       persist(current,memberId,'withdraw');
       broadcast(current);
     }
@@ -136,11 +137,25 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         if(Object.keys(event).some(k=>!['type','at',...fields].includes(k)))return invalid;
         if(event.type==='exit'&&event.reason&&!['driveThrough','penalty','repair','uncertain'].includes(event.reason))return invalid;
         if(!applyEvent(current,event))return invalid;
+      }else if(action?.type==='replan'){
+        const next=previewLive(current,action);
+        if('error' in next)return next;
+        const people=participants(key,members);
+        const input=planningInput(race,people,current.training??[],current.settings!);
+        input.key=key;
+        input.fixedDuties=duties(key);
+        const rows=next.forecast.stints!;
+        input.actual=Object.fromEntries(rows.map(row=>[row.id,row]));
+        const future=new Set(rows.slice(current.race!.index+1).map(row=>row.id));
+        const activePlan={stints:next.plan.stints.slice(0,rows.length)};
+        if(validate(activePlan,input).some(v=>v.stintId&&future.has(v.stintId)&&
+          !['open-driver','open-spotter'].includes(v.code)))return invalid;
+        Object.assign(current,next);
       }else if(action?.type==='withdraw'){
         if(!mine||mine.carEntryId!==key.carEntryId)return invalid;
         roster.save({...mine,windows:[]});
         current.inputRevision=load(key)!.current.inputRevision;
-        Object.assign(current,withdraw(current.plan,mine.memberId,current.serverMs,!!current.live));
+        Object.assign(current,withdraw(current.plan,mine.memberId,current.serverMs,!!current.live,undefined,current.race?.index));
       }else if(action?.type==='assign'&&label(action.memberId)){
         const row=roster.registration(action.memberId,key.slotId);
         if(current.finalized||current.live||!row||members&&!members.has(action.memberId))return invalid;
@@ -151,7 +166,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         }
         roster.save({...row,carEntryId:key.carEntryId});
         current.inputRevision=load(key)!.current.inputRevision;
-      }else if(!action||!applyPlan(current,action,race,participants(key,members),training,duties(key)))return invalid;
+      }else if(current.live||!action||!applyPlan(current,action,race,participants(key,members),training,duties(key)))return invalid;
       persist(current,actor.memberId,action.type,event);
       sql.exec('INSERT INTO replies VALUES (?,?,?,?)',...params,JSON.stringify({digest,reply:guest?undefined:current}));
       committed=current;

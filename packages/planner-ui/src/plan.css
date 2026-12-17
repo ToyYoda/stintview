@@ -1,3 +1,9 @@
+.sv-live{min-width:0;overflow-wrap:anywhere}
+.sv-live:empty{display:none}
+.sv-live button:not(.sv-axis button){margin:4px 8px 4px 0}
+.sv-live fieldset{min-width:0}
+.sv-live input,.sv-live select{max-width:100%}
+.sv-live label{display:grid;gap:4px;margin-block:8px}
 .sv-axis{display:flex;overflow:auto;background:#111319;margin:18px 0;scroll-padding-left:110px}
 .sv-axis>div{min-width:0}
 .sv-axis strong,.sv-axis span,.sv-axis button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;padding:9px 5px}

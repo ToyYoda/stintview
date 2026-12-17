@@ -89,9 +89,21 @@ export function validWrite(req: Request, env: Env, user: Identity) {
   return req.headers.get('origin') === env.ORIGIN && req.headers.get('x-csrf-token') === user.csrf;
 }
 
+export async function deviceActor(env: Env, token: string, teamId: string) {
+  return env.DB.prepare(`SELECT memberId,userId,teamId,role FROM devices JOIN members USING(userId)
+    WHERE tokenHash=? AND teamId=?`).bind(await hash(token), teamId).first<Actor>();
+}
+
+export function desktopRoute(req:Request){
+  if(!req.headers.get('authorization')?.startsWith('Bearer '))return;
+  const match=/^\/api\/v1\/teams\/([^/]+)\/(races|roster|snapshot|commands)$/.exec(new URL(req.url).pathname);
+  if(match&&req.method===(match[2]==='commands'?'POST':'GET'))return match[1];
+}
+
 export async function authenticate(req: Request, env: Env): Promise<Actor | null> {
   const teamId = /^\/api\/v1\/teams\/([^/]+)/.exec(new URL(req.url).pathname)?.[1];
   if (!teamId) return null;
+  if(desktopRoute(req))return deviceActor(env,req.headers.get('authorization')!.slice(7),teamId);
   const user = await identity(req, env);
   if (!user || (req.method !== 'GET' && !validWrite(req, env, user))) return null;
   return env.DB.prepare('SELECT memberId,userId,teamId,role FROM members WHERE teamId=? AND userId=?')

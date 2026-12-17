@@ -1,0 +1,46 @@
+import type {Replan,Snapshot,Reply} from '../../../protocol/src/cloud';
+import {projectRace} from './live';
+
+export function editableStints(s:Snapshot){
+  return s.live&&s.race&&!s.race.finished?s.forecast.starts.flatMap((_,i)=>i>s.race!.index?[i+1]:[]):[];
+}
+
+export function previewLive(s:Snapshot,a:Replan):Reply{
+  const invalid={error:'invalid'} as const;
+  if(!s.live||!s.race||s.race.finished)return invalid;
+  if(a.forecastRevision!==s.forecastRevision)return {error:'conflict',current:s};
+  const rows=s.forecast.stints;
+  if(!rows||!Array.isArray(a.changes)||!a.changes.length||a.changes.length>rows.length)return invalid;
+  const stints=s.plan.stints.map(v=>({...v}));
+  const seen=new Set<string>();
+  const basis=rows.map(v=>({...v}));
+  for(const change of a.changes){
+    const i=stints.findIndex(v=>v.id===change?.id);
+    if(i<=s.race.index||!rows[i]||seen.has(change.id)||
+       Object.keys(change).some(k=>!['id','driverId','spotterId','minutes'].includes(k)))return invalid;
+    seen.add(change.id);
+    const row=stints[i]!;
+    for(const role of ['driverId','spotterId'] as const){
+      const id=change[role];
+      if(id===undefined)continue;
+      if(id!==null&&(typeof id!=='string'||!id||id.length>256))return invalid;
+      row[role]=id;
+    }
+    const n=change.minutes;
+    if(n!==undefined){
+      if(!Number.isFinite(n)||n<1||n>1440)return invalid;
+      row.to=row.from+Math.round(n*60000);
+      basis[i]!.laps=0;
+    }
+  }
+  const {plan,forecast,...race}=projectRace({...s.race,plan:{stints},forecast:{...s.forecast,stints:basis}});
+  if(a.changes.some(c=>!forecast.stints?.some(f=>f.id===c.id)))return invalid;
+  for(const [i,row] of stints.entries()){
+    if(i<=race.index)continue;
+    const start=forecast.starts[i];
+    if(start===undefined)continue;
+    row.to=start+(row.to-row.from);
+    row.from=start;
+  }
+  return {...s,plan,forecast,race,forecastRevision:s.forecastRevision+1};
+}

@@ -4,6 +4,42 @@ import {commands} from './commands';
 import {entries} from './entries';
 import type {RaceSql} from './catalog';
 
+test('a pit entry invalidates the future diff even without a plan version change',async()=>{
+  const db=new DatabaseSync(':memory:');
+  const sql:RaceSql={exec:(query,...params)=>db.prepare(query).all(...params) as any};
+  const key={teamId:'t',eventId:'e',slotId:'s',carEntryId:'a'};
+  sql.exec('CREATE TABLE races(slotId TEXT,payload TEXT)');
+  sql.exec('CREATE TABLE entries(slotId TEXT,carEntryId TEXT)');
+  sql.exec('INSERT INTO races VALUES (?,?)','s',JSON.stringify({eventId:'e',startMs:100,durationSec:3600}));
+  sql.exec('INSERT INTO entries VALUES (?,?)','s','a');
+  for(const memberId of ['a','ben','c'])entries(sql).save({memberId,slotId:'s',carEntryId:'a',maxDrive:6,
+    maxActive:6,spotterOnly:false,windows:[[-1200000,3600100]]});
+  let now=100;
+  const api=commands({sql,transactionSync:fn=>fn()},()=>now,()=>{});
+  const actor={teamId:'t',userId:'u',memberId:'a',role:'member'} as const;
+  const {inputRevision}=await api.snapshot(key);
+  const draft={settings:{track:0,car:0,usableLitres:100,reserve:0,manualMinutes:10,pitSeconds:0,drivers:[]},
+    stints:Array.from({length:6},(_,i)=>({id:String(i),driverId:'a',spotterId:'c'}))};
+  const cmd={key,inputRevision,commandId:'save',baseVersion:0};
+  expect(await api.dispatch(actor,{...cmd,action:{type:'save',draft}})).toMatchObject({version:1});
+  expect(await api.dispatch(actor,{...cmd,commandId:'final',baseVersion:1,action:{type:'finalize',acceptWarnings:true}})).toMatchObject({version:2});
+  cmd.baseVersion=2;
+  expect(await api.dispatch(actor,{...cmd,commandId:'live',action:{type:'bind',session:null}})).toMatchObject({live:true});
+  const rev=async()=>(await api.snapshot(key)).forecastRevision;
+  const old=await rev();
+  for(const type of ['entry','exit','entry','exit'] as const){
+    now+=10000;
+    await api.dispatch(actor,{...cmd,commandId:String(now),action:{type:'race',forecastRevision:await rev(),event:{type,at:0}}});
+  }
+  const replan=(id:string,forecastRevision:number)=>api.dispatch(actor,{...cmd,commandId:'change'+id+forecastRevision,
+    action:{type:'replan',forecastRevision,changes:[{id,driverId:'ben'}]}});
+  expect(await replan('3',old)).toMatchObject({error:'conflict'});
+  expect(await replan('2',await rev())).toMatchObject({error:'invalid'});
+  expect(await replan('3',await rev())).toMatchObject({version:3});
+  expect((await api.snapshot(key)).plan.stints[3]?.driverId).toBe('ben');
+  db.close();
+});
+
 test('concurrentConfirm',async()=>{
   const db=new DatabaseSync(':memory:');
   const sql:RaceSql={exec:(query,...params)=>db.prepare(query).all(...params) as any};

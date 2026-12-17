@@ -668,6 +668,21 @@ const cloud = require('./cloud-auth.cjs').cloudAuth({
   safeStorage: require('electron').safeStorage, file: path.join(dataDir, 'cloud-device.bin'),
   origin: cloudOrigin, open: url => shell.openExternal(url),
 });
+ipcMain.handle('cloud:endurance', async (event, cmd) => {
+  const frame = event.senderFrame;
+  if (!frame || event.sender !== pitWall?.webContents || frame !== event.sender.mainFrame) throw Error('forbidden');
+  const target = new URL(frame.url);
+  const expected = process.env.VITE_DEV_URL ? new URL(process.env.VITE_DEV_URL)
+    : require('node:url').pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html'));
+  if (target.origin !== expected.origin || target.pathname !== expected.pathname || target.hash !== '#/pitwall')
+    throw Error('forbidden');
+  const team = settings.cloudTeam;
+  if (!team) return null;
+  if (team.origin !== cloudOrigin || cmd && cmd.key?.teamId !== team.teamId) throw Error('team');
+  const response = await require('./endurance.cjs').endurance(team, cloud.token(), cmd, fetch);
+  if (settings.cloudTeam !== team) throw Error('team');
+  return response;
+});
 function selectTeam(team) {
   const next = { ...settings, cloudTeam: team };
   saveSettings(next);

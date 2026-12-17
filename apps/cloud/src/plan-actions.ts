@@ -5,9 +5,9 @@ import {validate} from '../../../packages/planner/src/endurance/rules';
 import type {RaceParticipant} from '../../../packages/planner/src/endurance/types';
 import type {ServiceBlock} from '../../../packages/planner/src/endurance/availability';
 
-export function withdraw(plan:Snapshot['plan'],memberId:string,now:number,live:boolean,affected?:Set<string>){
-  return {canActivate:false,plan:{stints:plan.stints.map(s=>
-    !live||s.from<=now||affected&&!affected.has(s.id)?s:{...s,
+export function withdraw(plan:Snapshot['plan'],memberId:string,now:number,live:boolean,affected?:Set<string>,index?:number){
+  return {canActivate:false,plan:{stints:plan.stints.map((s,i)=>
+    !live||(index===undefined?s.from<=now:i<=index)||affected&&!affected.has(s.id)?s:{...s,
       driverId:s.driverId===memberId?null:s.driverId,spotterId:s.spotterId===memberId?null:s.spotterId})}};
 }
 

@@ -1,5 +1,5 @@
 import { training } from './training';
-import { authenticate, identity, login, oauth, validWrite } from './auth';
+import { desktopRoute, authenticate, identity, login, oauth, validWrite } from './auth';
 import { stream } from './pilot';
 import { catalog } from './catalog';
 import { uuid } from './env';
@@ -20,6 +20,8 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   if (stats) return training(req,env,stats[1]!);
   const route = /^\/api\/v1\/teams\/([^/]+)\/stream$/.exec(pathname);
   if (get && route && !new URL(req.url).searchParams.has('planner')) return stream(req, env, route[1]!);
+  const desktop=desktopRoute(req);
+  if(desktop)return env.TEAMS?.getByName(desktop).fetch(req)??new Response(null,{status:503});
   const user = await identity(req, env);
   if (get && pathname === '/api/v1/devices' && user) {
     const rows = await env.DB.prepare('SELECT deviceId FROM devices WHERE userId=? AND tokenHash IS NOT NULL')

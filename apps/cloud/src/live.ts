@@ -1,5 +1,5 @@
 import type {RaceEvent,RaceSample,SessionRef,Snapshot} from '../../../packages/protocol/src/cloud';
-import {bind,reduceRace} from '../../../packages/planner/src/endurance/live';
+import {bind,reduceRace,projectRace} from '../../../packages/planner/src/endurance/live';
 
 export function same(a:SessionRef,b:SessionRef){
   return a.kind===b.kind&&a.sessionId===b.sessionId&&a.car===b.car&&a.track===b.track&&a.carIdx===b.carIdx;
@@ -13,6 +13,11 @@ export function activate(s:Snapshot,race:{startMs:number;durationSec:number},ses
   else{
     if(!sample||!session||!same(session,sample.session)||session.track!==s.settings.track||session.car!==s.settings.car)return false;
     try{s.race={...progress,binding:bind(s.key,sample.session),last:s.serverMs>=race.startMs?sample:undefined}}catch{return false}
+  }
+  if(session===null){
+    const {forecast,gapMs}=projectRace({...s.race,plan:s.plan,forecast:s.forecast});
+    s.forecast=forecast;
+    s.race.gapMs=gapMs;
   }
   s.live=true;
   return true;

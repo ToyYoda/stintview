@@ -156,6 +156,8 @@ export class TeamObject {
     }
     if(req.method!=='POST'||!url.pathname.endsWith('/commands'))return new Response(null,{status:405});
     const cmd=await req.json().catch(()=>null) as Command;
+    if(req.headers.has('authorization')&&!['replan','bind','race','checkIn','heartbeat','checkOut','spotter','release','correction'].includes(cmd?.action?.type))
+      return new Response(null,{status:403});
     const {results}=await env.DB.prepare('SELECT memberId FROM members WHERE teamId=?')
       .bind(actor.teamId).all<{memberId:string}>();
     const stats=cmd?.action?.type==='assign'?{results:[]}:await env.DB.prepare('SELECT training.* FROM training JOIN members USING(memberId) WHERE teamId=?')

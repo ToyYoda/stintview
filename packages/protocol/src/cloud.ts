@@ -44,7 +44,9 @@ export type RaceProgress={
   stops:{id:string;at:number;exit?:number;reason?:string;regular?:boolean}[];
   last?:RaceSample;driverId?:string;finished?:boolean;startMs?:number;conflicts?:string[];
 };
-export type Action = DutyAction | {type:'save';draft:Draft} | {type:'assign';memberId:string}
+export type LiveChange={id:string;driverId?:string|null;spotterId?:string|null;minutes?:number};
+export type Replan={type:'replan';forecastRevision:number;changes:LiveChange[]};
+export type Action = Replan | DutyAction | {type:'save';draft:Draft} | {type:'assign';memberId:string}
   | {type:'bind';session:SessionRef|null} | {type:'race';event:RaceEvent;forecastRevision:number}
   | {type:'finalize';acceptWarnings:boolean} | {type:'undo'|'reopen'|'withdraw'};
 export type Command = {key:EntryKey;commandId:string;baseVersion:number;inputRevision:number;action:Action};

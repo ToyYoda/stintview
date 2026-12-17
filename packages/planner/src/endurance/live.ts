@@ -54,6 +54,11 @@ export function reduceRace(state:RaceState,event:RaceEvent):RaceState {
     case 'finish': next.finished=true;delete next.announcement;break;
     default:return state;
   }
+  return projectRace(next);
+}
+
+export function projectRace(state:RaceState):RaceState {
+  const next={...state};
   const starts:number[]=[];
   const stints:NonNullable<Snapshot['forecast']['stints']>=[];
   const regular=next.stops.filter(s=>!s.reason||s.regular);
