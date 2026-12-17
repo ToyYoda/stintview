@@ -65,6 +65,21 @@ test('actual credits do not assume planned driver, final excludes future laps',(
   delete i.pace;
   expect(shareReport(p,i)).toMatchObject({minimum:4,teamLaps:30});
 });
+test('delayed credits cannot erase known completed laps',()=>{
+  const i=race(),p=plan('FS');
+  i.rules={fairShare:true,registeredDrivers:['a','b']};
+  i.actual={'0':{startMs:i.startMs,endMs:3000000,laps:30}};
+  i.credits={teamLaps:20,byDriver:{a:20}};
+  expect(shareReport(p,i)).toMatchObject({teamLaps:60,minimum:8,unknownLaps:10});
+  expect(codes(p,i)).toContain('unknown-laps');
+});
+test('misassigned crew cannot reduce the provisional minimum',()=>{
+  const i=race(),p=plan('FS');
+  i.rules={fairShare:true};
+  i.participants[0]!.spotterOnly=true;
+  expect(shareReport(p,i)).toMatchObject({minimum:15,drivers:[{memberId:'b'}]});
+  expect(codes(p,i)).toContain('ineligible');
+});
 test('current stint counts only remaining laps and crew cannot drive',()=>{
   const i=race(),p=plan('FS');
   i.rules={fairShare:true,registeredDrivers:['a','b']};

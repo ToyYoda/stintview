@@ -18,7 +18,9 @@ export function shareReport(plan:Plan,input:RaceInput):ShareReport|null {
 
 function calculate(plan:Plan,input:RaceInput,stints:Forecast['stints']):ShareReport {
   const registered=input.rules?.registeredDrivers;
-  const ids=new Set(registered ?? plan.stints.flatMap(s=>s.driverId===null ? [] : [s.driverId]));
+  const crew=new Set(input.participants.filter(p=>p.spotterOnly).map(p=>p.memberId));
+  const ids=new Set(registered ?? plan.stints.flatMap(({driverId})=>
+    driverId===null || crew.has(driverId) ? [] : [driverId]));
   const actual=new Map(Object.entries(input.credits?.byDriver ?? {}));
   const planned=new Map<string,number>();
   let past=0, future=0, open=0;
@@ -34,7 +36,10 @@ function calculate(plan:Plan,input:RaceInput,stints:Forecast['stints']):ShareRep
       else planned.set(id,(planned.get(id) ?? 0)+s.laps);
     }
   }
-  const scored=lapCount(input.credits?.teamLaps ?? past);
+  // Credits can lag completed stints or already include part of the current one.
+  const reported=lapCount(input.credits?.teamLaps ?? past);
+  if (reported<past) uncertain=true;
+  const scored=Math.max(past,reported);
   const credited=[...actual.values()].reduce((sum,n)=>sum+lapCount(n),0);
   if (credited>scored || [...actual.keys()].some(id=>!ids.has(id))) uncertain=true;
   const unknownLaps=Math.max(0,scored-credited)+open;
