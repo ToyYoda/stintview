@@ -36,6 +36,7 @@ export class TeamObject {
     if (env?.PILOT_TEAM_ID) state.blockConcurrencyWhile!(async () => {
       const saved = await state.storage!.get('relay:' + env.PILOT_CAR_ENTRY_ID);
       const sockets = state.getWebSockets() as Socket[];
+      let gap: Socket | undefined;
       const live = sockets.filter(socket => {
         const a = socket.deserializeAttachment();
         if (!a || a.revoked || a.carEntryId !== env.PILOT_CAR_ENTRY_ID || a.actor.teamId !== env.PILOT_TEAM_ID) {
@@ -43,7 +44,7 @@ export class TeamObject {
           return false;
         }
         if (saved?.source?.sourceId === a.sourceId && a.epoch === saved.epoch) {
-          saved.seq = Math.max(a.seq!,saved.seq);
+          if (a.seq !== saved.seq) gap = socket;
           saved.room.lastDataAt = Math.max(a.lastDataAt!, saved.room.lastDataAt);
         }
         return true;
@@ -53,7 +54,17 @@ export class TeamObject {
       if (saved?.source && !live.some(socket => {
         const a = socket.deserializeAttachment();
         return a.sourceId === saved.source!.sourceId && a.epoch === saved.epoch;
-      })) saved.source = undefined;
+      })) {
+        saved.source = undefined;
+        saved.room.latest = saved.room.latest.filter(m => ['session','fuel','tyres'].includes(m.t));
+      }
+      if (gap && saved) {
+        // Only these histories are written synchronously with their frames.
+        // Never replay an older volatile reading over a newer display.
+        saved.room.latest = saved.room.latest.filter(m => ['session','fuel','tyres'].includes(m.t));
+        saved.seq = -1;
+        saved.epoch++;
+      }
       this.relay = new Relay(env.PILOT_TEAM_ID!, saved);
       this.relay.expire(Date.now());
       for (const socket of live) {
@@ -61,14 +72,29 @@ export class TeamObject {
         const allowed = await env.DB.prepare(`SELECT 1 FROM devices JOIN members USING(userId)
           WHERE deviceId=? AND memberId=? AND teamId=? AND tokenHash IS NOT NULL`)
           .bind(a.deviceId,a.actor.memberId,a.actor.teamId).first();
-        if (allowed) this.attach(socket);
+        if (allowed) this.attach(socket, !gap);
         else this.disconnect(socket);
+      }
+      if (gap) {
+        const current = this.relay.save();
+        const a = gap.deserializeAttachment();
+        if (current.source && current.room.raceSession && !a.revoked) {
+          gap.serializeAttachment({...a, epoch: current.epoch, seq: -1});
+          gap.send(encode({ t: 'lease', sourceId: a.sourceId, sessionId: current.room.raceSession,
+            epoch: current.epoch, seq: 0, resync: true } satisfies CloudControl));
+        } else {
+          for (const socket of live) {
+            if (!socket.deserializeAttachment().revoked) socket.send(encode(current.room.active));
+          }
+        }
+        await this.persist();
       }
     });
   }
 
-  private attach(socket: Socket) {
+  private attach(socket: Socket, sendSnapshot = true) {
     this.relay.attach(socket.deserializeAttachment(), msg => {
+      if (!sendSnapshot && msg.t === 'snapshot') return;
       try { socket.send(encode(msg)); } catch { /* close callback removes peer */ }
     });
   }

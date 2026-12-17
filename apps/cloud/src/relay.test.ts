@@ -138,6 +138,8 @@ test('hibernation reattaches socket, honors attachment sequence, reclaims uncert
   const room = new Relay('a');
   const now = Date.now();
   room.claim(actor,'s','race',now);
+  room.receive({sourceId:'s',sessionId:'race',seq:3,epoch:1,version:1,
+    payloads:[encode({t:'status',lap:3})]},now);
   let attachment = {actor,deviceId:'d',sourceId:'s',id:1,carEntryId:'car',epoch:room.epoch,seq:4,lastDataAt:now};
   const seen: any[] = [];
   const socket = {
@@ -150,25 +152,35 @@ test('hibernation reattaches socket, honors attachment sequence, reclaims uncert
     PILOT_TEAM_ID:'a',PILOT_CAR_ENTRY_ID:'car',
     DB:{prepare:()=>({bind:()=>({first:async()=>({ok:true})})})},
   } as unknown as MemberEnv;
-  const frame = (seq:number) => encode({sourceId:'s',sessionId:'race',seq,epoch:1,version:1,
+  const frame = (seq:number,epoch=1) => encode({sourceId:'s',sessionId:'race',seq,epoch,version:1,
     payloads:[encode({t:'fuel',laps:[],tankCapacity:seq})]}).slice().buffer as ArrayBuffer;
+  const displayMessages: any[] = [];
+  const display = {
+    ...socket,
+    deserializeAttachment:()=>({...attachment,id:2,sourceId:'viewer'}),
+    send(data:Uint8Array){displayMessages.push(decode(data))},
+  };
   let init:Promise<unknown> | undefined;
   const state = {
-    getWebSockets:()=>[socket],
+    getWebSockets:()=>[socket,display],
     blockConcurrencyWhile<T>(fn:()=>Promise<T>) { const result=fn(); init=result; return result; },
     storage:{get:async()=>room.save(),put:async()=>{},setAlarm:async()=>{}},
   };
   const wake = new TeamObject(state,env);
   await init;
   await wake.webSocketMessage(socket,frame(4));
-  expect(seen.map(m=>m.t)).toEqual(['snapshot']);
+  expect(seen).toEqual([{t:'lease',sourceId:'s',sessionId:'race',epoch:2,seq:0,resync:true}]);
   await wake.webSocketMessage(socket,frame(5));
+  expect(seen).toHaveLength(1);
+  expect(displayMessages).toEqual([]);
+  await wake.webSocketMessage(socket,frame(5,2));
+  expect(displayMessages).toEqual([{t:'fuel',laps:[],tankCapacity:5}]);
   expect(seen.at(-1)).toMatchObject({t:'fuel',tankCapacity:5});
   attachment.epoch = 0;
   const uncertain = new TeamObject(state,env);
   await init;
   await uncertain.webSocketMessage(socket,frame(6));
-  expect(seen.at(-1).t).toBe('snapshot');
+  expect(seen.at(-1)).toMatchObject({t:'snapshot',telemetry:[]});
   const claim = encode({t:'driving',driving:true,session:'race',driverName:'test'});
   await uncertain.webSocketMessage(socket,claim.slice().buffer as ArrayBuffer);
   expect(seen.at(-1)).toMatchObject({t:'lease',epoch:2,seq:0});
