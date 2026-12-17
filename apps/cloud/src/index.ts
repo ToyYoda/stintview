@@ -1,5 +1,6 @@
 import { authenticate, identity, login, oauth, validWrite } from './auth';
 import { stream } from './pilot';
+import { catalog } from './catalog';
 import { uuid } from './env';
 import { devices } from './devices';
 import { CleanupPending, privacy } from './privacy';
@@ -79,6 +80,11 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
     return Response.json({ csrf: user.csrf }, { headers: { 'cache-control': 'no-store' } });
   }
   if (!get && !validWrite(req, env, user)) return new Response(null, { status: 403 });
+  if (/^\/api\/v1\/catalog(?:\/|$)/.test(pathname))
+    return catalog(req,env,user.discordId === env.ADMIN_DISCORD_ID);
+  const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/races$/.exec(pathname);
+  if (raceRoute && (get || req.method === 'POST'))
+    return env.TEAMS?.getByName(raceRoute[1]!).fetch(req) ?? new Response(null,{status:503});
   if (get && (pathname === '/api/v1/export' || /^\/api\/v1\/teams\/[^/]+\/export$/.test(pathname))) {
     const actor = await authenticate(req, env);
     if (!actor && pathname !== '/api/v1/export') return new Response(null, { status: 403 });

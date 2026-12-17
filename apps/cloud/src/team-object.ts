@@ -3,6 +3,7 @@ import type { Actor, CloudFrame, DrivingState, SendMessage } from '@stintview/pr
 import { ACTIVE_STALE_MS } from '@stintview/relay-core';
 import type { CloudControl } from '../../../packages/protocol/src/cloud';
 import { hash } from './auth';
+import { raceRequest, type RaceSql } from './catalog';
 import { members, type MemberEnv } from './members';
 import { protocol, commitRemoval, type Removal } from './pilot';
 import { Relay, type Checkpoint } from './relay';
@@ -24,6 +25,7 @@ interface TeamState {
   acceptWebSocket?(socket: Socket, tags: string[]): void;
   blockConcurrencyWhile?<T>(fn: () => Promise<T>): Promise<T>;
   storage?: {
+    sql?: RaceSql;
     get(key: string): Promise<Checkpoint | undefined>;
     put(key: string, value: Checkpoint): Promise<void>;
     setAlarm(at: number): Promise<void>;
@@ -117,6 +119,8 @@ export class TeamObject {
   async fetch(req: Request) {
     this.relay?.count(this.now(), false);
     const path = new URL(req.url).pathname;
+    if (/^\/api\/v1\/teams\/[^/]+\/races$/.test(path))
+      return this.state.blockConcurrencyWhile!(() => raceRequest(req,this.env!,this.state.storage!.sql!));
     if (req.method === 'GET' && this.env?.PILOT_TEAM_ID && path === '/api/v1/teams/' + this.env.PILOT_TEAM_ID + '/stream')
       return this.state.blockConcurrencyWhile!(() => this.upgrade(req,this.env!));
     if (req.method === 'POST' && path === '/remove') {
