@@ -4,6 +4,7 @@ import {
 } from '@stintview/protocol';
 import { FuelTracker, InputBatcher, TyreTracker, WeatherTracker } from '@stintview/telemetry';
 import type { Frame } from './irsdk/layout.ts';
+import { raceSample } from './race-events.ts';
 import { parseSession, type SessionMeta } from './session.ts';
 import { newLapId, sessionKind } from './laps.ts';
 
@@ -108,6 +109,7 @@ export class Recorder {
       const lapsRemain = f.has('SessionLapsRemainEx') ? f.num('SessionLapsRemainEx') : -1;
       this.emit({
         t: 'status', ...fuelSample, odometer, flags: f.num('SessionFlags') >>> 0,
+        race: raceSample(this.meta,f),
         timeRemain: timeRemain >= 0 && timeRemain < 100_000 ? timeRemain : null,
         lapsRemain: lapsRemain >= 0 && lapsRemain < 32767 ? lapsRemain : null,
         usableTank: this.meta?.usableTank ?? null,

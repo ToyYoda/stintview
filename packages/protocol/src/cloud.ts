@@ -24,15 +24,31 @@ export type PlanSettings={
   registered?:string[];drivers:{memberId:string;pace?:number;litresPerLap?:number}[];
 };
 export type Draft={settings:PlanSettings;stints:Pick<CloudStint,'id'|'driverId'|'spotterId'>[]};
+export type SessionRef={sessionId:string;carIdx:number;track:number;car:number;kind:string};
+export type Binding={key:EntryKey;session:SessionRef};
+export type RaceSample={session:SessionRef;position:number;pace:number;road:boolean;fuel:number;lap:number;repair:boolean;penalty:boolean};
+export type RaceEvent={at:number}&(
+  {type:'announce';position:number;pit:number;pace:number;lap:1|2} |
+  {type:'driver';memberId:string;laps?:number} |
+  {type:'confirm';regular:boolean} |
+  {type:'exit';reason?:'driveThrough'|'penalty'|'repair'|'uncertain'} |
+  {type:'finish'|'entry'|'missed'|'cancel'});
+export type RaceProgress={
+  index:number;finishMs:number;pitSeconds:number;binding?:Binding;announcement?:number;gapMs?:number;
+  stops:{at:number;exit?:number;reason?:string;regular?:boolean}[];
+  last?:RaceSample;driverId?:string;finished?:boolean;startMs?:number;conflicts?:string[];
+};
 export type Action = {type:'save';draft:Draft} | {type:'assign';memberId:string}
+  | {type:'bind';session:SessionRef|null} | {type:'race';event:RaceEvent;forecastRevision:number}
   | {type:'finalize';acceptWarnings:boolean} | {type:'undo'|'reopen'|'withdraw'};
 export type Command = {key:EntryKey;commandId:string;baseVersion:number;inputRevision:number;action:Action};
 export type Snapshot = {
   key:EntryKey;version:number;inputRevision:number;forecastRevision:number;seq:number;
   serverMs:number;source:string|null;updatedMs:number;
-  plan:{stints:CloudStint[]};forecast:{starts:number[];stints?:{id:string;startMs:number;endMs:number;source:string;laps:number}[]};
+  plan:{stints:CloudStint[]};forecast:{starts:number[];stints?:{id:string;startMs:number;endMs:number;source:string;laps:number;seconds?:number;stopSeconds?:number}[]};
   training?:{memberId:string;track:number;car:number;pace?:number;litresPerLap?:number;samples?:number;at?:number}[];
   settings?:PlanSettings;undo?:Draft;finalized?:boolean;canActivate?:boolean;live?:boolean;
-  events:{seq:number;memberId:string;at:number;type:Action['type']}[];
+  detected?:SessionRef;sample?:RaceSample;race?:RaceProgress;
+  events:{seq:number;memberId:string;at:number;type:Action['type'];race?:RaceEvent}[];
 };
 export type Reply = Snapshot | {error:'conflict';current:Snapshot} | {error:'invalid'|'forbidden'};

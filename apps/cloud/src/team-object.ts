@@ -127,7 +127,7 @@ export class TeamObject {
       for(const socket of this.state.getWebSockets('planner') as Socket[]){
         try{socket.send(new TextEncoder().encode(JSON.stringify({key:s.key,seq:s.seq})))}catch{/* reconnect loads a snapshot */}
       }
-    });
+    },()=>this.relay?.sample(this.now()));
   }
 
   private async planner(req:Request) {
@@ -251,6 +251,8 @@ export class TeamObject {
       if ('version' in msg) {
         if (msg.sourceId !== a.sourceId || !this.relay.receive(msg,now)) return;
         persist = this.relay.historyChanged;
+        if(this.relay.raceChanged&&this.state.storage?.sql)
+          this.plans().telemetry(a.actor,a.sourceId);
         a.seq = msg.seq;
         a.lastDataAt = now;
         socket.serializeAttachment(a);

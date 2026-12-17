@@ -80,6 +80,7 @@ export interface Status {
   lapDistPct: number;
   fuelLevel: number;
   onPitRoad: boolean;
+  race?: import('./cloud').RaceSample;
   /** Metres travelled on the current tyre set, per wheel. */
   odometer: Record<Wheel, number>;
   /** iRacing SessionFlags as seen by the driver (irsdk_Flags bits, e.g. local yellow). */

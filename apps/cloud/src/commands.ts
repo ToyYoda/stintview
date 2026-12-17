@@ -1,5 +1,7 @@
 import type {Actor,Command,EntryKey,Reply,Snapshot} from '../../../packages/protocol/src/cloud';
 import {applyPlan,withdraw} from './plan-actions';
+import type {RaceEvent,RaceSample} from '../../../packages/protocol/src/cloud';
+import {activate,applyEvent,observe} from './live';
 import {planningInput,type Training} from '../../../packages/planner/src/endurance/draft';
 import {validate} from '../../../packages/planner/src/endurance/rules';
 import type {ServiceBlock} from '../../../packages/planner/src/endurance/availability';
@@ -11,7 +13,8 @@ const label=(v:unknown):v is string=>typeof v==='string' && v.length>0 && v.leng
 const id=(k:EntryKey)=>JSON.stringify([k.teamId,k.eventId,k.slotId,k.carEntryId]);
 const invalid={error:'invalid'} as const;
 
-export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapshot)=>void) {
+export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapshot)=>void,
+  sample:()=>RaceSample|undefined=()=>undefined) {
   const {sql}=storage;
   const roster=entries(sql);
   function read<T>(query:string,...params:string[]):T|undefined {
@@ -33,7 +36,8 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
   async function snapshot(key:EntryKey):Promise<Snapshot>{
     const state=load(key);
     if(!state)throw new Response(null,{status:422});
-    return state.current;
+    const m=sample();
+    return m?{...state.current,detected:m.session,sample:m}:state.current;
   }
   function duties(key:EntryKey){
     const booked:ServiceBlock[]=[];
@@ -44,14 +48,22 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     }
     return booked;
   }
-  function persist(current:Snapshot,memberId:string,type:Command['action']['type']){
+  function persist(current:Snapshot,memberId:string,type:Command['action']['type'],race?:RaceEvent){
     const entry=id(current.key);
-    current.version++;
+    if(type!=='race'&&type!=='bind')current.version++;
+    if(current.race&&current.settings){
+      const people=participants(current.key);
+      current.race.conflicts=current.forecast.stints?.flatMap((f,i)=>{
+        const stint=current.plan.stints[i]!;
+        return [stint.driverId,stint.spotterId].some(id=>!people.find(p=>p.memberId===id)
+          ?.windows.some(([a,b])=>a<=f.startMs&&b>=Math.min(f.endMs,current.race!.finishMs)))?[stint.id]:[];
+      })??[];
+    }
     current.updatedMs=current.serverMs;
-    current.events.push({seq:++current.seq,memberId,at:current.serverMs,type});
+    current.events.push({seq:++current.seq,memberId,at:current.serverMs,type,race});
     sql.exec('INSERT OR REPLACE INTO plans VALUES (?,?)',entry,JSON.stringify(current));
     sql.exec('DELETE FROM outbox WHERE id=?',entry);
-    if(current.finalized&&current.canActivate||current.live)
+    if(!current.race?.finished&&(current.finalized&&current.canActivate||current.live))
       sql.exec('INSERT INTO outbox VALUES (?,?)',entry,JSON.stringify({key:current.key,version:current.version,type:'test'}));
   }
   function participants(key:EntryKey,members?:ReadonlySet<string>){
@@ -95,7 +107,22 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       if(!state)return invalid;
       const {current,race}=state;
       if(current.version!==baseVersion||current.inputRevision!==inputRevision)return {error:'conflict',current};
-      if(action?.type==='withdraw'){
+      let event:RaceEvent|undefined;
+      if(current.race?.finished)return invalid;
+      if(action?.type==='bind'){
+        if(action.session!==null&&active())return invalid;
+        if(!activate(current,race,action.session,sample()))return invalid;
+      }else if(action?.type==='race'){
+        if(current.forecastRevision!==action.forecastRevision)return {error:'conflict',current};
+        if(!action.event)return invalid;
+        event={...action.event,at:current.serverMs};
+        if(event.type==='driver'){
+          const driver=event.memberId;
+          if(!participants(key,members).some(p=>p.memberId===driver))return invalid;
+        }
+        if(event.type==='exit'&&event.reason&&!['driveThrough','penalty','repair','uncertain'].includes(event.reason))return invalid;
+        if(!applyEvent(current,event))return invalid;
+      }else if(action?.type==='withdraw'){
         if(!mine||mine.carEntryId!==key.carEntryId)return invalid;
         roster.save({...mine,windows:[]});
         current.inputRevision=load(key)!.current.inputRevision;
@@ -111,7 +138,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         roster.save({...row,carEntryId:key.carEntryId});
         current.inputRevision=load(key)!.current.inputRevision;
       }else if(!action||!applyPlan(current,action,race,participants(key,members),training,duties(key)))return invalid;
-      persist(current,actor.memberId,action.type);
+      persist(current,actor.memberId,action.type,event);
       sql.exec('INSERT INTO replies VALUES (?,?,?,?)',...params,JSON.stringify({digest,reply:current}));
       committed=current;
       return current;
@@ -119,5 +146,28 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     if(committed)broadcast(committed);
     return reply;
   }
-  return {dispatch,snapshot,recheck};
+  function active(){
+    return read<Snapshot>("SELECT payload FROM plans WHERE json_extract(payload,'$.live')=1 AND json_extract(payload,'$.race.binding') IS NOT NULL LIMIT 1");
+  }
+  function telemetry(actor:Actor,source:string){
+    const m=sample(),key=active()?.key;
+    if(!m||!key||key.teamId!==actor.teamId||roster.registration(actor.memberId,key.slotId)?.carEntryId!==key.carEntryId)return;
+    const state=load(key);
+    if(!state)return;
+    const s=state.current;
+    const last=s.race?.last;
+    const events=observe(s,m,actor.memberId);
+    let changed=false;
+    storage.transactionSync(()=>{
+      for(const event of events)if(applyEvent(s,event)){
+        s.source=source;
+        persist(s,actor.memberId,'race',event);
+        changed=true;
+      }
+      if(!changed&&s.race?.last?.road&&JSON.stringify(last)!==JSON.stringify(s.race.last))
+        sql.exec('UPDATE plans SET payload=? WHERE entry=?',JSON.stringify(s),id(key));
+    });
+    if(changed)broadcast(s);
+  }
+  return {dispatch,snapshot,recheck,telemetry};
 }

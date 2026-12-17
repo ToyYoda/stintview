@@ -26,6 +26,12 @@ export class Relay {
   private seq = -1;
   epoch = 0;
   historyChanged = false;
+  private observed?:{at:number;epoch:number;sample:import('../../../packages/protocol/src/cloud').RaceSample};
+  raceChanged=false;
+  sample(now:number){
+    const value=this.observed;
+    return this.source&&value?.epoch===this.epoch&&now-value.at<10000?value.sample:undefined;
+  }
 
   constructor(readonly teamId: string, saved?: Checkpoint) {
     this.room = new Room(teamId, () => this.now);
@@ -110,7 +116,20 @@ export class Relay {
     });
     this.historyChanged = batch.some(m => m.t === 'session' || m.t === 'fuel' || m.t === 'tyres');
     const peer = { id:source.id, memberName:source.actor.memberId, send() {} };
-    for (const msg of batch) this.room.telemetry(peer,msg);
+    this.raceChanged=false;
+    for (const msg of batch) {
+      this.room.telemetry(peer,msg);
+      if(msg.t!=='status'||!msg.race)continue;
+      const m=msg.race;
+      if(m.session?.sessionId!==frame.sessionId||m.session.kind!=='Race'||m.road!==msg.onPitRoad||
+         ![m.position,m.pace,m.lap,m.fuel].every(Number.isFinite)||m.position<0||m.position>1||
+         ![m.road,m.repair,m.penalty].every(x=>typeof x==='boolean'))continue;
+      const prev=this.sample(nowMs);
+      this.raceChanged ||= !prev||prev.session.carIdx!==m.session.carIdx||prev.road!==m.road||
+        prev.repair!==m.repair||prev.penalty!==m.penalty||
+        prev.lap!==m.lap||Math.floor(nowMs/10000)!==Math.floor(this.observed!.at/10000);
+      this.observed={at:nowMs,epoch:this.epoch,sample:m};
+    }
     this.seq = frame.seq;
     return true;
   }
