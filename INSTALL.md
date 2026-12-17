@@ -1,13 +1,5 @@
 # StintView – Setup for team members
 
-**Private pilot stint plan.** Check fuel capacity, reserve, lap time, consumption and pit loss. Tick **Declared in iRacing** for every registered driver. Choose **Generate plan**. Drag a driver or spotter to another person in the same stint column. On a phone, tap the target cell and select the role. Check open positions, rest periods and required laps. **Discard** cancels unsaved changes. **Save plan** shares the draft. **Finalize plan** locks it until you choose **Reopen plan**. Confirming **Withdraw from race** clears your availability for that start. The team must review the assignments again.
-
-In the private Planner, select your team and race start. Under **My availability**, choose **Add window** for each separate interval. Check the end date for overnight shifts. Choose **Remove** to delete an interval. Saving with no windows marks you unavailable for that start. The consecutive active stint limit counts driving and spotting together.
-
-In the **local pilot**, open **Team → Cloud**, select **Pair device in browser**, approve your own PC and click **Complete pairing** within two minutes. Choose **Load cloud teams**, then **Activate cloud team** for the intended team. To disconnect, choose **Use local settings** before **Unlink device**. The public demo does not support pairing.
-
-**Endurance Planner · development preview.** The [offline demonstration](docs/PLANNER.md) uses sample data. For the private cloud pilot, open your team invitation, choose “Sign in with Discord”, then confirm “Join team”. Keep the invitation in your private team channel. The existing local setup remains available.
-
 During a team race, StintView shows you the data of the teammate who is currently driving:
 steering, throttle, brake, fuel used per lap and tyres – on your monitor or in VR.
 
@@ -153,6 +145,24 @@ Meta Quest via Link/Air Link without SteamVR is not supported yet.
 In the StintView window under **Displays**: **Background** sets how transparent all panels are (0 % = transparent, 100 % = opaque; text stays fully visible). Below, every panel has a checkbox (shown or not); clicking its name opens its settings: **Size** (50–200 %) and, for the Position panel, which **columns** are shown, the **duel line** and whether **lapping** cars are shown; for the Duel panel, whether the **cars on other laps in between** are shown. Everything applies immediately.
 
 ---
+
+<!-- pilot:start -->
+
+## Endurance Planner private pilot
+
+**Endurance Planner · development preview.** The [offline demonstration](docs/PLANNER.md) uses sample data. For the private cloud pilot, open your team invitation, choose “Sign in with Discord”, then confirm “Join team”. Keep the invitation in your private team channel. The existing local setup remains available.
+
+In the **local pilot**, open **Team → Cloud**, select **Pair device in browser**, approve your own PC and click **Complete pairing** within two minutes. Choose **Load cloud teams**, then **Activate cloud team** for the intended team. To disconnect, choose **Use local settings** before **Unlink device**. The public demo does not support pairing.
+
+In the private Planner, select your team and race start. Under **My availability**, choose **Add window** for each separate interval. Check the end date for overnight shifts. Choose **Remove** to delete an interval. Saving with no windows marks you unavailable for that start. The consecutive active stint limit counts driving and spotting together.
+
+**Private pilot stint plan.** Check fuel capacity, reserve, lap time, consumption and pit loss. Tick **Declared in iRacing** for every registered driver. Choose **Generate plan**. Drag a driver or spotter to another person in the same stint column. On a phone, tap the target cell and select the role. Check open positions, rest periods and required laps. **Discard** cancels unsaved changes. **Save plan** shares the draft. **Finalize plan** locks it until you choose **Reopen plan**. Confirming **Withdraw from race** clears your availability for that start. The team must review the assignments again.
+
+**Private pilot race controls.** Open the finalized plan and choose **Refresh**. Check the detected session and car before choosing **Link session**. Use **Start manually** without a recorder. For a pit call, enter the current position and pit entry as fractions of a lap, such as 0.6 for 60 percent, and lap time in seconds. Select **Next lap** or **Lap after next**. The forecast shifts subsequent stints. For manual tracking, use **Pit entry** and **Pit exit** at the actual crossing times.
+
+Choose **Check in** to record attendance. Use **Take over spotting** to accept the official role. Hand the duty over explicitly. **Check out** ends attendance across all devices. Select a stint number in the duty log to compare planned and actual assignments. Without a recorder, the team chief can enter driver times there in UTC.
+
+<!-- pilot:end -->
 
 ## Updates
 

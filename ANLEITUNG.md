@@ -1,13 +1,5 @@
 # StintView – Installation für Teammitglieder
 
-**Stintplan im geschlossenen Test.** Prüfe zuerst Tankinhalt, Reserve, Rundenzeit, Verbrauch und Boxenverlust. Markiere alle tatsächlich gemeldeten Fahrer mit **Bei iRacing gemeldet**. Wähle **Neu generieren**. Du kannst einen Fahrer oder Spotter innerhalb der Stintspalte auf eine andere Person ziehen. Auf dem Handy tippst du die gewünschte Zelle und dann die Rolle an. Prüfe offene Rollen, Ruhezeiten und Pflichtrunden. **Verwerfen** entfernt deine ungespeicherten Änderungen. Mit **Plan speichern** teilst du den Entwurf. **Plan finalisieren** sperrt ihn bis **Bearbeitung öffnen**. Wenn du nicht mehr teilnehmen kannst, löscht **Meine Teilnahme absagen** nach Bestätigung deine Zeitfenster für diesen Start. Das Team muss die Besetzung erneut prüfen.
-
-Im geschlossenen Planner wählst du dein Team und den gewünschten Starttermin. Unter **Meine Verfügbarkeit** kannst du mit **Zeitfenster hinzufügen** mehrere Zeiträume eintragen. Prüfe bei Nachtfahrten das Enddatum. Mit **Entfernen** löschst du einzelne Fenster. Speicherst du ohne Fenster, bist du für diesen Termin nicht verfügbar. Die Grenze für aktive Stints zählt Fahren und Spotten zusammen.
-
-Im **lokalen Test** findest du im Reiter „Team“ den Bereich „Cloud“. Klicke auf „Gerät im Browser koppeln“, bestätige deinen eigenen Rechner im Browser und wähle innerhalb von zwei Minuten „Kopplung abschließen“. Lade die Teams und aktiviere dein Cloud-Team ausdrücklich. Zum Trennen erst „Lokale Einstellungen verwenden“, danach „Gerät abmelden“. Die öffentliche Demo bietet keine Kopplung an.
-
-**Endurance Planner · Entwicklungsvorschau.** Der [Rundgang](docs/PLANNER.md) funktioniert lokal mit Beispieldaten. Für den geschlossenen Cloud-Test öffnest du den Einladungslink deines Teams, wählst „Mit Discord anmelden“ und bestätigst „Team beitreten“. Gib den Link nur im privaten Teamkanal weiter. Die bisherige lokale Einrichtung bleibt verfügbar.
-
 StintView zeigt dir während eines Teamrennens die Daten deines Teamkollegen, der gerade fährt:
 Lenkung, Gas, Bremse, Spritverbrauch pro Runde und Reifen – am Monitor oder in VR.
 
@@ -155,6 +147,24 @@ Meta Quest per Link/Air Link ohne SteamVR wird noch nicht unterstützt.
 Im StintView-Fenster unter **Anzeigen**: **Hintergrund** regelt für alle Panels, wie durchsichtig sie sind (0 % = durchsichtig, 100 % = deckend; die Schrift bleibt voll sichtbar). Darunter steht jedes Panel mit einem Häkchen (anzeigen oder nicht); ein Klick auf den Namen klappt seine Einstellungen auf: **Größe** (50–200 %) und, beim Positions-Panel, welche **Spalten** zu sehen sind und ob **Überrundungen** gezeigt werden, beim Duell-Panel, ob die **Autos auf anderen Runden dazwischen** erscheinen. Alles wirkt sofort.
 
 ---
+
+<!-- pilot:start -->
+
+## Endurance Planner im geschlossenen Test
+
+**Endurance Planner · Entwicklungsvorschau.** Der [Rundgang](docs/PLANNER.md) funktioniert lokal mit Beispieldaten. Für den geschlossenen Cloud-Test öffnest du den Einladungslink deines Teams, wählst „Mit Discord anmelden“ und bestätigst „Team beitreten“. Gib den Link nur im privaten Teamkanal weiter. Die bisherige lokale Einrichtung bleibt verfügbar.
+
+Im **lokalen Test** findest du im Reiter „Team“ den Bereich „Cloud“. Klicke auf „Gerät im Browser koppeln“, bestätige deinen eigenen Rechner im Browser und wähle innerhalb von zwei Minuten „Kopplung abschließen“. Lade die Teams und aktiviere dein Cloud-Team ausdrücklich. Zum Trennen erst „Lokale Einstellungen verwenden“, danach „Gerät abmelden“. Die öffentliche Demo bietet keine Kopplung an.
+
+Im geschlossenen Planner wählst du dein Team und den gewünschten Starttermin. Unter **Meine Verfügbarkeit** kannst du mit **Zeitfenster hinzufügen** mehrere Zeiträume eintragen. Prüfe bei Nachtfahrten das Enddatum. Mit **Entfernen** löschst du einzelne Fenster. Speicherst du ohne Fenster, bist du für diesen Termin nicht verfügbar. Die Grenze für aktive Stints zählt Fahren und Spotten zusammen.
+
+**Stintplan im geschlossenen Test.** Prüfe zuerst Tankinhalt, Reserve, Rundenzeit, Verbrauch und Boxenverlust. Markiere alle tatsächlich gemeldeten Fahrer mit **Bei iRacing gemeldet**. Wähle **Neu generieren**. Du kannst einen Fahrer oder Spotter innerhalb der Stintspalte auf eine andere Person ziehen. Auf dem Handy tippst du die gewünschte Zelle und dann die Rolle an. Prüfe offene Rollen, Ruhezeiten und Pflichtrunden. **Verwerfen** entfernt deine ungespeicherten Änderungen. Mit **Plan speichern** teilst du den Entwurf. **Plan finalisieren** sperrt ihn bis **Bearbeitung öffnen**. Wenn du nicht mehr teilnehmen kannst, löscht **Meine Teilnahme absagen** nach Bestätigung deine Zeitfenster für diesen Start. Das Team muss die Besetzung erneut prüfen.
+
+**Rennbetrieb im geschlossenen Test.** Öffne den finalisierten Plan und prüfe mit **Aktualisieren**, welche Session der Recorder erkannt hat. Vergleiche Session und Auto, bevor du **Session koppeln** wählst. Ohne Recorder kannst du **Manuell starten**. Für eine Boxenansage gib Position und Einfahrt als Anteil der Runde an, etwa 0,6 für 60 Prozent, sowie die Rundenzeit in Sekunden. Wähle **Nächste Runde** oder **Übernächste Runde**. Die Prognose verschiebt die Folgestints. Bei manueller Erfassung markierst du **Boxeneinfahrt** und **Boxenausfahrt** zum tatsächlichen Zeitpunkt.
+
+Mit **Einchecken** meldest du deine Anwesenheit. Wähle **Spotterdienst übernehmen**, wenn du offiziell spottest. Übergib den Dienst ausdrücklich. **Auschecken** beendet die Anwesenheit auf allen Geräten. Tippe im Dienstprotokoll auf eine Stintnummer, um Soll und Ist zu vergleichen. Ohne Recorder kann die Teamleitung dort die Fahrerzeiten in UTC nachtragen.
+
+<!-- pilot:end -->
 
 ## Updates
 

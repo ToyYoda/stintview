@@ -2,6 +2,12 @@
 
 ## A32 · Abnahme vor dem Pilotbetrieb
 
+**Live-Boxenstopps**
+
+Für den Dienstverlauf zwei Geräte desselben Teammitglieds am selben Auto einchecken. Anwesenheit nur einmal zählen. Ein weiteres Mitglied übernimmt ausdrücklich als Spotter. Den Fahrerwechsel aus einer bestätigten Quelle testen. Verbindung trennen und nach drei Minuten prüfen, dass die unsichere Anwesenheit beim letzten Kontakt endet. Der offizielle Dienst darf durch den Verbindungsabbruch nicht auf eine andere Person wechseln. Nachtrag und Export am Rennende mit unvollständiger Rundenzuordnung prüfen.
+
+Für zwei baugleiche Fahrzeuge die Meldung der Recorder-Quelle prüfen. Nur die passende Zuordnung darf die Session koppeln. Eine Einfahrt vor dem Planstart darf keinen negativen Stint erzeugen. Im Beispiel um 16:32 Uhr die Ansage für die nächste Einfahrt prüfen, widerrufen und für die folgende Runde wiederholen. Die Testwerte für Pace und Distanz unterscheiden sich. Prognosen 16:35 und 16:37 Uhr, ursprünglicher Wechsel 16:58 Uhr, tatsächliche Einfahrt 16:36 Uhr. Zwei ungeklärte Durchfahrten erfassen und getrennt bestätigen.
+
 **Stintlänge und Pflicht**
 
 Lokaler Browserdurchlauf mit sechs fiktiven Teammitgliedern, Miniflare und Spa über 24 Stunden. Je Fahrer 101 s und 2,6 l eintragen, alle sechs als gemeldet markieren. Bei 100 l Tank, ohne Reserve und 75 s Boxenverlust Plan erzeugen und speichern. Fahrer per Drag ändern und verwerfen. Finalisieren und in zweiter Ansicht bei 360 px Breite öffnen. Im Test zeigten beide Ansichten Version 8, 35 Pflichtrunden und gesperrte Bearbeitung. Das ist ein synthetischer Test ohne Discord und ohne Live-Telemetrie.

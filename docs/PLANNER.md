@@ -22,6 +22,10 @@ Die HTML-Datei lokal speichern und im Browser öffnen. Die Bilder sind eingebett
 
 ## Entwicklung
 
+### Pitwall im Rennen
+
+Bei gekoppelten Rennen öffnet ein Klick auf die Live-Zeile den Stintplan. Vergleiche die aktuellen und geplanten Dienste, bevor du Änderungen übernimmst. Wenn zwischenzeitlich ein Stopp erfasst wurde, prüfe die neu berechneten Zeiten noch einmal. Im lokalen Demo-Modus zeigen `--linked` und `--practice` den Unterschied zwischen einem verknüpften Rennen und einer Trainingssitzung. Der isolierte Test mit Spa verwendet eine vereinfachte [Kursgeometrie von Tomislav Bacinger](https://github.com/bacinger/f1-circuits) unter MIT-Lizenz. Kurvenangaben in der Demo sind Näherungen. Für echte iRacing-Layouts fehlt die bestätigte Kalibrierung.
+
 ### Kalender ausprobieren
 
 [Beispiel für einen Kalenderimport](fixtures/planner-demo.json) mit vier frei erfundenen Testslots. Die Datei enthält ein 24-Stunden-Rennen, einen kurzen NEC-Lauf und zwei GT3-Samstagsstarts. Keine offizielle Terminquelle. Für Änderungen dieselben Werte für `source`, `id` und `slot` verwenden. Die Startzeit `startMs` ist UTC in Millisekunden. `officialDay` bezieht sich auf den offiziellen Zeitplan (0 Sonntag, 6 Samstag), `durationSec` auf die Dauer in Sekunden. Das Team behält bei einem geänderten Katalogtermin zuerst seine bestehende Rennkopie.
