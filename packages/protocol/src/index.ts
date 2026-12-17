@@ -1,4 +1,5 @@
 import { decode, encode } from '@msgpack/msgpack';
+export type { Actor } from './cloud';
 
 export const PROTOCOL_VERSION = 3;
 

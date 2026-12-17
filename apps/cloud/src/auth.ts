@@ -1,6 +1,7 @@
 import { time, uuid, type Env } from './env';
 
-export type Actor = { userId: string; memberId: string; teamId: string; role: 'chief' | 'member' };
+import type { Actor } from '../../../packages/protocol/src/cloud';
+export type { Actor };
 export type Identity = { userId: string; discordId: string; csrf: string };
 export const login = '/api/v1/auth/discord';
 const callback = login + '/callback';

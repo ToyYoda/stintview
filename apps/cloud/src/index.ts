@@ -1,8 +1,10 @@
-import { identity, login, oauth, validWrite } from './auth';
-import { uuid, type Env } from './env';
+import { authenticate, identity, login, oauth, validWrite } from './auth';
+import { uuid } from './env';
+import { members, Forbidden, type MemberEnv } from './members';
+export { TeamObject } from './team-object';
 export { authenticate } from './auth';
 
-export async function fetch(req: Request, env: Env): Promise<Response> {
+export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   const { pathname } = new URL(req.url);
   const get = req.method === 'GET';
   if (get && pathname === '/api/v1/health') return Response.json({ ok: true });
@@ -12,8 +14,32 @@ export async function fetch(req: Request, env: Env): Promise<Response> {
     const de = req.headers.get('accept-language')?.startsWith('de');
     const label = user ? (de ? 'Angemeldet' : 'Signed in') :
       '<a href="' + login + '">' + (de ? 'Mit Discord anmelden' : 'Sign in with Discord') + '</a>';
-    return new Response('<!doctype html><title>StintView</title>' + label,
-      { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store' } });
+    const join = user ? `<button hidden id="join">${de ? 'Team beitreten' : 'Join team'}</button>` : '';
+    const script = `<script>
+      const code = new URLSearchParams(location.hash.slice(1)).get('invite');
+      if (code) {
+        sessionStorage.setItem('invite',code);
+        history.replaceState(null,'','/');
+      }
+      const button = document.getElementById('join');
+      if (button && sessionStorage.getItem('invite')) {
+        button.hidden = false;
+        button.onclick = async () => {
+          try {
+            const { csrf } = await (await fetch('/api/v1/session')).json();
+            const result = await fetch('/api/v1/join',{method:'POST',headers:{'x-csrf-token':csrf},
+              body:JSON.stringify({code:sessionStorage.getItem('invite')})});
+            if (!result.ok) throw Error();
+            sessionStorage.removeItem('invite');
+            button.disabled = true;
+            button.textContent = '${de ? 'Beigetreten' : 'Joined'}';
+          } catch { button.textContent = '${de ? 'Beitritt fehlgeschlagen' : 'Join failed'}'; }
+        };
+      }
+    </script>`;
+    return new Response('<!doctype html><title>StintView</title>' + label + join + script,
+      { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store',
+        'content-security-policy': "frame-ancestors 'none'" } });
   }
   if (!user) return new Response(null, { status: 401 });
   if (get && pathname === '/api/v1/session') {
@@ -32,6 +58,32 @@ export async function fetch(req: Request, env: Env): Promise<Response> {
         .bind(uuid(env), teamId, user.userId),
     ]);
     return Response.json({ teamId }, { status: 201 });
+  }
+  if (req.method === 'POST') {
+    const access = members(env);
+    try {
+      if (pathname === '/api/v1/join') {
+        const data = await req.json().catch(() => null);
+        if (typeof data?.code !== 'string') return new Response(null, { status: 422 });
+        return Response.json(await access.join(user.userId, data.code));
+      }
+      const op = /^\/api\/v1\/teams\/[^/]+\/(invite|revoke)$/.exec(pathname);
+      if (op) {
+        const actor = await authenticate(req, env);
+        if (!actor) throw new Forbidden();
+        if (op[1] === 'invite') {
+          const code = await access.rotate(actor);
+          return Response.json({ url: env.ORIGIN + '/#invite=' + encodeURIComponent(code) },
+            { headers: { 'cache-control': 'no-store' } });
+        }
+        const data = await req.json().catch(() => null);
+        if (typeof data?.memberId !== 'string') return new Response(null, { status: 422 });
+        await access.revoke(actor, data.memberId);
+        return new Response(null, { status: 204 });
+      }
+    } catch (error) {
+      return new Response(null, { status: error instanceof Forbidden ? 403 : 503 });
+    }
   }
   return new Response(null, { status: 404 });
 }
