@@ -4,6 +4,8 @@ import {Relay} from './relay';
 import {commands} from './commands';
 import type {RaceSql} from './catalog';
 import {entries} from './entries';
+import {exportRecords,forgetRecords} from './privacy';
+import {presence} from './presence';
 
 test('confirmed car, source lease and pit edge gate actual events',async()=>{
   const {DatabaseSync}=process.getBuiltinModule('node:sqlite')!;
@@ -31,7 +33,7 @@ test('confirmed car, source lease and pit edge gate actual events',async()=>{
   expect(await api.dispatch(actor,bind)).toMatchObject({error:'invalid'});
   relay.claim(actor,'src','1/2',now);
   function frame(seq:number,road:boolean,carIdx=1){
-    const race={session:{...session,carIdx},road,position:0.3,fuel:20,lap:2,pace:120,repair:false,penalty:false};
+    const race={session:{...session,carIdx},road,position:0.3,fuel:20,lap:2,completed:seq>4?1:0,pace:120,repair:false,penalty:false};
     const msg={version:1 as const,sourceId:'src',sessionId:'1/2',epoch:relay.epoch,seq,
       payloads:[pack({t:'status',race,onPitRoad:road,sessionTime:seq,lap:2,lapDistPct:0.3,fuelLevel:20,
         flags:0,odometer:{LF:1,RF:1,LR:1,RR:1}})]};
@@ -61,5 +63,31 @@ test('confirmed car, source lease and pit edge gate actual events',async()=>{
   expect(await api.dispatch(actor,{...cmd,commandId:'d',baseVersion:2,action:{type:'race',
     forecastRevision:saved.forecastRevision,event:{type:'confirm',stopId:'103',regular:true,at:0}}})).toMatchObject({race:{index:1}});
   expect((await api.snapshot(key)).race?.stops.map(s=>s.regular)).toEqual([true,undefined]);
+  const guest={...actor,memberId:'guest',role:'member' as const};
+  const spotter={...guest,memberId:'s'};
+  await presence(api).checkIn(guest,key);
+  const takeover={...cmd,commandId:'take',baseVersion:2,action:{type:'spotter' as const}};
+  expect(await api.dispatch(guest,takeover)).toMatchObject({error:'forbidden'});
+  expect(await api.dispatch(spotter,takeover)).toMatchObject({version:3});
+  now+=60000;
+  const finish={...cmd,commandId:'finish',baseVersion:3,action:{type:'race' as const,
+    event:{type:'finish' as const,at:0},forecastRevision:(await api.snapshot(key)).forecastRevision}};
+  expect(await api.dispatch(actor,finish)).toMatchObject({live:false});
+  expect(await api.dispatch(guest,{...takeover,baseVersion:3,action:{type:'heartbeat'}})).toMatchObject({error:'invalid'});
+  const correction={...cmd,commandId:'correct',baseVersion:3,action:{type:'correction' as const,role:'spotter' as const,
+    startMs:101,endMs:106,memberId:'s'}};
+  expect(await api.dispatch(spotter,correction)).toMatchObject({error:'invalid'});
+  expect(await api.dispatch(actor,correction)).toMatchObject({version:4});
+  const data=exportRecords(sql,now);
+  expect(data.plans[0]?.laps).toMatchObject({total:1,byDriver:{m:1}});
+  expect(data.plans[0]?.duties).toContainEqual(expect.objectContaining({role:'guest',memberId:'guest',endMs:now}));
+  sql.exec('INSERT INTO profiles VALUES (?,?)','m',JSON.stringify({displayName:'Mira'}));
+  forgetRecords(sql,'m',false);
+  expect(exportRecords(sql,now).names).toContainEqual({memberId:'m',displayName:'Mira'});
+  forgetRecords(sql,'m',true);
+  const cleaned=exportRecords(sql,now);
+  expect(JSON.stringify(cleaned)).not.toMatch(/Mira|"m"/);
+  expect(cleaned.plans[0]?.duties.map(row=>row.endMs)).toEqual(data.plans[0]?.duties.map(row=>row.endMs));
+  expect([...sql.exec('SELECT payload FROM replies')].map(r=>r.payload).join()).not.toContain('"m"');
   db.close();
 });

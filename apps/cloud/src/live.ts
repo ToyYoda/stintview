@@ -36,7 +36,10 @@ export function observe(s:Snapshot,m:RaceSample,memberId:string):RaceEvent[]{
   if(!s.live||!r?.binding||!same(r.binding.session,m.session)||s.serverMs<s.plan.stints[0]!.from)return [];
   const events:RaceEvent[]=[];
   const at=s.serverMs;
-  if(memberId!==r.driverId)events.push({type:'driver',memberId,at,laps:m.lap-1});
+  const laps=m.completed;
+  if(memberId!==r.driverId)events.push({type:'driver',memberId,at});
+  if(laps!==undefined&&Number.isSafeInteger(laps)&&laps>=0&&laps!==r.scored)
+    events.push({type:'score',at,laps,uncertain:memberId!==r.driverId});
   if(r.last&&!r.last.road&&m.road)events.push({type:'entry',at});
   else if(r.last?.road&&!m.road){
     const stop=r.stops.at(-1);

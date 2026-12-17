@@ -6,6 +6,7 @@ export interface TeamStorage {
 }
 
 export function teamSchema(sql:RaceSql) {
+  sql.exec('CREATE TABLE IF NOT EXISTS former_names(memberId TEXT PRIMARY KEY,displayName TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS plans(entry TEXT PRIMARY KEY,payload TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS replies(entry TEXT,member TEXT,id TEXT,payload TEXT,PRIMARY KEY(entry,member,id))');
   sql.exec('CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,payload TEXT NOT NULL)');

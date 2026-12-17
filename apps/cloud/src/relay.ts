@@ -131,7 +131,7 @@ export class Relay {
       const prev=this.sample(nowMs);
       this.raceChanged ||= !prev||prev.session.carIdx!==m.session.carIdx||prev.road!==m.road||
         prev.repair!==m.repair||prev.penalty!==m.penalty||
-        prev.lap!==m.lap||Math.floor(nowMs/10000)!==Math.floor(this.observed!.at/10000);
+        prev.completed!==m.completed||prev.lap!==m.lap||Math.floor(nowMs/10000)!==Math.floor(this.observed!.at/10000);
       this.observed={at:nowMs,epoch:this.epoch,sample:m};
     }
     this.seq = frame.seq;

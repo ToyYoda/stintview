@@ -1,4 +1,5 @@
-import { entries, rosterRequest } from './entries';
+import { rosterRequest } from './entries';
+import {exportRecords,forgetRecords} from './privacy';
 import { decode, encode } from '@msgpack/msgpack';
 import type { Actor, CloudFrame, DrivingState, SendMessage } from '@stintview/protocol';
 import { ACTIVE_STALE_MS } from '@stintview/relay-core';
@@ -167,6 +168,10 @@ export class TeamObject {
   async fetch(req: Request) {
     this.relay?.count(this.now(), false);
     const path = new URL(req.url).pathname;
+    if(path==='/export'&&req.method==='GET'){
+      const sql=this.state.storage?.sql;
+      return Response.json(sql?exportRecords(sql,this.now()):{plans:[]});
+    }
     if(/^\/api\/v1\/teams\/[^/]+\/(commands|snapshot|stream)$/.test(path)&&
        (!path.endsWith('/stream')||new URL(req.url).searchParams.has('planner')))
       return this.state.blockConcurrencyWhile!(()=>this.planner(req));
@@ -197,8 +202,12 @@ export class TeamObject {
     if (!id) return new Response(null, {status:400});
     const revoke = async () => {
       if (path === '/revoke' && this.state.storage?.sql) {
-        entries(this.state.storage.sql).forget(id);
-        this.plans().recheck(id);
+        const retained=await this.env!.DB.prepare('SELECT memberId FROM former_members WHERE memberId=? UNION SELECT memberId FROM bans WHERE memberId=?')
+          .bind(id,id).first();
+        const storage=this.state.storage as unknown as TeamStorage;
+        storage.transactionSync(()=>{
+          forgetRecords(storage.sql,id,!retained,()=>this.plans().recheck(id));
+        });
       }
       if (path === '/device')
         await this.env!.DB.prepare('DELETE FROM devices WHERE deviceId=?').bind(id).run();

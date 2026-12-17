@@ -57,7 +57,7 @@ test('retryDeletion', async ({ onTestFinished }) => {
   expect(decode(await exportData(chief,'team'))).not.toContain('training');
   expect((await get('teams/a/export')).status).toBe(403);
   expect((await get('teams/b/export')).status).toBe(403);
-  sync.mockRejectedValueOnce(Error('offline'));
+  sync.mockClear().mockRejectedValueOnce(Error('offline'));
   expect((await post('teams/a/leave')).status).toBe(202);
   expect((await post('teams/a/leave')).status).toBe(403);
   await worker.scheduled({}, env);

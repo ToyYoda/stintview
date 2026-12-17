@@ -1,4 +1,8 @@
 import { removeAccess } from './pilot';
+import type {Snapshot} from '../../../packages/protocol/src/cloud';
+import {history,scoredLaps} from '../../../packages/planner/src/endurance/history';
+import type {RaceSql} from './catalog';
+import {entries} from './entries';
 import { hash, type Actor } from './auth';
 import { Forbidden, members, type MemberEnv } from './members';
 
@@ -18,7 +22,17 @@ export function privacy(env: MemberEnv) {
       db.prepare('SELECT training.* FROM training JOIN members USING(memberId) WHERE userId=?').bind(userId),
     ]);
     if (!account?.results.length) throw new Forbidden();
-    return encode({ account: account.results[0], memberships: memberships?.results,
+    const duties=[];
+    for(const {teamId,memberId} of [...memberships?.results??[],...former?.results??[],...bans?.results??[]] as {teamId:string;memberId:string}[]){
+      const result=await env.TEAMS?.getByName(String(teamId)).fetch(new Request('https://team/export'));
+      if(!result?.ok)throw Error('sync');
+      const {plans}=await result.json() as {plans:ReturnType<typeof exportRecords>['plans']};
+      for(const plan of plans){
+        const segments=plan.duties.filter(row=>row.memberId===memberId);
+        if(segments.length)duties.push({key:plan.key,segments,laps:plan.laps.byDriver[String(memberId)]??0});
+      }
+    }
+    return encode({ account: account.results[0], memberships: memberships?.results,duties,
       training: training?.results, devices: devices?.results, former: former?.results, bans: bans?.results });
   }
 
@@ -27,8 +41,9 @@ export function privacy(env: MemberEnv) {
     if (scope === 'self') return self(actor.userId);
     if (actor.role !== 'chief') throw new Forbidden();
     const team = await db.prepare('SELECT teamId,name FROM teams WHERE teamId=?').bind(actor.teamId).first();
-    // Only planning and race records belong here once the team object stores them.
-    return encode({ team });
+    const response=await env.TEAMS?.getByName(actor.teamId).fetch(new Request('https://team/export'));
+    if(!response?.ok)throw Error('sync');
+    return encode({team,records:await response.json()});
   }
 
   async function retry(retryKey?: string) {
@@ -38,7 +53,7 @@ export function privacy(env: MemberEnv) {
     let failed = false;
     for (const { memberId, teamId } of jobs.results) {
       try {
-        // At this stage the object only holds live connections. A 204 acknowledges closure.
+        // The object acknowledges only after cleaning its plans and cached replies.
         const result = await env.TEAMS?.getByName(teamId).fetch(new Request('https://team/revoke',
           { method: 'POST', body: memberId }));
         if (result?.status !== 204) throw Error('sync');
@@ -67,4 +82,54 @@ export function privacy(env: MemberEnv) {
   }
 
   return { self, exportData, erase, retry, afterCommit };
+}
+
+export function exportRecords(sql:RaceSql,now:number){
+  const roster=entries(sql);
+  const names=[...sql.exec("SELECT json_object('memberId',memberId,'displayName',displayName) AS payload FROM former_names UNION ALL SELECT json_object('memberId',memberId,'displayName',json_extract(payload,'$.displayName')) FROM profiles")]
+    .map(r=>JSON.parse(r.payload));
+  const plans=[...sql.exec('SELECT payload FROM plans')].map(r=>{
+    const {key,version,plan,forecast,events,settings}=JSON.parse(r.payload) as Snapshot;
+    const race=events.flatMap(e=>e.race?[e.race]:[]);
+    return {key,version,plan,forecast,events,settings,duties:history(race,now),laps:scoredLaps(race)};
+  });
+  return {names,plans,registrations:roster.all()};
+}
+
+export function forgetRecords(sql:RaceSql,id:string,erase:boolean,recheck?:()=>void){
+  const roster=entries(sql);
+  if(erase)sql.exec('DELETE FROM former_names WHERE memberId=?',id);
+  else sql.exec('INSERT OR IGNORE INTO former_names VALUES (?,?)',id,roster.profile(id).displayName);
+  roster.forget(id);
+  recheck?.();
+  sql.exec('DELETE FROM replies WHERE member=?',id);
+  const anonymous='anonymous-'+crypto.randomUUID();
+  function clean(s:Snapshot){
+    s.training=s.training?.filter(t=>t.memberId!==id);
+    for(const settings of [s.settings,s.undo?.settings]){
+      if(!settings)continue;
+      settings.drivers=settings.drivers.filter(d=>d.memberId!==id);
+      if(erase&&settings.registered?.includes(id))delete settings.registered;
+    }
+    if(!erase)return;
+    if(s.formerNames)delete s.formerNames[id];
+    for(const stint of [...s.plan.stints,...s.undo?.stints??[]]){
+      if(stint.driverId===id)stint.driverId=anonymous;
+      if(stint.spotterId===id)stint.spotterId=anonymous;
+    }
+    if(s.race?.driverId===id)s.race.driverId=anonymous;
+    for(const event of s.events){
+      if(event.memberId===id)event.memberId=anonymous;
+      if(event.race&&'memberId' in event.race&&event.race.memberId===id)event.race.memberId=anonymous;
+    }
+    s.source=null;
+  }
+  for(const table of ['plans','replies']){
+    for(const row of [...sql.exec('SELECT rowid AS carEntryId,payload FROM '+table)]){
+      const data=JSON.parse(row.payload);
+      if(table==='replies'&&!data.reply)continue;
+      clean(data.reply??data);
+      sql.exec('UPDATE '+table+' SET payload=? WHERE rowid=?',JSON.stringify(data),String(row.carEntryId));
+    }
+  }
 }

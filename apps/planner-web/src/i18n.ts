@@ -1,4 +1,9 @@
 const labels={
+  history:['Dienstprotokoll','Duty log'],checkIn:['Einchecken','Check in'],checkOut:['Auschecken','Check out'],
+  takeover:['Spotterdienst übernehmen','Take over spotting'],release:['Spotterdienst beenden','End spotting'],
+  guest:['Gast','Guest'],stale:['Unsicher','Uncertain'],actualDuty:['Ist','Actual'],plannedDuty:['Soll','Planned'],
+  driverMark:['F','D'],correction:['Nachtrag','Correction'],unknownLaps:['Nicht zugeordnet','Unassigned laps'],
+  scored:['Gewertete Runden','Scored laps'],missingLaps:['Fehlende Runden','Laps needed'],
   first:['Fahrzeug 1','Car 1'],draft:['Entwurf','Draft'],locked:['Finalisiert','Finalized'],blocked:['Erneute Freigabe nötig','Reapproval required'],
   params:['Stintrechnung und Meldeliste','Stint estimates and entry list'],track:['Strecken-ID','Track ID'],carId:['Fahrzeug-ID','Car ID'],
   usableLitres:['Nutzbarer Tank (l)','Usable tank (L)'],reserve:['Reserve (l)','Reserve (L)'],manualMinutes:['Ersatzdauer (min)','Fallback (min)'],

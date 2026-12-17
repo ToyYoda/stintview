@@ -7,6 +7,7 @@ import {validate} from '../../../packages/planner/src/endurance/rules';
 import type {ServiceBlock} from '../../../packages/planner/src/endurance/availability';
 import {hash} from './auth';
 import {entries} from './entries';
+import {dutyEvent} from './presence';
 import type {TeamStorage} from './team-schema';
 
 const label=(v:unknown):v is string=>typeof v==='string' && v.length>0 && v.length<=256;
@@ -36,6 +37,11 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
   async function snapshot(key:EntryKey):Promise<Snapshot>{
     const state=load(key);
     if(!state)throw new Response(null,{status:422});
+    const names=[...sql.exec("SELECT json_object('id',memberId,'name',displayName) AS payload FROM former_names")];
+    if(names.length)state.current.formerNames=Object.fromEntries(names.map(row=>{
+      const {id,name}=JSON.parse(row.payload);
+      return [id,name];
+    }));
     const m=verified()?.sample;
     return m?{...state.current,detected:m.session,sample:m}:state.current;
   }
@@ -50,7 +56,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
   }
   function persist(current:Snapshot,memberId:string,type:Command['action']['type'],race?:RaceEvent){
     const entry=id(current.key);
-    if(type!=='race'&&type!=='bind')current.version++;
+    if(!['race','bind','checkIn','heartbeat','checkOut'].includes(type))current.version++;
     if(current.race&&current.settings){
       const people=participants(current.key);
       current.race.conflicts=current.forecast.stints?.flatMap((f,i)=>{
@@ -62,6 +68,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     current.updatedMs=current.serverMs;
     current.events.push({seq:++current.seq,memberId,at:current.serverMs,type,race});
     sql.exec('INSERT OR REPLACE INTO plans VALUES (?,?)',entry,JSON.stringify(current));
+    if(['checkIn','heartbeat','checkOut'].includes(type))return;
     sql.exec('DELETE FROM outbox WHERE id=?',entry);
     if(!current.race?.finished&&(current.finalized&&current.canActivate||current.live))
       sql.exec('INSERT INTO outbox VALUES (?,?)',entry,JSON.stringify({key:current.key,version:current.version,type:'test'}));
@@ -77,7 +84,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       const state=load(key);
       if(!state)continue;
       const {current,race}=state;
-      if(!current.settings||!current.finalized&&!current.live)continue;
+      if(current.race?.finished||!current.settings||!current.finalized&&!current.live)continue;
       const people=participants(key);
       const input=planningInput(race,people,[],current.settings);
       input.actual=Object.fromEntries(current.plan.stints.map(s=>[s.id,{startMs:s.from,endMs:s.to,laps:0}]));
@@ -98,18 +105,22 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     let committed:Snapshot|undefined;
     const reply=storage.transactionSync<Reply>(()=>{
       const mine=roster.registration(actor.memberId,key.slotId);
-      if(actor.role!=='chief'&&(action?.type==='assign'||mine?.carEntryId!==key.carEntryId))return {error:'forbidden'};
+      const guest=['checkIn','heartbeat','checkOut'].includes(action?.type);
+      if(actor.role!=='chief'&&!guest&&(action?.type==='assign'||mine?.carEntryId!==key.carEntryId))return {error:'forbidden'};
       const entry=id(key);
       const params=[entry,actor.memberId,commandId];
-      const cached=read<{digest:string;reply:Snapshot}>('SELECT payload FROM replies WHERE entry=? AND member=? AND id=?',...params);
-      if(cached)return cached.digest===digest?cached.reply:invalid;
+      const cached=read<{digest:string;reply?:Snapshot}>('SELECT payload FROM replies WHERE entry=? AND member=? AND id=?',...params);
+      if(cached)return cached.digest===digest?cached.reply??load(key)?.current??invalid:invalid;
       const state=load(key);
       if(!state)return invalid;
       const {current,race}=state;
       if(current.version!==baseVersion||current.inputRevision!==inputRevision)return {error:'conflict',current};
       let event:RaceEvent|undefined;
-      if(current.race?.finished)return invalid;
-      if(action?.type==='bind'){
+      if(current.race?.finished&&action?.type!=='correction')return invalid;
+      if(guest||['spotter','release','correction'].includes(action?.type)){
+        event=dutyEvent(current,action,actor,participants(key,members).map(p=>p.memberId));
+        if(!event)return invalid;
+      }else if(action?.type==='bind'){
         const source=verified();
         if(action.session!==null&&(!source||source.actor.teamId!==key.teamId||active()||
            !participants(key,members).some(p=>p.memberId===source.actor.memberId)))return invalid;
@@ -118,10 +129,11 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         if(current.forecastRevision!==action.forecastRevision)return {error:'conflict',current};
         if(!action.event)return invalid;
         event={...action.event,at:current.serverMs};
-        if(event.type==='driver'){
-          const driver=event.memberId;
-          if(!participants(key,members).some(p=>p.memberId===driver))return invalid;
-        }
+        // Only a verified recorder produces driver and scored lap events.
+        if(!['announce','entry','exit','finish','missed','cancel','confirm'].includes(event.type))return invalid;
+        const fields=event.type==='announce'?['pace','position','pit','lap']:
+          event.type==='confirm'?['stopId','regular']:event.type==='exit'?['reason']:[];
+        if(Object.keys(event).some(k=>!['type','at',...fields].includes(k)))return invalid;
         if(event.type==='exit'&&event.reason&&!['driveThrough','penalty','repair','uncertain'].includes(event.reason))return invalid;
         if(!applyEvent(current,event))return invalid;
       }else if(action?.type==='withdraw'){
@@ -141,7 +153,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         current.inputRevision=load(key)!.current.inputRevision;
       }else if(!action||!applyPlan(current,action,race,participants(key,members),training,duties(key)))return invalid;
       persist(current,actor.memberId,action.type,event);
-      sql.exec('INSERT INTO replies VALUES (?,?,?,?)',...params,JSON.stringify({digest,reply:current}));
+      sql.exec('INSERT INTO replies VALUES (?,?,?,?)',...params,JSON.stringify({digest,reply:guest?undefined:current}));
       committed=current;
       return current;
     });

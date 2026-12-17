@@ -49,6 +49,7 @@ export function reduceRace(state:RaceState,event:RaceEvent):RaceState {
       if(event.regular)next.index++;
       break;
     }
+    case 'score': next.scored=event.laps;break;
     case 'driver': next.driverId=event.memberId;break;
     case 'finish': next.finished=true;delete next.announcement;break;
     default:return state;
