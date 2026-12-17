@@ -50,6 +50,8 @@ test('retryDeletion', async ({ onTestFinished }) => {
   expect((await upload('a',1)).status).toBe(204);
   expect((await upload('b',1)).status).toBe(204);
   expect((await upload('c',1)).status).toBe(403);
+  expect((await get('teams/c/training')).status).toBe(403);
+  expect((await fetch(new Request(env.ORIGIN+'/api/v1/teams/a/training'),env)).status).toBe(401);
   await expect((await get('teams/a/training')).json()).resolves.toMatchObject([{memberId:'one',samples:4}]);
   expect(JSON.parse(decode(await exportData(member,'self'))).training).toHaveLength(2);
   expect(decode(await exportData(chief,'team'))).not.toContain('training');

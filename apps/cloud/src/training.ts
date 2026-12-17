@@ -1,11 +1,11 @@
-import { authenticate, hash } from './auth';
+import { authenticate, hash, identity } from './auth';
 import { deviceActor } from './devices';
 import { time, type Env } from './env';
 
 export async function training(req:Request,env:Env,teamId:string) {
   const status = (status:number) => new Response(null,{status});
   if (req.method === 'GET') {
-    if (!await authenticate(req,env)) return status(403);
+    if (!await authenticate(req,env)) return status(await identity(req,env) ? 403 : 401);
     const rows = await env.DB.prepare('SELECT training.* FROM training JOIN members USING(memberId) WHERE teamId=?')
       .bind(teamId).all();
     return Response.json(rows.results,{headers:{'cache-control':'no-store'}});

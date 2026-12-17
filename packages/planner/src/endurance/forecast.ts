@@ -47,12 +47,13 @@ export function forecast(plan:Plan,i:RaceInput):Forecast {
     const stopSeconds = pit && service ? service.laneLoss +
       stationaryTime({...service,...stint.service},service).stationary : 0;
     if (pit) result.stopsCharged++;
+    if (stint.laps !== undefined && (!Number.isSafeInteger(stint.laps) || stint.laps<1)) throw RangeError('laps');
     let laps = current?.remainingLaps ?? stint.laps ?? e.laps;
     let seconds = e.seconds;
     let last = true;
     const origin = current?.nowMs ?? startMs;
     const left = (finish-origin)/1000;
-    if (e.pace && laps) {
+    if (e.pace && (laps || e.source !== 'manual')) {
       if (!Number.isSafeInteger(laps) || laps<1) throw RangeError('laps');
       const first = stopSeconds + (pit ? i.outSeconds ?? 0 : 0) + (current?.remainingLapSeconds ?? e.pace);
       // The first crossing strictly after expiry ends a timed race.
@@ -61,7 +62,8 @@ export function forecast(plan:Plan,i:RaceInput):Forecast {
       laps = Math.min(needed,laps);
       seconds = first + (laps-1)*e.pace + (last ? 0 : i.inSeconds ?? 0);
     } else {
-      seconds = Math.min(left,stopSeconds+seconds);
+      const elapsed = (origin-startMs)/1000;
+      seconds = Math.max(0,Math.min(left,stopSeconds+seconds-elapsed));
       last = seconds>=left;
     }
     const endMs = origin + Math.round(seconds*1000);

@@ -26,3 +26,11 @@ test('fallback per field and current stint',()=>{
   expect(forecast({stints},{...input,current:{id:'a',nowMs:80000,remainingLaps:2,remainingLapSeconds:20}})
     .starts[1]).toBe(241350);
 });
+test('manual duration includes time already driven',()=>{
+  const current = {id:'a',nowMs:input.startMs+20*60000,remainingLaps:0,remainingLapSeconds:0};
+  const result = forecast({stints},{...input,pace:undefined,manualMinutes:40,current});
+  expect(result.starts[1]).toBe(input.startMs+40*60000);
+});
+test('explicit zero laps are invalid even with pace',()=>{
+  expect(()=>forecast({stints:[{...stints[0]!,laps:0}]},input)).toThrow('laps');
+});
