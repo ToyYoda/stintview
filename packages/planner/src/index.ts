@@ -6,3 +6,4 @@ export * from './endurance/availability.ts';
 export * from './endurance/service.ts';
 export * from './endurance/types.ts';
 export * from './endurance/forecast.ts';
+export * from './endurance/rules.ts';

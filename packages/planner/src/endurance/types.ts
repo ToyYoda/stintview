@@ -7,6 +7,7 @@ export interface EstimateInput extends Values {
   live?:Values; training?:Values; team?:Values;
 }
 export interface RaceParticipant extends Values {
+  windows?:import('../types').Interval[]; maxDrive?:number; maxActive?:number; spotterOnly?:boolean;
   memberId:string; live?:Values; training?:Values; manualMinutes?:number;
 }
 export interface Stint {
@@ -15,6 +16,10 @@ export interface Stint {
 }
 export interface Plan { stints:Stint[] }
 export interface RaceInput extends EstimateInput {
+  key?:import('./events').EntryKey;
+  rules?:{fairShare:boolean; registeredDrivers?:string[]; unchecked?:boolean};
+  /** All scored laps, including completed laps of the current stint. */
+  credits?:{teamLaps:number; byDriver:Record<string,number>; final?:boolean};
   startMs:number; durationSeconds:number; track:number; car:number; participants:RaceParticipant[];
   service?:StopModel & StopRequest & {laneLoss:number};
   inSeconds?:number; outSeconds?:number; fixedDuties?:ServiceBlock[];
@@ -30,3 +35,12 @@ export interface ForecastStint extends Estimate {
   id:string; startMs:number; endMs:number; stopSeconds:number;
 }
 export interface Forecast { starts:number[]; stints:ForecastStint[]; stopsCharged:number }
+export interface Violation {
+  code:'fair-share'|'unknown-laps'|'unchecked'|'overlap'|'max-drive'|'max-active'|
+    'same-role'|'open-driver'|'open-spotter'|'unavailable'|'ineligible';
+  memberId?:string; stintId?:string;
+}
+export interface ShareReport {
+  provisional:boolean; teamLaps:number; minimum:number|null; unknownLaps:number; uncertain:boolean;
+  drivers:{memberId:string; actual:number; planned:number; remaining:number}[];
+}
