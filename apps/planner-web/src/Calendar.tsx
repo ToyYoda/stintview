@@ -135,7 +135,7 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
               <button key={c.key.carEntryId} onClick={()=>run(async()=>{await dispatch(current(c),{type:'assign',memberId:r.memberId})})}>{t('assign')} · {carName(c.key.carEntryId)}</button>)}
           </div>)}
         </section>
-        {cars.map(c=><PlanPage key={JSON.stringify([c.key,current(c).version,current(c).inputRevision])}
+        {cars.map(c=><PlanPage key={JSON.stringify([c.key.teamId,c.key.eventId,c.key.slotId,c.key.carEntryId])}
           t={t} current={current(c)} snapshots={data.snapshots} entry={c} training={data.training} roster={roster} run={run}/>)}
       </>}
     </>}

@@ -1,7 +1,7 @@
 import {test,expect} from 'vitest';
 import {assignRole,widthRatio} from './Timeline';
 import {forecast,planningInput,fillGaps,validate} from '@stintview/planner';
-import {withdraw} from '../../../apps/cloud/src/plan-actions';
+import {applyPlan,withdraw} from '../../../apps/cloud/src/plan-actions';
 
 test('stableDrag',()=>{
   const before={stints:['a','b'].map((id,i)=>({id,driverId:'x',spotterId:'y',from:i+1,to:i+2}))};
@@ -24,4 +24,18 @@ test('fallback gaps, matching training and manual pace change downstream starts'
   const x=assignRole(gaps,'stint-1','driver','x');
   expect(forecast(x,input).starts[1]).toBe(2700000);
   expect(forecast(assignRole(x,'stint-1','driver','y'),input).starts[1]).toBe(3000000);
+});
+
+test('live withdrawal only unlocks the vacated role',()=>{
+  const settings={track:0,car:0,usableLitres:100,reserve:0,manualMinutes:60,pitSeconds:0,drivers:[]};
+  const race={startMs:0,durationSec:10800};
+  const people=['a','b','c','d'].map(memberId=>({memberId,windows:[[-1200000,10800000] as [number,number]]}));
+  const plan={stints:['a','b','c'].map((driverId,i)=>({id:String(i),driverId,spotterId:'d',from:i*3600000,to:(i+1)*3600000}))};
+  const state={settings,finalized:true,live:true,serverMs:1000,forecastRevision:0,...withdraw(plan,'b',1000,true)};
+  const apply=(stints=plan.stints,config=settings)=>applyPlan(structuredClone(state) as unknown as import('../../../packages/protocol/src/cloud').Snapshot,
+    {type:'save',draft:{settings:config,stints}},race,people,[],[]);
+  expect(apply(plan.stints.map((s,i)=>i===2?{...s,driverId:'a'}:s))).toBe(false);
+  expect(apply(plan.stints.map((s,i)=>i===1?{...s,spotterId:'a'}:s))).toBe(false);
+  expect(apply(plan.stints,{...settings,reserve:3})).toBe(false);
+  expect(apply(plan.stints.map((s,i)=>i===1?{...s,driverId:'a'}:s))).toBe(true);
 });

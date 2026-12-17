@@ -12,11 +12,16 @@ export function assignRole(plan:Plan,stintId:string,role:Role,memberId:string|nu
 }
 
 export type TimelineProps={
-  plan:Plan;forecast:Forecast;people:{id:string;name:string}[];lockedUntil:number;
+  plan:Plan;lockedPlan?:Plan;forecast:Forecast;people:{id:string;name:string}[];lockedUntil:number;
   t:(key:Role|'open'|'stint'|'minutesShort'|'laps')=>string;onChange:(plan:Plan)=>void;
 };
-export function Timeline({plan,forecast,people,lockedUntil,t,onChange}:TimelineProps){
+export function Timeline({plan,lockedPlan,forecast,people,lockedUntil,t,onChange}:TimelineProps){
   const [selected,select]=useState<{id:string;person:string|null}>();
+  function editable(id:string,role:Role,person:string|null){
+    if(!lockedPlan)return true;
+    const s=lockedPlan.stints.find(row=>row.id===id);
+    return !!s&&(role==='driver'?s.driverId===null&&s.spotterId!==person:s.spotterId===null&&s.driverId!==person);
+  }
   const unit=Math.max(...forecast.stints.map(s=>s.seconds),1);
   const rows=[...people,{id:null,name:t('open')}];
   const clock=(ms:number)=>new Date(ms).toLocaleString(document.documentElement.lang||'de',
@@ -26,7 +31,8 @@ export function Timeline({plan,forecast,people,lockedUntil,t,onChange}:TimelineP
       <div className="sv-names"><strong>{t('stint')}</strong>{rows.map(p=><span key={p.id??''}>{p.name}</span>)}</div>
       {forecast.stints.map((s,i)=>{
         const stint=plan.stints[i]!;
-        const locked=s.startMs<=lockedUntil;
+        const locked=s.startMs<=lockedUntil||!!lockedPlan&&!lockedPlan.stints.some(row=>
+          row.id===s.id&&(row.driverId===null||row.spotterId===null));
         return <div key={s.id} style={{flex:'0 0 '+widthRatio(s.seconds,unit)*150+'px'}}>
           <strong title={clock(s.startMs)+' – '+clock(s.endMs)}>#{i+1} · {clock(s.startMs)}<br/>
             {Math.round(s.seconds/60)} {t('minutesShort')} · {s.laps||'—'} {t('laps')}</strong>
@@ -41,7 +47,7 @@ export function Timeline({plan,forecast,people,lockedUntil,t,onChange}:TimelineP
               onDrop={e=>{
                 e.preventDefault();
                 if(!locked&&!e.currentTarget.matches(':disabled'))for(const r of ['driver','spotter'] as const)
-                  if(e.dataTransfer.getData('text/plain')===JSON.stringify([s.id,r]))onChange(assignRole(plan,s.id,r,p.id));
+                  if(editable(s.id,r,p.id)&&e.dataTransfer.getData('text/plain')===JSON.stringify([s.id,r]))onChange(assignRole(plan,s.id,r,p.id));
               }}>{role?t(role)[0]:p.id===null&&(!stint.driverId||!stint.spotterId)?'!':'·'}</button>;
           })}
         </div>;
@@ -49,7 +55,7 @@ export function Timeline({plan,forecast,people,lockedUntil,t,onChange}:TimelineP
     </div>
     {selected&&forecast.stints.some(s=>s.id===selected.id&&s.startMs>lockedUntil)&&<div className="row">
       {t('stint')} {plan.stints.findIndex(s=>s.id===selected.id)+1} · {rows.find(p=>p.id===selected.person)?.name}
-      {(['driver','spotter'] as const).map(role=><button key={role} onClick={()=>{
+      {(['driver','spotter'] as const).map(role=><button key={role} disabled={!editable(selected.id,role,selected.person)} onClick={()=>{
         onChange(assignRole(plan,selected.id,role,selected.person));select(undefined);
       }}>{t(role)}</button>)}
     </div>}

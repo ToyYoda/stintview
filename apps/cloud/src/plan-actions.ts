@@ -34,12 +34,29 @@ export function applyPlan(current:Snapshot,action:Action,race:Parameters<typeof 
     action.type==='finalize'&&!current.live?previous:undefined;
   if(!draft||!valid(draft.settings)||!Array.isArray(draft.stints)||!draft.stints.length||draft.stints.length>512)return false;
   const {settings}=draft;
+  // A finalized live plan has no gaps until the server records a withdrawal as null.
+  // General live replanning must use a separate action.
+  if(current.live){
+    if(action.type!=='save'||JSON.stringify(settings)!==JSON.stringify(current.settings)||
+      draft.stints.length!==current.plan.stints.length)return false;
+    let filled=false;
+    for(const [i,old] of current.plan.stints.entries()){
+      const next=draft.stints[i];
+      if(next?.id!==old.id)return false;
+      for(const role of ['driverId','spotterId'] as const){
+        if(next[role]===old[role])continue;
+        if(old.from<=current.serverMs||old[role]!==null)return false;
+        filled=true;
+      }
+    }
+    if(!filled)return false;
+  }
   const ids=new Set(people.map(p=>p.memberId));
-  if(settings.drivers.some(d=>!ids.has(d.memberId)))return false;
-  if(settings.registered!==undefined&&(!Array.isArray(settings.registered)||!settings.registered.length||
+  if(!current.live&&settings.drivers.some(d=>!ids.has(d.memberId)))return false;
+  if(!current.live&&settings.registered!==undefined&&(!Array.isArray(settings.registered)||!settings.registered.length||
     settings.registered.some(id=>!people.some(p=>p.memberId===id&&!p.spotterOnly))||
     new Set(settings.registered).size!==settings.registered.length))return false;
-  const stats=(action.type==='finalize'?current.training??[]:training).filter(t=>
+  const stats=(action.type==='finalize'||current.live?current.training??[]:training).filter(t=>
     ids.has(t.memberId)&&t.track===settings.track&&t.car===settings.car);
   const input={...planningInput(race,people,stats,settings),fixedDuties,key:current.key};
   const seen=new Set<string>();

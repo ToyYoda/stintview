@@ -10,7 +10,17 @@ import type {Translate} from './i18n';
 const defaults:PlanSettings={track:0,car:0,usableLitres:100,reserve:0,manualMinutes:60,pitSeconds:75,drivers:[]};
 type Props={t:Translate;entry:Race;current:Snapshot;snapshots:Snapshot[];training:Training[];roster:Roster;
   run:(fn:()=>Promise<void>)=>Promise<void>};
-export function PlanPage({t,entry,current,snapshots,training,roster,run}:Props){
+export function PlanPage(props:Props){
+  const [basis,hold]=useState<Props>();
+  const current=(basis??props).current;
+  const conflict=current.version!==props.current.version||current.inputRevision!==props.current.inputRevision;
+  return <Editor {...basis??props} key={JSON.stringify([current.version,current.inputRevision])}
+    hold={active=>hold(active?basis??props:undefined)} conflict={conflict}/>;
+}
+
+function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Props&{
+  hold:(active:boolean)=>void;conflict:boolean
+}){
   const {key,race}=entry;
   const people=roster.registrations.filter(p=>p.slotId===key.slotId&&p.carEntryId===key.carEntryId);
   const mine=people.find(p=>p.memberId===roster.memberId);
@@ -45,23 +55,31 @@ export function PlanPage({t,entry,current,snapshots,training,roster,run}:Props){
     f.stints.some(s=>s.id===v.stintId&&s.startMs>current.serverMs));
   const warnings=issues.filter(v=>v.code==='unchecked'||v.code==='unknown-laps');
   const hard=issues.filter(v=>!warnings.includes(v));
-  function update(p:Plan){setPlan(p);change(true)}
-  function configure(p:Partial<PlanSettings>){setSettings({...safe,...p});change(true)}
+  function update(p:Plan){hold(true);setPlan(p);change(true)}
+  function configure(p:Partial<PlanSettings>){hold(true);setSettings({...safe,...p});change(true)}
   function stop(){worker.current?.terminate();computing(false)}
   function generate(){
     const w=worker.current=new Worker(new URL('./solver.worker.ts',import.meta.url),{type:'module'});
+    hold(true);
     computing(true);
     message(undefined);
     w.onmessage=({data}:MessageEvent<SolveResult>)=>{
       stop();message(data.status);update(data.plan);
     };
-    w.onerror=()=>{stop();message('error')};
+    w.onerror=()=>{stop();if(!dirty)hold(false);message('error')};
     w.postMessage({input:{...input,participants:planningInput(race,people,training,safe).participants}});
   }
-  function send(action:Action){run(async()=>{await dispatch(current,action)})}
+  function send(action:Action){
+    run(async()=>{
+      await dispatch(current,action);
+      hold(false);
+      change(false);
+    });
+  }
   const heading=current.live?'live':current.finalized?current.canActivate?'locked':'blocked':'draft';
   return <section>
     <h2>{key.carEntryId==='first'?t('first'):key.carEntryId} · {t(heading)} · {t('version')} {current.version}</h2>
+    {conflict&&<p role="alert">{t('conflict')}</p>}
     <details>
       <summary>{t('params')}</summary>
       <fieldset disabled={locked||busy||current.live}>
@@ -89,7 +107,7 @@ export function PlanPage({t,entry,current,snapshots,training,roster,run}:Props){
     {invalid&&<p role="alert">{t('invalid')}</p>}
     {!!f.stints.length&&<>
       {!locked&&<p>{t('hint')}</p>}
-      <Timeline t={t} people={people.map(p=>({id:p.memberId,name:name(p.memberId)}))} plan={preview} forecast={f}
+      <Timeline t={t} lockedPlan={current.live?current.plan:undefined} people={people.map(p=>({id:p.memberId,name:name(p.memberId)}))} plan={preview} forecast={f}
         lockedUntil={locked||busy?Infinity:current.live?current.serverMs:-Infinity} onChange={update}/>
       {issues.map((v,i)=>{
         const s=f.stints.find(x=>x.id===v.stintId);
@@ -116,19 +134,19 @@ export function PlanPage({t,entry,current,snapshots,training,roster,run}:Props){
       })}</div>
     </>}
     {edit&&<div className="row">
-      {busy?<button onClick={stop}>{t('cancel')}</button>:locked?
+      {busy?<button onClick={()=>{stop();if(!dirty)hold(false)}}>{t('cancel')}</button>:locked?
         <button onClick={()=>send({type:'reopen'})}>{t('reopen')}</button>:<>
           {!current.live&&<button disabled={invalid} onClick={generate}>{t('generate')}</button>}
-          {dirty?<><button onClick={()=>{setSettings(current.settings??defaults);setPlan(current.plan);change(false);message(undefined)}}>{t('discard')}</button>
-            <button className="primary" disabled={!covered(preview,input)||hard.some(v=>!['open-driver','open-spotter','fair-share'].includes(v.code))}
-              onClick={()=>send({type:'save',draft:{settings:safe,stints:preview.stints}})}>{t('savePlan')}</button></>:
+          {dirty?<><button onClick={()=>{hold(false);setSettings(current.settings??defaults);setPlan(current.plan);change(false);message(undefined)}}>{t('discard')}</button>
+            <button className="primary" disabled={conflict||!covered(preview,input)||hard.some(v=>!['open-driver','open-spotter','fair-share'].includes(v.code))}
+              onClick={()=>send({type:'save',draft:{settings:current.live?settings:safe,stints:preview.stints}})}>{t('savePlan')}</button></>:
             <>
-              {current.undo&&<button onClick={()=>send({type:'undo'})}>{t('undo')}</button>}
+              {!current.live&&current.undo&&<button onClick={()=>send({type:'undo'})}>{t('undo')}</button>}
               {!current.live&&!!f.stints.length&&<button className="primary" disabled={!!hard.length||!covered(preview,input)}
                 onClick={()=>{if(!warnings.length||confirm(t('accept')))send({type:'finalize',acceptWarnings:!!warnings.length})}}>{t('finalize')}</button>}
             </>}
         </>}
     </div>}
-    {mine&&!!mine.windows.length&&<button onClick={()=>{if(confirm(t('confirmWithdraw')))send({type:'withdraw'})}}>{t('withdraw')}</button>}
+    {mine&&!conflict&&!!mine.windows.length&&<button onClick={()=>{if(confirm(t('confirmWithdraw')))send({type:'withdraw'})}}>{t('withdraw')}</button>}
   </section>;
 }

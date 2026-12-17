@@ -112,3 +112,35 @@ test('manual duration shows unknown laps and localized rest',async()=>{
   await act(async()=>root.unmount());
   vi.unstubAllGlobals();
 });
+
+test('two tabs keep a local draft on the original revision',async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const sockets:WebSocket[]=[];
+  vi.stubGlobal('WebSocket',class{constructor(){sockets.push(this as unknown as WebSocket)}close(){}});
+  const race={slotId:'s',eventId:'e',seriesId:'NEC',layout:'GP',classes:['GT'],startMs:0,durationSec:3600};
+  const key={teamId:'a',carEntryId:'first',slotId:'s',eventId:'e'};
+  const snapshot={key,version:1,inputRevision:1,plan:{stints:[]}};
+  vi.stubGlobal('fetch',vi.fn(async (url:string)=>Response.json(url.endsWith('/catalog')?[race]:
+    url.endsWith('/races')?[{race,key}]:url.includes('/snapshot?')?snapshot:url.endsWith('/training')?[]:
+    {role:'chief',memberId:'c',members:[],registrations:[],profile:{displayName:'C',maxDrive:2,maxActive:3}})));
+  const tabs=[document.createElement('div'),document.createElement('div')];
+  const roots=tabs.map(el=>createRoot(el));
+  await act(async()=>roots.forEach(root=>root.render(createElement(Calendar,{teamId:'a',t:words('de'),onExpired:vi.fn()}))));
+  const field=()=>tabs[0]!.querySelectorAll<HTMLInputElement>('.sv-settings input')[2]!;
+  await act(async()=>{
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field(),'83');
+    field().dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  for(const k of ['version','inputRevision'] as const){
+    snapshot[k]++;
+    await act(async()=>sockets.forEach(s=>s.onmessage!(new MessageEvent('message'))));
+    expect(field().value).toBe('83');
+    expect(tabs[0]!.textContent).toContain(words('de')('conflict'));
+    expect(tabs[1]!.textContent).not.toContain(words('de')('conflict'));
+  }
+  await act(async()=>Array.from(tabs[0]!.querySelectorAll('button')).find(b=>b.textContent==='Verwerfen')!.click());
+  expect(field().value).toBe('100');
+  expect(tabs[0]!.textContent).not.toContain(words('de')('conflict'));
+  await act(async()=>roots.forEach(root=>root.unmount()));
+  vi.unstubAllGlobals();
+});
