@@ -26,12 +26,7 @@ export function StandingsWidget({ standings, options }: { standings: Standings |
   const best = standings?.mode === 'best';
   // Δ compares last laps in the race, best laps in practice/qualifying.
   const ours = (best ? rows.find((r) => r.isTeam)?.bestLap : rows.find((r) => r.isTeam)?.lastLap) ?? null;
-  // Chosen order; columns missing from it (newer versions) keep their default place at the end.
-  const order = [...(options?.order ?? []), ...STANDINGS_COLUMNS].filter((c, i, a) => STANDINGS_COLUMNS.includes(c) && a.indexOf(c) === i);
-  // Best lap only outside races; gap and tyre age only in races.
-  // Team only in team races: no row has a team otherwise (and older recorders send none).
-  const teamRace = rows.some((r) => r.team);
-  const col = (c: StandingsColumn) => (best ? c !== 'gap' && c !== 'tyre' : c !== 'best') && (c !== 'team' || teamRace) && (options?.columns[c] ?? true);
+  const {order,col} = standingsColumns(rows,best,options);
   const lapping = options?.lapping === false || best ? [] : standings?.lapping ?? [];
   const team = rows.find((r) => r.isTeam);
   // Class neighbours: the cars directly in front of and behind us in the running order.
@@ -69,48 +64,8 @@ export function StandingsWidget({ standings, options }: { standings: Standings |
           </thead>
           <tbody>
             {list.map(({ r, gap }) => {
-              // Lap times of another class don't compare.
-              const theirs = best ? r.bestLap ?? null : r.lastLap;
-              const raw = !r.isTeam && !r.otherClass && ours !== null && theirs !== null ? ours - theirs : null;
-              // Same lap time (to the hundredth / thousandth) is neither slower nor faster.
-              const delta = raw !== null && Math.abs(raw) < (best ? 0.0005 : 0.005) ? 0 : raw;
-              const digits = best ? 3 : 2;
               const cls = [r.isTeam ? 'team' : '', gap ? 'gap' : '', r.lap ? `lap-${r.lap}` : '', near(r) ? 'near' : ''].join(' ');
-              const cells: Record<StandingsColumn, ReactNode> = {
-                pos: <td key="pos" className="st-pos">{r.lap ? '' : r.pos}</td>,
-                class: <ClassBar key="class" color={r.classColor} />,
-                num: <td key="num" className="st-num">#{r.number}</td>,
-                flag: <td key="flag" className="st-flag-cell"><Flag country={r.country} /></td>,
-                make: <td key="make" className="st-make">{r.car ? <CarMake car={r.car} /> : ''}</td>,
-                name: (
-                  <td key="name" className="st-name">
-                    {r.name}
-                    {r.lap && <span className="st-lap-tag">{r.lap === 'backmarker' ? t('st.backmarker') : t('st.lapper')}</span>}
-                  </td>
-                ),
-                team: <td key="team" className="st-team">{r.team ?? ''}</td>,
-                irating: <td key="irating" className="st-ir">{rating(r.irating)}</td>,
-                sr: <td key="sr" className="st-sr">{r.license ? <License {...r.license} /> : '–'}</td>,
-                best: <td key="best" className="st-best">{r.bestLap ? lapTime(r.bestLap) : '–'}</td>,
-                gap: (
-                  <td key="gap" className="st-gap">
-                    {!r.isTeam && (
-                      <span className={`gap-tile ${r.lap ? '' : gapClass(r.gap, r.lapsGap)}`}>
-                        {r.lap ? gapText(r.gap, 0) : gapText(r.gap, r.lapsGap)}
-                      </span>
-                    )}
-                  </td>
-                ),
-                tyre: <td key="tyre" className="st-tyre">{r.inPit ? t('st.box') : stintLap(r.tyreLaps)}</td>,
-                compound: <td key="compound" className="st-compound">{r.compound ? <Compound name={r.compound} /> : '–'}</td>,
-                delta: (
-                  <td key="delta" className={delta === null || delta === 0 || r.lap ? 'st-delta' : delta > 0 ? 'st-delta slower' : 'st-delta faster'}>
-                    {delta === null
-                      ? (r.isTeam && !best && ours !== null ? lapTime(ours) : '')
-                      : delta === 0 ? (0).toFixed(digits) : `${delta > 0 ? '+' : '−'}${Math.abs(delta).toFixed(digits)}`}
-                  </td>
-                ),
-              };
+              const cells = standingCells(r,best,ours);
               return (
                 <tr key={`${r.lap ?? 'row'}-${r.carIdx}`} className={cls}>
                   {order.filter((c) => col(c)).map((c) => cells[c])}
@@ -175,4 +130,59 @@ export function Compound({ name }: { name: string }) {
   const kind = /wet|rain/i.test(name) ? 'wet' : /soft/i.test(name) ? 'soft' : /medium/i.test(name) ? 'medium' : /hard/i.test(name) ? 'hard' : 'other';
   const letter = { wet: 'W', soft: 'S', medium: 'M', hard: 'H', other: name.slice(0, 1).toUpperCase() }[kind];
   return <span className={`st-compound-chip ${kind}`} title={name}>{letter}</span>;
+}
+
+export function standingsColumns(rows: StandingRow[], best:boolean, options?:StandingsOptions|null) {
+  // Chosen order; columns missing from it (newer versions) keep their default place at the end.
+  const order = [...(options?.order ?? []), ...STANDINGS_COLUMNS].filter((c, i, a) => STANDINGS_COLUMNS.includes(c) && a.indexOf(c) === i);
+  // Best lap only outside races; gap and tyre age only in races.
+  // Team only in team races: no row has a team otherwise (and older recorders send none).
+  const teamRace = rows.some((r) => r.team);
+  const col = (c: StandingsColumn) => (best ? c !== 'gap' && c !== 'tyre' : c !== 'best') && (c !== 'team' || teamRace) && (options?.columns[c] ?? true);
+  return {order,col};
+}
+
+export function standingCells(r:StandingRow,best:boolean,ours:number|null) {
+  // Lap times of another class don't compare.
+  const theirs = best ? r.bestLap ?? null : r.lastLap;
+  const raw = !r.isTeam && !r.otherClass && ours !== null && theirs !== null ? ours - theirs : null;
+  // Same lap time (to the hundredth / thousandth) is neither slower nor faster.
+  const delta = raw !== null && Math.abs(raw) < (best ? 0.0005 : 0.005) ? 0 : raw;
+  const digits = best ? 3 : 2;
+  const cells: Record<StandingsColumn, ReactNode> = {
+    pos: <td key="pos" className="st-pos">{r.lap ? '' : r.pos}</td>,
+    class: <ClassBar key="class" color={r.classColor} />,
+    num: <td key="num" className="st-num">#{r.number}</td>,
+    flag: <td key="flag" className="st-flag-cell"><Flag country={r.country} /></td>,
+    make: <td key="make" className="st-make">{r.car ? <CarMake car={r.car} /> : ''}</td>,
+    name: (
+      <td key="name" className="st-name">
+        {r.name}
+        {r.lap && <span className="st-lap-tag">{r.lap === 'backmarker' ? t('st.backmarker') : t('st.lapper')}</span>}
+      </td>
+    ),
+    team: <td key="team" className="st-team">{r.team ?? ''}</td>,
+    irating: <td key="irating" className="st-ir">{rating(r.irating)}</td>,
+    sr: <td key="sr" className="st-sr">{r.license ? <License {...r.license} /> : '–'}</td>,
+    best: <td key="best" className="st-best">{r.bestLap ? lapTime(r.bestLap) : '–'}</td>,
+    gap: (
+      <td key="gap" className="st-gap">
+        {!r.isTeam && (
+          <span className={`gap-tile ${r.lap ? '' : gapClass(r.gap, r.lapsGap)}`}>
+            {r.lap ? gapText(r.gap, 0) : gapText(r.gap, r.lapsGap)}
+          </span>
+        )}
+      </td>
+    ),
+    tyre: <td key="tyre" className="st-tyre">{r.inPit ? t('st.box') : stintLap(r.tyreLaps)}</td>,
+    compound: <td key="compound" className="st-compound">{r.compound ? <Compound name={r.compound} /> : '–'}</td>,
+    delta: (
+      <td key="delta" className={delta === null || delta === 0 || r.lap ? 'st-delta' : delta > 0 ? 'st-delta slower' : 'st-delta faster'}>
+        {delta === null
+          ? (r.isTeam && !best && ours !== null ? lapTime(ours) : '')
+          : delta === 0 ? (0).toFixed(digits) : `${delta > 0 ? '+' : '−'}${Math.abs(delta).toFixed(digits)}`}
+      </td>
+    ),
+  };
+  return cells;
 }

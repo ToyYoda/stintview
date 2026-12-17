@@ -4,6 +4,8 @@ const { app } = require('electron');
 const { brandText } = require('./brand.cjs');
 
 const de = {
+  'pw.title': 'Pitwall', 'pw.previousTurn': 'Letzte Kurve', 'pw.nextTurn': 'Nächste Kurve',
+  'pw.speedUnit': 'km/h', 'pw.volumeUnit': 'L',
   'app.testInstance': 'Testinstanz',
   'cloud.title': 'Cloud',
   'cloud.pair': 'Gerät im Browser koppeln',
@@ -99,6 +101,8 @@ const de = {
 };
 
 const en = {
+  'pw.title': 'Pit wall', 'pw.previousTurn': 'Previous turn', 'pw.nextTurn': 'Next turn',
+  'pw.speedUnit': 'km/h', 'pw.volumeUnit': 'L',
   'app.testInstance': 'test instance',
   'cloud.title': 'Cloud',
   'cloud.pair': 'Pair device in browser',

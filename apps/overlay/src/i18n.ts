@@ -9,6 +9,8 @@ import { brandText } from './brand.ts';
 export type Lang = 'de' | 'en';
 
 const de = {
+  'pw.title': 'Pitwall', 'pw.previousTurn': 'Letzte Kurve', 'pw.nextTurn': 'Nächste Kurve',
+  'pw.speedUnit': 'km/h', 'pw.volumeUnit': 'L',
   // Header and camera bar
   'header.nobody': 'Niemand im Auto',
   'header.noConfig': 'Nicht eingerichtet – im StintView-Fenster einem Team beitreten',
@@ -493,6 +495,8 @@ const de = {
 export type Key = keyof typeof de;
 
 const en: Record<Key, string> = {
+  'pw.title': 'Pit wall', 'pw.previousTurn': 'Previous turn', 'pw.nextTurn': 'Next turn',
+  'pw.speedUnit': 'km/h', 'pw.volumeUnit': 'L',
   'header.nobody': 'Nobody in the car',
   'header.noConfig': 'Not set up – join a team in the StintView window',
   'header.error': 'Error',
