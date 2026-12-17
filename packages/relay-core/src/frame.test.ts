@@ -40,8 +40,19 @@ test('one lease keeps sequence and map between flushes, rejecting mixed sessions
   const sender = new FrameBatcher({ sourceId: 'device', epoch: 1, seq: 1, sessionId: 'race' });
   const first = { ms: 0, data: session };
   expect(() => sender.batch([first, { ms: 5, data: { ...session, sessionId: 'other' } }])).toThrow();
-  expect(sender.batch([first])[0]?.seq).toBe(1);
+  expect(sender.batch([first], 100)[0]?.seq).toBe(1);
   expect(sender.batch([{ ...first, ms: 100 }])).toEqual([]);
   const changed = { ...session, headings: [3, 4] };
-  expect(sender.batch([{ ms: 200, data: changed }])[0]?.seq).toBe(2);
+  expect(sender.batch([{ ms: 200, data: changed }], 300)[0]?.seq).toBe(2);
+});
+
+test('a late timer leaves the partial window open across flushes', () => {
+  const sender = new FrameBatcher({ sourceId: 'device', epoch: 1, seq: 1, sessionId: 'race' });
+  const samples = [0, 33, 66, 100, 133, 166, 200].map(ms => ({ ms, data: { ...session, driverName: String(ms) } }));
+  const late = sender.batch(samples.slice(0, 5), 140);
+  expect(late.map(f => f.payloads.length)).toEqual([3]);
+  const next = sender.batch(samples.slice(5), 200);
+  expect(next.map(f => f.payloads.length)).toEqual([3]);
+  expect(sender.batch([], 299)).toEqual([]);
+  expect(sender.batch([], 300).map(f => f.seq)).toEqual([3]);
 });

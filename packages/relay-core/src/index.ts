@@ -211,15 +211,17 @@ type Source = Pick<CloudFrame, 'sourceId' | 'epoch' | 'seq' | 'sessionId'>;
 export class FrameBatcher {
   private previous = new Map<string, Uint8Array>();
   private seq: number;
+  private pending?: CloudFrame;
+  private end = 0;
 
   constructor(private readonly source: Source) {
     this.seq = source.seq;
   }
 
-  batch(samples: readonly Sample[]): CloudFrame[] {
+  /** Pass ordered arrivals and the current time on every timer tick, even when idle.
+   * Only completed windows are emitted. Discard the instance on loss of the lease. */
+  batch(samples: readonly Sample[], nowMs = samples.at(-1)?.ms ?? 0): CloudFrame[] {
     const frames: CloudFrame[] = [];
-    let frame: CloudFrame | undefined;
-    let end = 0;
     for (const { data } of samples) {
       if (data.t === 'session' && data.sessionId !== this.source.sessionId) {
         throw new Error('Session mismatch');
@@ -233,12 +235,16 @@ export class FrameBatcher {
         if (last && last.length === key.length && key.every((b, i) => last[i] === b)) continue;
         this.previous.set(data.t, key);
       }
-      if (!frame || ms >= end) {
-        frame = { ...this.source, version: 1, seq: this.seq++, payloads: [] };
-        frames.push(frame);
-        end = ms + 100;
+      if (!this.pending || ms >= this.end) {
+        if (this.pending) frames.push(this.pending);
+        this.pending = { ...this.source, version: 1, seq: this.seq++, payloads: [] };
+        this.end = ms + 100;
       }
-      frame.payloads.push(pack(data));
+      this.pending.payloads.push(pack(data));
+    }
+    if (this.pending && nowMs >= this.end) {
+      frames.push(this.pending);
+      this.pending = undefined;
     }
     return frames;
   }
@@ -250,5 +256,5 @@ export function batch(samples: readonly Sample[], source?: Source): CloudFrame[]
   return new FrameBatcher(source ?? {
     sessionId: session?.t === 'session' ? session.sessionId : '',
     sourceId: '', epoch: 0, seq: 0,
-  }).batch(samples);
+  }).batch(samples, Infinity);
 }
