@@ -1,6 +1,7 @@
 import { authenticate, identity, login, oauth, validWrite } from './auth';
 import { uuid } from './env';
 import { devices } from './devices';
+import { privacy } from './privacy';
 import { members, Forbidden, type MemberEnv } from './members';
 export { TeamObject } from './team-object';
 export { authenticate } from './auth';
@@ -75,6 +76,20 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
     return Response.json({ csrf: user.csrf }, { headers: { 'cache-control': 'no-store' } });
   }
   if (!get && !validWrite(req, env, user)) return new Response(null, { status: 403 });
+  if (get && (pathname === '/api/v1/export' || /^\/api\/v1\/teams\/[^/]+\/export$/.test(pathname))) {
+    const actor = await authenticate(req, env);
+    if (!actor && pathname !== '/api/v1/export') return new Response(null, { status: 403 });
+    const data = privacy(env);
+    try {
+      const bytes = actor ? await data.exportData(actor, 'team') : await data.self(user.userId);
+      return new Response(new Uint8Array(bytes), { headers: {
+        'content-type': 'application/json', 'cache-control': 'no-store',
+        'content-disposition': 'attachment; filename="export.json"',
+      } });
+    } catch (error) {
+      return new Response(null, { status: error instanceof Forbidden ? 403 : 503 });
+    }
+  }
   if (req.method === 'POST' && pathname === '/api/v1/teams') {
     if (user.discordId !== env.ADMIN_DISCORD_ID) return new Response(null, { status: 403 });
     const data = await req.json().catch(() => null);
@@ -91,6 +106,16 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   if (req.method === 'POST') {
     const access = members(env);
     try {
+      if (pathname === '/api/v1/erase') {
+        await privacy(env).erase(user.userId);
+        return new Response(null, { status: 204 });
+      }
+      if (/^\/api\/v1\/teams\/[^/]+\/leave$/.test(pathname)) {
+        const actor = await authenticate(req, env);
+        if (!actor) throw new Forbidden();
+        await privacy(env).retry(await access.leave(actor));
+        return new Response(null, { status: 204 });
+      }
       if (pathname === '/api/v1/join') {
         const data = await req.json().catch(() => null);
         if (typeof data?.code !== 'string') return new Response(null, { status: 422 });
@@ -117,4 +142,4 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   return new Response(null, { status: 404 });
 }
 
-export default { fetch };
+export default { fetch, scheduled: (_event: unknown, env: MemberEnv) => privacy(env).retry() };

@@ -4,6 +4,7 @@
   "compatibility_date": "2026-05-01",
   "vars": { "ORIGIN": "http://localhost:8797" },
   "dev": { "port": 8797 },
+  "triggers": { "crons": ["*/15 * * * *"] },
   "durable_objects": { "bindings": [{ "name": "TEAMS", "class_name": "TeamObject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TeamObject"] }],
   "d1_databases": [

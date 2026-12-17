@@ -1,0 +1,8 @@
+CREATE TABLE former_members(
+  memberId TEXT PRIMARY KEY, teamId TEXT NOT NULL REFERENCES teams ON DELETE CASCADE,
+  userId TEXT NOT NULL REFERENCES users ON DELETE CASCADE
+);
+CREATE TABLE cleanup(
+  memberId TEXT PRIMARY KEY, teamId TEXT NOT NULL, retryKey TEXT NOT NULL
+);
+CREATE INDEX cleanup_retry ON cleanup(retryKey);

@@ -65,5 +65,19 @@ export function members(env: MemberEnv) {
     await db.prepare('UPDATE bans SET pending=0 WHERE memberId=?').bind(memberId).run();
   }
 
-  return { authorize, rotate, join, revoke };
+  async function leave(actor: Actor) {
+    if (actor.role !== 'member' || !await authorize(actor, actor.teamId)) throw new Forbidden();
+    const key = await hash(actor.userId);
+    await db.batch([
+      db.prepare(`INSERT OR IGNORE INTO former_members SELECT memberId,teamId,userId FROM members
+        WHERE memberId=? AND userId=? AND teamId=? AND role='member'`)
+        .bind(actor.memberId, actor.userId, actor.teamId),
+      db.prepare('INSERT OR IGNORE INTO cleanup SELECT memberId,teamId,? FROM former_members WHERE memberId=?')
+        .bind(key, actor.memberId),
+      db.prepare("DELETE FROM members WHERE memberId=? AND role='member'").bind(actor.memberId),
+    ]);
+    return key;
+  }
+
+  return { authorize, rotate, join, revoke, leave };
 }
