@@ -7,6 +7,16 @@ Stand: 2026-12-12, Version 0.27.8. Diese Datei ist die maßgebliche Beschreibung
 
 ### A32 · Stand der Entwicklung
 
+Weitere Tagesverbräuche für Objektanfragen und Laufzeit sind über `PILOT_OTHER_REQUESTS` und `PILOT_OTHER_GB_SECONDS` als absolute Werte konfigurierbar. Sie werden vor der Anteilsberechnung je Kontingent addiert.
+
+Bei abweichender Sequenz nach Wiederanlauf fordert der Server über eine neue `lease` mit `resync: true` den Stand des aktiven Senders an. Verbindung und Senderecht sind getrennt. Nur für den explizit gewählten Cloud-Modus unterdrückt der Main-Prozess das lokale Recorder-Relay und den bisherigen Rundenupload, der lokale Anzeigenpfad bleibt erhalten.
+
+Der Pilot berechnet seinen Verbrauch modellhaft pro UTC-Tag. Maßgeblich ist der höchste Anteil aus Objektanfragen, Laufzeit und dem optionalen `PILOT_USAGE_FLOOR` für weitere Auslastung. Der Hinweis `tier` wechselt von `full` bei 80 % zu `reduced` (jedes zweite Eingabebündel) und bei 95 % zu `control` (keine neuen Cloud-Eingaben). Das ist kein kontoweites Live-Monitoring. Der separate Worker in `apps/cloud/preview` dient nur der öffentlichen Demo.
+
+Für den Cloud-Pilot wählt der Betreiber mit `PILOT_TEAM_ID` und `PILOT_CAR_ENTRY_ID` ein Team und ein Auto aus. Der Desktop verbindet sich mit `GET /api/v1/teams/:teamId/stream` (Bearer-Gerätezugang, Subprotokoll `stintview.v1`, binäres MessagePack). Die Browser-Anmeldung ist von der Geräteanmeldung getrennt. Das gemeinsame Paket `@stintview/relay-core` liefert die Room-Regeln aus §4 und den FrameBatcher. `apps/server/src/room.ts` exportiert den Kern für den bisherigen Server weiter.
+
+Der Server teilt per `ready` die Quelle und den Fahrzeugeintrag mit. Der Recorder meldet den Fahrerstatus mit `driving`. Erst eine bestätigte `lease` erlaubt Telemetrie. CloudFrame enthält Version 1, sourceId, sessionId, epoch, seq und geordnete v3-Payloads. Pro Übernahme ein eigener Batcher mit 100-ms-Fenstern, auch bei verzögertem Timer. Bei Standby, neuer Freigabe oder Reconnect alten Puffer verwerfen. Ein entzogener Zugang beendet die Verbindung mit Code 4003.
+
 Der separate Worker unter `apps/cloud` verwendet im lokalen Test Port 8797, D1 für Identitäten sowie `TEAMS` als Bindung pro Team. Der lokale v3-Server und die bestehende Konfiguration bleiben unverändert. Die Anmeldesitzung ist browsergebunden, Schreibzugriffe erfordern Origin und CSRF-Prüfung. Einladungen im Linkfragment werden erst nach ausdrücklichem Beitritt eingelöst. [Lokale Vorschau und Entwicklungsstand](PLANNER.md).
 
 ## 1. Zweck und Anforderungen

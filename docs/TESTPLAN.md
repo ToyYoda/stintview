@@ -2,12 +2,19 @@
 
 ## A32 · Abnahme vor dem Pilotbetrieb
 
+Teilplan 2 am 17.12.2026 lokal mit `pnpm exec tsx apps/cloud/src/dev/race-load.ts --hours 24` simuliert. Ein Sender, synthetische Eingaben, Fahrerstatus, unveränderte Wertung, keine Rennhistorie. 891.199 Pakete, 8.557 Alarme, 8.558 Alarmplanungen, 8.559 Checkpoints, ein Wiederanlauf und keine simulierten Ausfälle. Hochrechnung 53.118 Objektanfragen und 10.800 GB-s. Noch offen sind Netzwerk, reale Kontingente, dynamische Wertungen und weitere Nutzer.
+
+Lokaler Nachweis 17.12.2026: Basis 207 Tests. Nach Teilplan 1 bestanden 213 Tests sowie Typecheck und Website-Build. Wrangler-Simulation liefert 200 für den Gesundheitscheck und 401 ohne Sitzung. Isolierter Electron-Test zeigt „Pair device in browser“ im Team-Reiter. Keine Anmeldung mit echten Konten.
+
 Nur Testkonten, isoliertes Profil und lokale Bindungen verwenden. [Entwicklungsstand und Rundgang](PLANNER.md). Für den Test mit echten Konten ist eine separate Freigabe erforderlich.
 
 - [ ] Discord simulieren. Fremder oder wiederverwendeter Anmeldezustand scheitert. Ausschließlich der konfigurierte Administrator kann ein Team anlegen.
 - [ ] Mit zwei Mandanten und wiederholtem Beitritt testen. Widerruf, Linkrotation, Rechte nach einem Verbindungsabbruch und Sperre des alten Links prüfen.
 - [ ] Desktop koppeln und entkoppeln. Kein dauerhafter Schlüssel in URL, Logs oder Renderer. Gerätefreigabe nach zwei Minuten ungültig.
 - [ ] Teamexport ohne fremde Kontokennungen und Tokens. Löschung bei Verbindungsabbruch wiederholen. Keine doppelte Wirkung.
+- [ ] Einen Fahrer und zwei Zuschauer koppeln. Ausfall und Wechsel während einer Session auslösen. Veraltete Pakete der früheren Quelle dürfen den neuen Fahrer nicht überschreiben.
+- [ ] Doppelten Sender, Training während des Rennens, Widerruf am geöffneten Gerät und zweiten Fahrzeugeintrag testen. Lokale Anzeigen bleiben ohne Cloud nutzbar.
+- [ ] Im 24-h-Test Nutzdaten, Kontrollnachrichten, eingehende Anfragen, Laufzeit, Datenbanklast und Übertragungslücken getrennt zählen. Reale Abrechnungstage und rollierende 24 Stunden vergleichen.
 
 Gilt ab **Version 0.5.0** (Block 4: „Unfall voraus“). Ziel: alle Funktionen einmal unter echten Bedingungen prüfen – mehrere PCs, Internet, echte iRacing-Session, Fahrerwechsel, gelbe Flaggen, VR.
 Hintergrund zu jeder Funktion: [SPEC.md](SPEC.md). Installation: [ANLEITUNG.md](../ANLEITUNG.md).

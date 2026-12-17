@@ -2,6 +2,10 @@
 
 ## Teamvorstellung
 
+[Demo direkt im Browser öffnen](https://stintview-planner-test.dancecalendar.workers.dev/) · [Handbuch online lesen](https://stintview-planner-test.dancecalendar.workers.dev/handbuch.pdf)
+
+Der öffentliche Test-Worker liefert ausschließlich die Demo, das Handbuch und einen Gesundheitscheck. Der produktive Login und alle schreibenden Routen sind hier gesperrt. Die Anzeige benötigt weder Discord noch persönliche Daten.
+
 - [Teamhandbuch für Fahrer und Spotter · 18 Seiten](StintView-Teamhandbuch.pdf)
 - [Handbuch als durchsuchbarer Markdown-Text](StintView-Teamhandbuch.md)
 - [Interaktive Offline-Demo als HTML-Datei](StintView-Planner-Demo.html)
@@ -39,3 +43,9 @@ Für den Pilot ist nur eine geschlossene Gruppe vorgesehen. Ein Beitritt erforde
 Die Desktop-Kopplung verwendet zwei getrennte Werte. Nur der Bestätigungscode gelangt in das Browserfragment. Nach spätestens zwei Minuten muss eine neue Kopplung begonnen werden. Das dauerhafte Gerätesecret verlässt den Electron-Hauptprozess nur zur Anmeldung beim Dienst. Der lokale Test prüft die Verschlüsselung mit einem Ersatz für den Betriebssystemspeicher.
 
 Vor einem echten Pilot müssen Datenfristen und organisatorischer Zugriff geklärt sein. Ein persönlicher Export und ein Team-Export haben unterschiedliche Inhalte. Eine Kontolöschung darf nicht mit dem Entkoppeln eines Geräts verwechselt werden. Für die Tests ausschließlich künstliche Konten verwenden.
+
+### Getrennte Testumgebung
+
+Im lokalen Testprofil darf `STINTVIEW_CLOUD_ORIGIN` bei gesetztem `STINTVIEW_HOME` auf eine eigene HTTPS-Testumgebung zeigen. Jede Adresse verwendet einen eigenen Geräteschlüssel. Standard ist `http://localhost:8797`. Für die schreibgeschützte Vorschau die Adresse nicht umstellen. Ohne aktiviertes Cloud-Team verwendet der Desktop weiterhin die lokalen Einstellungen.
+
+Für den schreibgeschützten Worker `stintview-planner-test` erzeugt `node preview/prepare.mjs` im Ordner `apps/cloud` eine lokale Vorschau unter `.wrangler/preview`. Die Konfiguration verweist ohne Argument auf eine Platzhalter-ID. Nur die beiden explizit kopierten Dateien sind als Assets vorgesehen. Die Freigabe der Demo umfasst weder ein Update des Haupt-Workers noch echte Konten. Ein Deployment des normalen `wrangler.jsonc` wäre eine andere Umgebung.
