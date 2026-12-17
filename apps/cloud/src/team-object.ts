@@ -127,7 +127,7 @@ export class TeamObject {
       for(const socket of this.state.getWebSockets('planner') as Socket[]){
         try{socket.send(new TextEncoder().encode(JSON.stringify({key:s.key,seq:s.seq})))}catch{/* reconnect loads a snapshot */}
       }
-    },()=>this.relay?.sample(this.now()));
+    },()=>this.relay?.verified(this.now()));
   }
 
   private async planner(req:Request) {

@@ -28,6 +28,10 @@ export class Relay {
   historyChanged = false;
   private observed?:{at:number;epoch:number;sample:import('../../../packages/protocol/src/cloud').RaceSample};
   raceChanged=false;
+  verified(now:number){
+    const sample=this.sample(now);
+    return sample&&this.source?{sample,actor:this.source.actor}:undefined;
+  }
   sample(now:number){
     const value=this.observed;
     return this.source&&value?.epoch===this.epoch&&now-value.at<10000?value.sample:undefined;

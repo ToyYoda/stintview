@@ -30,12 +30,12 @@ export type RaceSample={session:SessionRef;position:number;pace:number;road:bool
 export type RaceEvent={at:number}&(
   {type:'announce';position:number;pit:number;pace:number;lap:1|2} |
   {type:'driver';memberId:string;laps?:number} |
-  {type:'confirm';regular:boolean} |
+  {type:'confirm';stopId:string;regular:boolean} |
   {type:'exit';reason?:'driveThrough'|'penalty'|'repair'|'uncertain'} |
   {type:'finish'|'entry'|'missed'|'cancel'});
 export type RaceProgress={
   index:number;finishMs:number;pitSeconds:number;binding?:Binding;announcement?:number;gapMs?:number;
-  stops:{at:number;exit?:number;reason?:string;regular?:boolean}[];
+  stops:{id:string;at:number;exit?:number;reason?:string;regular?:boolean}[];
   last?:RaceSample;driverId?:string;finished?:boolean;startMs?:number;conflicts?:string[];
 };
 export type Action = {type:'save';draft:Draft} | {type:'assign';memberId:string}

@@ -14,7 +14,7 @@ const id=(k:EntryKey)=>JSON.stringify([k.teamId,k.eventId,k.slotId,k.carEntryId]
 const invalid={error:'invalid'} as const;
 
 export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapshot)=>void,
-  sample:()=>RaceSample|undefined=()=>undefined) {
+  verified:()=>{sample:RaceSample;actor:Actor}|undefined=()=>undefined) {
   const {sql}=storage;
   const roster=entries(sql);
   function read<T>(query:string,...params:string[]):T|undefined {
@@ -36,7 +36,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
   async function snapshot(key:EntryKey):Promise<Snapshot>{
     const state=load(key);
     if(!state)throw new Response(null,{status:422});
-    const m=sample();
+    const m=verified()?.sample;
     return m?{...state.current,detected:m.session,sample:m}:state.current;
   }
   function duties(key:EntryKey){
@@ -110,8 +110,10 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       let event:RaceEvent|undefined;
       if(current.race?.finished)return invalid;
       if(action?.type==='bind'){
-        if(action.session!==null&&active())return invalid;
-        if(!activate(current,race,action.session,sample()))return invalid;
+        const source=verified();
+        if(action.session!==null&&(!source||source.actor.teamId!==key.teamId||active()||
+           !participants(key,members).some(p=>p.memberId===source.actor.memberId)))return invalid;
+        if(!activate(current,race,action.session,source?.sample))return invalid;
       }else if(action?.type==='race'){
         if(current.forecastRevision!==action.forecastRevision)return {error:'conflict',current};
         if(!action.event)return invalid;
@@ -150,7 +152,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     return read<Snapshot>("SELECT payload FROM plans WHERE json_extract(payload,'$.live')=1 AND json_extract(payload,'$.race.binding') IS NOT NULL LIMIT 1");
   }
   function telemetry(actor:Actor,source:string){
-    const m=sample(),key=active()?.key;
+    const m=verified()?.sample,key=active()?.key;
     if(!m||!key||key.teamId!==actor.teamId||roster.registration(actor.memberId,key.slotId)?.carEntryId!==key.carEntryId)return;
     const state=load(key);
     if(!state)return;

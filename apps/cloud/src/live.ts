@@ -12,7 +12,7 @@ export function activate(s:Snapshot,race:{startMs:number;durationSec:number},ses
   if(session===null)s.race={...progress,startMs:s.serverMs};
   else{
     if(!sample||!session||!same(session,sample.session)||session.track!==s.settings.track||session.car!==s.settings.car)return false;
-    try{s.race={...progress,binding:bind(s.key,sample.session),last:sample}}catch{return false}
+    try{s.race={...progress,binding:bind(s.key,sample.session),last:s.serverMs>=race.startMs?sample:undefined}}catch{return false}
   }
   s.live=true;
   return true;
@@ -33,7 +33,7 @@ export function applyEvent(s:Snapshot,event:RaceEvent){
 
 export function observe(s:Snapshot,m:RaceSample,memberId:string):RaceEvent[]{
   const r=s.race;
-  if(!s.live||!r?.binding||!same(r.binding.session,m.session))return [];
+  if(!s.live||!r?.binding||!same(r.binding.session,m.session)||s.serverMs<s.plan.stints[0]!.from)return [];
   const events:RaceEvent[]=[];
   const at=s.serverMs;
   if(memberId!==r.driverId)events.push({type:'driver',memberId,at,laps:m.lap-1});

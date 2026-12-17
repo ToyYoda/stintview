@@ -20,3 +20,10 @@ test('pitThenActual',()=>{
   expect(reduceRace(actual,entry).stops).toHaveLength(1);
   expect(reduceRace(actual,{type:'exit',at:utc('16:38')}).gapMs).toBe(21*60000);
 });
+
+test('pre-grid entry cannot precede the race start',()=>{
+  const state:RaceState={plan:{stints:[{id:'one',driverId:null,spotterId:null,from:100,to:500}]},
+    forecast:{starts:[100]},index:0,finishMs:500,pitSeconds:0,stops:[]};
+  expect(reduceRace(state,{type:'entry',at:99})).toBe(state);
+  expect(reduceRace(state,{type:'entry',at:120}).forecast.stints?.[0]?.endMs).toBe(120);
+});

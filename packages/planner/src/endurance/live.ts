@@ -12,7 +12,7 @@ export function bind(key:EntryKey,session:SessionRef):Binding {
 // Replay boundaries against the committed, unshifted durations on every change.
 export function reduceRace(state:RaceState,event:RaceEvent):RaceState {
   const {at,type}=event;
-  if(state.finished||!Number.isSafeInteger(at))return state;
+  if(state.finished||!Number.isSafeInteger(at)||at<(state.startMs??state.plan.stints[0]!.from))return state;
   const next={...state,stops:state.stops.map(s=>({...s}))};
   const stop=next.stops.at(-1);
   switch(type){
@@ -30,8 +30,9 @@ export function reduceRace(state:RaceState,event:RaceEvent):RaceState {
       delete next.announcement;
       break;
     case 'entry':
-      if(stop&&(stop.exit===undefined||at<=stop.exit||stop.reason&&stop.regular===undefined))return state;
-      next.stops.push({at});
+      if(stop&&(stop.exit===undefined||at<=stop.exit))return state;
+      // Entries are strictly ordered per race, including after a reconnect.
+      next.stops.push({id:String(at),at});
       next.index++;
       delete next.announcement;
       break;
@@ -41,11 +42,13 @@ export function reduceRace(state:RaceState,event:RaceEvent):RaceState {
       if(event.reason){stop.reason=event.reason;next.index--}
       else stop.regular=true;
       break;
-    case 'confirm':
-      if(!stop?.reason||stop.regular!==undefined||typeof event.regular!=='boolean')return state;
-      stop.regular=event.regular;
+    case 'confirm':{
+      const target=next.stops.find(s=>s.id===event.stopId);
+      if(!target?.reason||target.regular!==undefined||typeof event.regular!=='boolean')return state;
+      target.regular=event.regular;
       if(event.regular)next.index++;
       break;
+    }
     case 'driver': next.driverId=event.memberId;break;
     case 'finish': next.finished=true;delete next.announcement;break;
     default:return state;

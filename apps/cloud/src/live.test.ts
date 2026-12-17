@@ -19,7 +19,7 @@ test('confirmed car, source lease and pit edge gate actual events',async()=>{
     spotterOnly:false,windows:[[-1200000,3600100]]});
   const relay=new Relay('t');
   let now=100;
-  const api=commands({sql,transactionSync:fn=>fn()},()=>now,()=>{},()=>relay.sample(now));
+  const api=commands({sql,transactionSync:fn=>fn()},()=>now,()=>{},()=>relay.verified(now));
   const {inputRevision}=await api.snapshot(key);
   const draft={settings:{track:3,car:4,usableLitres:100,reserve:0,manualMinutes:60,pitSeconds:0,drivers:[]},
     stints:[{id:'one',driverId:'m',spotterId:'s'}]};
@@ -40,16 +40,26 @@ test('confirmed car, source lease and pit edge gate actual events',async()=>{
     expect(relay.receive(msg,now)).toBe(false);
   }
   frame(1,false);
+  const original=entries(sql).registration('m','s')!;
+  entries(sql).save({...original,carEntryId:'other'});
+  expect(await api.dispatch(actor,{...bind,inputRevision:(await api.snapshot(key)).inputRevision})).toMatchObject({error:'invalid'});
+  entries(sql).save(original);
+  bind.inputRevision=(await api.snapshot(key)).inputRevision;
+  cmd.inputRevision=bind.inputRevision;
   expect(await api.dispatch(actor,bind)).toMatchObject({live:true,version:2});
   frame(2,true,2);
   expect((await api.snapshot(key)).race?.stops).toHaveLength(0);
   frame(3,true);
   frame(4,true);
   frame(5,false);
+  frame(6,true);
+  frame(7,false);
   const saved=await api.snapshot(key);
-  expect(saved.race?.stops).toEqual([{at:103,exit:105,reason:'driveThrough'}]);
+  expect(saved.race?.stops).toEqual([{id:'103',at:103,exit:105,reason:'driveThrough'},
+    {id:'106',at:106,exit:107,reason:'driveThrough'}]);
   expect(saved.race?.index).toBe(0);
   expect(await api.dispatch(actor,{...cmd,commandId:'d',baseVersion:2,action:{type:'race',
-    forecastRevision:saved.forecastRevision,event:{type:'confirm',regular:true,at:0}}})).toMatchObject({race:{index:1}});
+    forecastRevision:saved.forecastRevision,event:{type:'confirm',stopId:'103',regular:true,at:0}}})).toMatchObject({race:{index:1}});
+  expect((await api.snapshot(key)).race?.stops.map(s=>s.regular)).toEqual([true,undefined]);
   db.close();
 });
