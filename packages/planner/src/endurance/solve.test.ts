@@ -38,7 +38,11 @@ test('24 h under budget',()=>{
   const input=race(24,ids);
   Object.assign(input,{pace:101,litresPerLap:2.6,rules:{fairShare:true,registeredDrivers:ids}});
   for (const p of input.participants) Object.assign(p,{maxDrive:2,maxActive:3});
-  const result=solve(input,500);
+  const budgetMs=500;
+  const start=performance.now();
+  const result=solve(input,budgetMs);
+  // Allow for scheduling pauses on shared CI runners.
+  expect(performance.now()-start).toBeLessThan(3*budgetMs);
   expect(result.complete).toBe(true);
   expect(validate(result.plan,input)).toEqual([]);
   expect(result.plan.stints.length).toBeGreaterThanOrEqual(24);
