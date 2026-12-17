@@ -3,7 +3,7 @@
 Stand: 2026-12-12, Version 0.27.8. Diese Datei ist die maßgebliche Beschreibung von Zielen, Entscheidungen und Architektur.
 `docs/konzept.md` ist das ursprüngliche Konzept (historisch; wo es abweicht, gilt diese Datei). Testplan für Team-Tests: [TESTPLAN.md](TESTPLAN.md).
 
-**Geplant · A32 – StintView Cloud und Endurance Planner (17.12.2026).** Gewählt ist Variante B mit zentraler Teamkoordination bei Cloudflare und lokaler Telemetrieverarbeitung und Planung. Der [technische Entwurf](superpowers/specs/2026-12-17-endurance-planner-design.md) beschreibt die Weiterentwicklung von A22 und der Pitwall. Die Detailfreigabe steht aus. Der ausgelieferte Stand bleibt unverändert.
+**Geplant · A32 – StintView Cloud und Endurance Planner (17.12.2026).** Variante B mit zentraler Teamkoordination bei Cloudflare und lokaler Telemetrieverarbeitung und Planung ist als [Konzept](superpowers/specs/2026-12-17-endurance-planner-design.md) freigegeben. Der [Implementierungsplan](superpowers/plans/2026-12-17-endurance-planner.md) gliedert die Weiterentwicklung von A22 und der Pitwall in sieben Teilpläne. Der ausgelieferte Stand bleibt unverändert.
 
 ## 1. Zweck und Anforderungen
 

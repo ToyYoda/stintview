@@ -1,6 +1,6 @@
 # StintView Cloud und Endurance Planner
 
-17.12.2026 · Technischer Entwurf zur Freigabe · Bezug zu SPEC A21, A22, A27, A31 und §4
+17.12.2026 · Konzept freigegeben · [Implementierungsplan](../plans/2026-12-17-endurance-planner.md) · Bezug zu SPEC A21, A22, A27, A31 und §4
 
 ## Ziel und Grenzen
 
