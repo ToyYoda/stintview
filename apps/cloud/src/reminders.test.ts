@@ -98,3 +98,25 @@ test('cumulative shifts, revision fence and cancellation',async()=>{
   expect(outbox(storage).next()).toBe(Infinity);
   db.close();
 });
+
+test('missing attendance is checked again after a notified delay',async()=>{
+  const {storage,save,sql,db}=setup(),s=fixture();
+  const due=start-1200000;
+  const jobs=outbox(storage);
+  save(s);
+  await jobs.drain(due);
+  expect(inbox(sql,'team')).toMatchObject([{type:'missing',start}]);
+  s.forecast.starts[0]=start+600000;
+  s.forecastRevision++;
+  save(s,due+1);
+  await jobs.drain(due+1);
+  expect(inbox(sql,'a')[0]?.type).toBe('shift');
+  expect(jobs.next()).toBe(due+600000);
+  await jobs.drain(due+600000);
+  await jobs.drain(due+600000);
+  expect(inbox(sql,'team').map(n=>n.start)).toEqual([start+600000,start]);
+  s.forecast.starts[0]=start+610000;
+  save(s,due+600001);
+  expect(jobs.next()).toBe(Infinity);
+  db.close();
+});

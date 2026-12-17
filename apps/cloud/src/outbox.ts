@@ -21,7 +21,10 @@ export function queue(sql:RaceSql,entry:string,s:Snapshot,now:number,deliver=fal
   for(const row of sql.exec('SELECT payload FROM notices WHERE entry=? ORDER BY rowid',entry)){
     const n=JSON.parse(row.payload) as Notice;
     if(n.type==='missing')missing.add(keyOf(n));
-    else latest.set(keyOf(n),n);
+    else{
+      latest.set(keyOf(n),n);
+      missing.delete(keyOf(n));
+    }
   }
   const contacts=new Map<string,number>();
   for(const e of s.events){
@@ -33,16 +36,19 @@ export function queue(sql:RaceSql,entry:string,s:Snapshot,now:number,deliver=fal
   for(const r of schedule(s,now)){
     if(!members.has(r.memberId))continue;
     const key=keyOf(r),last=latest.get(key);
+    // Each announced change starts a new attendance deadline, even when
+    // the forecast returns to a previously announced time.
+    const shifted=last&&Math.abs(last.start-r.start)>=300000;
     function post(type:Notice['type'],time:number){
       if(time>=r.end)return;
       if(!deliver||time>now){at=Math.min(at,time);return}
-      const id=JSON.stringify([entry,key,type,type==='shift'?last?.sentAt:null,r.start]);
+      const id=JSON.stringify([entry,key,type,r.version,r.forecastRevision,r.start]);
       const notice:Notice={...r,id,type,sentAt:now};
       sql.exec('INSERT OR IGNORE INTO notices VALUES (?,?,?,?)',id,entry,r.memberId,JSON.stringify(notice));
     }
     if(!last)post('arrival',r.remindAt);
-    else if(Math.abs(last.start-r.start)>=300000)post('shift',now);
-    if(!missing.has(key))post('missing',Math.max(r.dueAt,contacts.get(r.memberId)??0));
+    else if(shifted)post('shift',now);
+    if(!missing.has(key)||shifted)post('missing',Math.max(r.dueAt,contacts.get(r.memberId)??0));
   }
   if(Number.isFinite(at)){
     const batch:Batch={at,version:s.version,forecastRevision:s.forecastRevision};
