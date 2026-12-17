@@ -1,0 +1,54 @@
+import { hash, identity, validWrite, type Actor } from './auth';
+import { time, uuid, type Env } from './env';
+
+// Resolve again on every write, including frames from established connections.
+export async function deviceActor(env: Env, token: string, teamId: string) {
+  return env.DB.prepare(`SELECT memberId,userId,teamId,role FROM devices JOIN members USING(userId)
+    WHERE tokenHash=? AND teamId=?`).bind(await hash(token), teamId).first<Actor>();
+}
+
+const status = (status: number) => new Response(null, { status });
+const json = (body: object) => Response.json(body, { headers: { 'cache-control': 'no-store' } });
+
+export async function devices(req: Request, env: Env, op: string) {
+  const db = env.DB;
+  if (op === 'unlink') {
+    const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);
+    if (!bearer) return status(401);
+    await db.prepare('DELETE FROM devices WHERE tokenHash=?').bind(await hash(bearer[1]!)).run();
+    return status(204);
+  }
+  if (op === 'begin') {
+    const code = uuid(env), proof = uuid(env);
+    const now = time(env);
+    await db.batch([
+      db.prepare('DELETE FROM devices WHERE tokenHash IS NULL AND expiresMs<=?').bind(now),
+      db.prepare('INSERT INTO devices(deviceId,codeHash,proofHash,expiresMs) VALUES(?,?,?,?)')
+        .bind(uuid(env), await hash(code), await hash(proof), now + 120000),
+    ]);
+    return json({ code, proof });
+  }
+  const data = await req.json().catch(() => null);
+  if (op === 'finish') {
+    if (typeof data?.code !== 'string' || typeof data?.proof !== 'string') return status(422);
+    const token = uuid(env);
+    const result = await db.prepare(`UPDATE devices SET tokenHash=?,codeHash=NULL,proofHash=NULL
+      WHERE codeHash=? AND proofHash=? AND expiresMs>? AND userId IN (SELECT userId FROM members)`)
+      .bind(await hash(token), await hash(data.code), await hash(data.proof), time(env)).run();
+    return result.meta.changes ? json({ token }) : status(403);
+  }
+  const user = await identity(req, env);
+  if (!user) return status(401);
+  if (!validWrite(req, env, user)) return status(403);
+  if (op === 'revoke' && typeof data?.deviceId === 'string') {
+    await db.prepare('DELETE FROM devices WHERE deviceId=? AND userId=?').bind(data.deviceId,user.userId).run();
+    return status(204);
+  }
+  if (op === 'approve' && typeof data?.code === 'string') {
+    const result = await db.prepare(`UPDATE devices SET userId=? WHERE userId IS NULL
+      AND codeHash=? AND expiresMs>? AND EXISTS (SELECT 1 FROM members WHERE userId=?)`)
+      .bind(user.userId, await hash(data.code), time(env), user.userId).run();
+    return status(result.meta.changes ? 204 : 403);
+  }
+  return status(422);
+}

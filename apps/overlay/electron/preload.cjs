@@ -66,6 +66,10 @@ contextBridge.exposeInMainWorld('stintview', {
   videoSource: (want) => ipcRenderer.invoke('video:source', want),
   // Setup window
   getState: () => ipcRenderer.invoke('app:state'),
+  beginPair: () => ipcRenderer.invoke('cloud:beginPair'),
+  finishPair: code => ipcRenderer.invoke('cloud:finishPair', code),
+  unlink: () => ipcRenderer.invoke('cloud:unlink'),
+  cloudState: () => ipcRenderer.invoke('cloud:readRendererState'),
   onState: (cb) => ipcRenderer.on('app-state', (_e, state) => cb(state)),
   join: (data) => ipcRenderer.invoke('app:join', data),
   create: (data) => ipcRenderer.invoke('app:create', data),

@@ -637,6 +637,24 @@ ipcMain.handle('get-config', () => {
 });
 
 ipcMain.handle('app:state', () => appState());
+const cloud = require('./cloud-auth.cjs').cloudAuth({
+  safeStorage: require('electron').safeStorage, file: path.join(dataDir, 'cloud-device.bin'),
+  open: url => shell.openExternal(url),
+});
+for (const method of ['beginPair', 'finishPair', 'unlink', 'readRendererState']) {
+  ipcMain.handle('cloud:' + method, async (event, code) => {
+    const frame = event.senderFrame;
+    if (!frame || event.sender !== setupWin?.webContents || frame !== event.sender.mainFrame)
+      throw Error('forbidden');
+    const target = new URL(frame.url);
+    const expected = process.env.VITE_DEV_URL ? new URL(process.env.VITE_DEV_URL)
+      : require('node:url').pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html'));
+    if (target.origin !== expected.origin || target.pathname !== expected.pathname ||
+        !/^#\/setup(?:\/|$)/.test(target.hash)) throw Error('forbidden');
+    try { return await cloud[method](code); }
+    catch { throw Error('cloud-auth-failed'); }
+  });
+}
 
 ipcMain.handle('app:join', async (_e, { serverUrl, inviteCode, memberName }) => {
   await register(serverUrl, 'join', { inviteCode: String(inviteCode ?? '').trim(), memberName: String(memberName ?? '').trim() });

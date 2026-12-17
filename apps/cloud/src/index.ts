@@ -1,5 +1,6 @@
 import { authenticate, identity, login, oauth, validWrite } from './auth';
 import { uuid } from './env';
+import { devices } from './devices';
 import { members, Forbidden, type MemberEnv } from './members';
 export { TeamObject } from './team-object';
 export { authenticate } from './auth';
@@ -9,13 +10,41 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   const get = req.method === 'GET';
   if (get && pathname === '/api/v1/health') return Response.json({ ok: true });
   if (get && (pathname === login || pathname === login + '/callback')) return oauth(req, env);
+  if (req.method === 'POST' && pathname.startsWith('/api/v1/devices/'))
+    return devices(req, env, pathname.slice('/api/v1/devices/'.length));
   const user = await identity(req, env);
+  if (get && pathname === '/api/v1/devices' && user) {
+    const rows = await env.DB.prepare('SELECT deviceId FROM devices WHERE userId=? AND tokenHash IS NOT NULL')
+      .bind(user.userId).all();
+    return Response.json(rows.results, { headers: { 'cache-control': 'no-store' } });
+  }
   if (get && pathname === '/') {
     const de = req.headers.get('accept-language')?.startsWith('de');
     const label = user ? (de ? 'Angemeldet' : 'Signed in') :
       '<a href="' + login + '">' + (de ? 'Mit Discord anmelden' : 'Sign in with Discord') + '</a>';
     const join = user ? `<button hidden id="join">${de ? 'Team beitreten' : 'Join team'}</button>` : '';
     const script = `<script>
+      const pair = new URLSearchParams(location.hash.slice(1)).get('pair');
+      if (pair) {
+        sessionStorage.setItem('pair',pair);
+        history.replaceState(null,'','/');
+      }
+      if (document.getElementById('join') && sessionStorage.getItem('pair')) {
+        const approve = document.createElement('button');
+        approve.textContent = '${de ? 'Nur eigenen PC koppeln' : 'Pair only your own PC'}';
+        document.body.append(approve);
+        approve.onclick = async () => {
+          try {
+            const { csrf } = await (await fetch('/api/v1/session')).json();
+            const result = await fetch('/api/v1/devices/approve',{method:'POST',headers:{'x-csrf-token':csrf},
+              body:JSON.stringify({code:sessionStorage.getItem('pair')})});
+            if (!result.ok) throw Error();
+            sessionStorage.removeItem('pair');
+            approve.disabled = true;
+            approve.textContent = '${de ? 'Bestätigt' : 'Approved'}';
+          } catch { approve.textContent = '${de ? 'Kopplung fehlgeschlagen' : 'Pairing failed'}'; }
+        };
+      }
       const code = new URLSearchParams(location.hash.slice(1)).get('invite');
       if (code) {
         sessionStorage.setItem('invite',code);
