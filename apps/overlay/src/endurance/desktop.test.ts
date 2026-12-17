@@ -19,6 +19,10 @@ test('desktop preserves draft across a failed poll, locks writes and hides on un
     .mockResolvedValueOnce(data).mockResolvedValueOnce(null);
   vi.stubGlobal('stintview',{endurance});
   await act(async()=>root.render(createElement(DesktopLive,{lang:'en'})));
+  expect(el.querySelector('details')?.open).toBe(false);
+  expect(el.querySelector('summary')?.textContent).toContain('Stint 1');
+  expect(el.querySelector('summary')?.textContent).toContain('Pit');
+  el.querySelector('summary')!.click();
   const input=el.querySelector('input[type=number]')!;
   act(()=>{
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'8');
