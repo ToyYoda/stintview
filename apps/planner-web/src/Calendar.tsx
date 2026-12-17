@@ -7,23 +7,28 @@ type Data={catalog:Published[];races:Race[];roster:Roster};
 const describe=(race:Published)=>new Date(race.startMs).toLocaleString(document.documentElement.lang||'de',
   {dateStyle:'medium',timeStyle:'long'})+' · '+race.seriesId+' · '+race.layout;
 
-export function Calendar({teamId,t,admin=false}:{teamId:string;t:Translate;admin?:boolean}){
+export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Translate;admin?:boolean;onExpired:()=>void}){
   const base=teamPath(teamId);
   const [data,setData]=useState<Data>();
   const [selected,select]=useState('');
-  const [message,setMessage]=useState('');
+  const [status,setMessage]=useState<''|'error'|'saved'>('');
+  const message=status&&t(status);
   const [busy,setBusy]=useState(false);
   const [link,setLink]=useState('');
   async function load(){
     const [catalog,races,roster]=await Promise.all([loadCalendar(),request<Race[]>(base+'/races'),request<Roster>(base+'/roster')]);
     setData({catalog,races,roster});
   }
-  useEffect(()=>{load().catch(()=>setMessage(t('error')))},[base]);
+  function failed(error:unknown){
+    if(error instanceof Error&&error.message==='401')onExpired();
+    else setMessage('error');
+  }
+  useEffect(()=>{load().catch(failed)},[base]);
   async function run(fn:()=>Promise<void>){
     setBusy(true);
     setMessage('');
-    try{await fn();await load();setMessage(t('saved'))}
-    catch{setMessage(t('error'))}
+    try{await fn();await load();setMessage('saved')}
+    catch(error){failed(error)}
     finally{setBusy(false)}
   }
   if(!data)return <p>{message||t('loading')}</p>;

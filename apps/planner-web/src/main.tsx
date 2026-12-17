@@ -93,7 +93,7 @@ function App(){
         </details>}
         <nav>{teams.map(team=><button key={team.teamId} aria-pressed={team.teamId===teamId}
           onClick={()=>select(team.teamId)}>{team.name}</button>)}</nav>
-        {teamId?<Calendar key={teamId+':'+revision} teamId={teamId} admin={session.admin} t={t}/>:<p>{t('waiting')}</p>}
+        {teamId?<Calendar key={teamId+':'+revision} teamId={teamId} admin={session.admin} onExpired={()=>{setStatus(undefined);setSession(null)}} t={t}/>:<p>{t('waiting')}</p>}
       </fieldset>}
   </>;
 }

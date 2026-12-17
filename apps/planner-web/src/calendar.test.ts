@@ -26,7 +26,8 @@ test('mobileSignUp',async()=>{
   }));
   const el=document.body.appendChild(document.createElement('div'));
   const root=createRoot(el);
-  const render=async(lang:'de'|'en')=>act(async()=>root.render(createElement(Calendar,{teamId:'a',t:words(lang),key:lang})));
+  const onExpired=vi.fn();
+  const render=async(lang:'de'|'en',key=lang)=>act(async()=>root.render(createElement(Calendar,{teamId:'a',t:words(lang),key,onExpired})));
   const click=async(text:string)=>act(async()=>Array.from(el.querySelectorAll('button')).find(b=>b.textContent===text)!.click());
   await render('de');
   expect(el.textContent).not.toContain('Fahrzeug hinzufügen');
@@ -41,11 +42,16 @@ test('mobileSignUp',async()=>{
   }
   await click('Anmeldung speichern');
   expect((await request<Roster>('/teams/a/roster')).registrations[0]!.windows).toHaveLength(2);
+  await render('en','de');
+  expect.soft(el.querySelector('[role=status]')?.textContent).toBe('Saved');
   await render('en');
   expect(el.querySelectorAll('input[type=datetime-local]')).toHaveLength(4);
   await click('Remove');
   await click('Save registration');
   expect(roster.registrations[0]!.windows).toHaveLength(1);
+  vi.stubGlobal('fetch',async()=>new Response(null,{status:401}));
+  await click('Save registration');
+  expect(onExpired).toHaveBeenCalledOnce();
   act(()=>root.unmount());
   vi.unstubAllGlobals();
 });
