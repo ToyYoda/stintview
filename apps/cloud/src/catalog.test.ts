@@ -66,10 +66,28 @@ test('calendarFilter', async ({onTestFinished}) => {
   for (const bad of [{maxDrive:0},{maxActive:2.5},{windows:[['bad','bad']]},{slotId:'missing'}])
     expect((await self({...register,...bad})).status).toBe(422);
   expect((await self(register)).status).toBe(204);
-  const assignment = {type:'assign',key:planned[1].key,memberId:'m'};
-  expect((await self(assignment)).status).toBe(403);
-  expect((await api(roster,{...assignment,key:{...assignment.key,teamId:'b'}})).status).toBe(403);
-  expect((await api(roster,assignment)).status).toBe(204);
+  const commands='teams/a/commands';
+  const key=planned[1].key;
+  const snapshot='teams/a/snapshot?'+new URLSearchParams(key);
+  const initial=await (await api(snapshot)).json() as any;
+  expect(initial).toMatchObject({version:0,inputRevision:1});
+  const assignment={action:{type:'assign',memberId:'m'},key,commandId:'1',baseVersion:0,inputRevision:1};
+  expect((await api(commands,assignment,'u')).status).toBe(403);
+  expect((await api(commands,{...assignment,key:{...key,teamId:'b'}})).status).toBe(403);
+  const sub=await mf.dispatchFetch('http://localhost/api/v1/teams/a/stream?planner=1',{
+    headers:{origin:'http://localhost',cookie:'__Host-session=admin',upgrade:'websocket'}});
+  expect(sub.status).toBe(101);
+  const socket=sub.webSocket!;
+  socket.accept();
+  const notice=new Promise(resolve=>socket.addEventListener('message',e=>{
+    resolve(JSON.parse(new TextDecoder().decode(e.data as ArrayBuffer)));
+  }));
+  expect((await api(commands,assignment)).status).toBe(200);
+  expect(await notice).toMatchObject({key,seq:1});
+  socket.close();
+  expect((await api(commands,assignment)).status).toBe(200);
+  expect((await api(commands,{...assignment,commandId:'2'})).status).toBe(409);
+  expect(await (await api(snapshot)).json()).toMatchObject({version:1,inputRevision:2});
   expect((await self({...profile,maxDrive:1})).status).toBe(204);
   const result = await (await api(roster)).json() as any;
   expect(result.members).toContainEqual({memberId:'m',role:'member',displayName:'Test'});

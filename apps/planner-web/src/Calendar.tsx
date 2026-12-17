@@ -1,9 +1,10 @@
-import React,{useState,useEffect} from 'react';
-import {loadCalendar,request,teamPath,type Published,type Race,type Roster} from './api';
+import React,{useState,useEffect,useRef} from 'react';
+import {dispatch,watch,type Snapshot} from './sync';
+import {snapshot,loadCalendar,request,teamPath,type Published,type Race,type Roster} from './api';
 import {Availability,LimitFields} from './Availability';
 import type {Translate} from './i18n';
 
-type Data={catalog:Published[];races:Race[];roster:Roster};
+type Data={checked:number;snapshots:Snapshot[];catalog:Published[];races:Race[];roster:Roster};
 const describe=(race:Published)=>new Date(race.startMs).toLocaleString(document.documentElement.lang||'de',
   {dateStyle:'medium',timeStyle:'long'})+' · '+race.seriesId+' · '+race.layout;
 
@@ -11,19 +12,39 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
   const base=teamPath(teamId);
   const [data,setData]=useState<Data>();
   const [selected,select]=useState('');
-  const [status,setMessage]=useState<''|'error'|'saved'>('');
+  const [status,setMessage]=useState<''|'error'|'saved'|'conflict'>('');
   const message=status&&t(status);
   const [busy,setBusy]=useState(false);
   const [link,setLink]=useState('');
+  const [offline,setOffline]=useState(!navigator.onLine);
+  const [now,tick]=useState(Date.now);
+  const generation=useRef(0);
   async function load(){
-    const [catalog,races,roster]=await Promise.all([loadCalendar(),request<Race[]>(base+'/races'),request<Roster>(base+'/roster')]);
-    setData({catalog,races,roster});
+    const token=++generation.current;
+    const [catalog,races]=await Promise.all([loadCalendar(),request<Race[]>(base+'/races')]);
+    const snapshots=await Promise.all(races.map(r=>snapshot(r.key)));
+    const roster=await request<Roster>(base+'/roster');
+    if(token!==generation.current)return;
+    setData({catalog,races,roster,snapshots,checked:Date.now()});
+    setOffline(!navigator.onLine);
   }
   function failed(error:unknown){
     if(error instanceof Error&&error.message==='401')onExpired();
-    else setMessage('error');
+    else if(error instanceof Error&&error.message==='409'){
+      setMessage('conflict');
+      load().catch(()=>setOffline(true));
+    }else{
+      if(error instanceof TypeError)setOffline(true);
+      setMessage('error');
+    }
   }
-  useEffect(()=>{load().catch(failed)},[base]);
+  useEffect(()=>{
+    const refresh=()=>load().catch(failed);
+    refresh();
+    const stop=watch(teamId,refresh,()=>setOffline(true));
+    const timer=setInterval(()=>tick(Date.now()),15000);
+    return ()=>{++generation.current;stop();clearInterval(timer)};
+  },[base]);
   async function run(fn:()=>Promise<void>){
     setBusy(true);
     setMessage('');
@@ -42,7 +63,9 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
   const entry=cars[0];
   const registrations=roster.registrations.filter(r=>r.slotId===slotId);
   const mine=registrations.find(r=>r.memberId===roster.memberId);
-  return <fieldset disabled={busy}>
+  const current=(car:Race)=>data.snapshots[races.indexOf(car)]!;
+  return <fieldset disabled={busy||offline}>
+    {offline&&<p role="alert">{t('offline')} {Math.max(0,Math.floor((now-data.checked)/60000))} {t('minutes')}</p>}
     <details>
       <summary>{t('team')} · {roster.profile.displayName||t('name')}</summary>
       <form onSubmit={e=>{
@@ -90,15 +113,14 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
         <Availability key={JSON.stringify([slotId,mine??roster.profile])} t={t} entry={entry} profile={roster.profile}
           registration={mine} run={run}/>
         <p role="status">{message}</p>
-        <section><h2>{t('roster')} · {cars.map(c=>c.key.carEntryId).join(' / ')}</h2>
+        <section><h2>{t('roster')} · {cars.map(c=>c.key.carEntryId+' · '+t('version')+' '+current(c).version).join(' / ')}</h2>
           {registrations.map(r=><div key={r.memberId} className="row">
             <strong>{roster.members.find(m=>m.memberId===r.memberId)?.displayName||r.memberId}</strong>
             {r.spotterOnly&&t('spot')}
             {!r.windows.length&&'—'}
             {r.carEntryId||t('open')}
             {chief&&cars.filter(c=>c.key.carEntryId!==r.carEntryId).map(c=>
-              <button key={c.key.carEntryId} onClick={()=>run(()=>request(base+'/roster',
-                {type:'assign',key:c.key,memberId:r.memberId}))}>{t('assign')} · {c.key.carEntryId}</button>)}
+              <button key={c.key.carEntryId} onClick={()=>run(async()=>{await dispatch(current(c),{type:'assign',memberId:r.memberId})})}>{t('assign')} · {c.key.carEntryId}</button>)}
           </div>)}
         </section>
       </>}

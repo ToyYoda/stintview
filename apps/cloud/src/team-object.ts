@@ -3,13 +3,18 @@ import { decode, encode } from '@msgpack/msgpack';
 import type { Actor, CloudFrame, DrivingState, SendMessage } from '@stintview/protocol';
 import { ACTIVE_STALE_MS } from '@stintview/relay-core';
 import type { CloudControl } from '../../../packages/protocol/src/cloud';
-import { hash } from './auth';
+import { commands } from './commands';
+import type {TeamStorage} from './team-schema';
+import type {Command,EntryKey} from '../../../packages/protocol/src/cloud';
+import { races } from './catalog';
+import { authenticate, hash } from './auth';
 import { raceRequest, type RaceSql } from './catalog';
 import { members, type MemberEnv } from './members';
 import { protocol, commitRemoval, type Removal } from './pilot';
 import { Relay, type Checkpoint } from './relay';
 
 type Attachment = {
+  planner?: boolean;
   tier?: 'full' | 'reduced' | 'control';
   actor: Actor; deviceId: string; sourceId: string; id: number; carEntryId: string;
   epoch?: number; seq?: number; lastDataAt?: number; revoked?: boolean;
@@ -40,7 +45,7 @@ export class TeamObject {
   constructor(private readonly state: TeamState, private readonly env?: MemberEnv) {
     if (env?.PILOT_TEAM_ID) state.blockConcurrencyWhile!(async () => {
       const saved = await state.storage!.get('relay:' + env.PILOT_CAR_ENTRY_ID);
-      const sockets = state.getWebSockets() as Socket[];
+      const sockets = (state.getWebSockets() as Socket[]).filter(s=>!s.deserializeAttachment()?.planner);
       let gap: Socket | undefined;
       const live = sockets.filter(socket => {
         const a = socket.deserializeAttachment();
@@ -109,7 +114,7 @@ export class TeamObject {
   }
 
   private disconnect(socket: Socket) {
-    if (this.relay) {
+    if (this.relay && !socket.deserializeAttachment().planner) {
       const a = socket.deserializeAttachment();
       socket.serializeAttachment({...a,revoked:true});
       this.relay.release(a.sourceId,this.now(),true);
@@ -117,9 +122,48 @@ export class TeamObject {
     socket.close(4003,'revoked');
   }
 
+  private async planner(req:Request) {
+    const env=this.env!;
+    const actor=await authenticate(req,env);
+    if(!actor)return new Response(null,{status:403});
+    const url=new URL(req.url);
+    const storage=this.state.storage as unknown as TeamStorage;
+    races(env,storage.sql);
+    const api=commands(storage,()=>this.now(),s=>{
+      for(const socket of this.state.getWebSockets('planner') as Socket[]){
+        try{socket.send(new TextEncoder().encode(JSON.stringify({key:s.key,seq:s.seq})))}catch{/* reconnect loads a snapshot */}
+      }
+    });
+    if(req.method==='GET'&&url.pathname.endsWith('/stream')){
+      if(req.headers.get('origin')!==env.ORIGIN||req.headers.get('upgrade')!=='websocket')
+        return new Response(null,{status:403});
+      const [client,socket]=new WebSocketPair();
+      this.state.acceptWebSocket!(socket,['planner',actor.memberId]);
+      socket.serializeAttachment({planner:true,actor} as Attachment);
+      return new Response(null,{status:101,webSocket:client} as ResponseInit);
+    }
+    const headers={'cache-control':'no-store'};
+    if(req.method==='GET'&&url.pathname.endsWith('/snapshot')){
+      const key=Object.fromEntries(url.searchParams) as EntryKey;
+      if(actor.teamId!==key.teamId)return new Response(null,{status:403});
+      try{return Response.json(await api.snapshot(key),{headers})}
+      catch(e){if(e instanceof Response)return e;throw e}
+    }
+    if(req.method!=='POST'||!url.pathname.endsWith('/commands'))return new Response(null,{status:405});
+    const cmd=await req.json().catch(()=>null) as Command;
+    const {results}=await env.DB.prepare('SELECT memberId FROM members WHERE teamId=?')
+      .bind(actor.teamId).all<{memberId:string}>();
+    const reply=await api.dispatch(actor,cmd,new Set(results.map(m=>m.memberId)));
+    const status='error' in reply?({conflict:409,invalid:422,forbidden:403})[reply.error]:200;
+    return Response.json(reply,{status,headers});
+  }
+
   async fetch(req: Request) {
     this.relay?.count(this.now(), false);
     const path = new URL(req.url).pathname;
+    if(/^\/api\/v1\/teams\/[^/]+\/(commands|snapshot|stream)$/.test(path)&&
+       (!path.endsWith('/stream')||new URL(req.url).searchParams.has('planner')))
+      return this.state.blockConcurrencyWhile!(()=>this.planner(req));
     if (/^\/api\/v1\/teams\/[^/]+\/roster$/.test(path))
       return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!));
     if (/^\/api\/v1\/teams\/[^/]+\/races$/.test(path))
@@ -137,7 +181,7 @@ export class TeamObject {
               actor.role === 'member' && actor.memberId === change.memberId;
           if (affected) this.disconnect(socket);
         }
-        await this.persist();
+        if(this.relay)await this.persist();
         return new Response(null, {status:204});
       });
     }
@@ -178,7 +222,7 @@ export class TeamObject {
 
   async webSocketMessage(socket: Socket, bytes: ArrayBuffer | string) {
     const a = socket.deserializeAttachment();
-    if (!a || a.revoked || a.actor.teamId !== this.env?.PILOT_TEAM_ID || a.carEntryId !== this.env?.PILOT_CAR_ENTRY_ID) return;
+    if (!a || a.planner || a.revoked || a.actor.teamId !== this.env?.PILOT_TEAM_ID || a.carEntryId !== this.env?.PILOT_CAR_ENTRY_ID) return;
     const now = this.now();
     const tier = this.relay.count(now, true, {
       requests: Number(this.env?.PILOT_OTHER_REQUESTS),
@@ -237,7 +281,7 @@ export class TeamObject {
   }
 
   async webSocketClose(socket: Socket) {
-    if (!this.relay || !socket.deserializeAttachment()) return;
+    if (!this.relay || !socket.deserializeAttachment() || socket.deserializeAttachment().planner) return;
     this.relay.release(socket.deserializeAttachment().sourceId,this.now(),true);
     await this.persist();
   }

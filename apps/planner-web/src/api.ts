@@ -23,6 +23,8 @@ export async function request<T=void>(path:string,body?:unknown):Promise<T>{
   if(!res.ok)throw new Error(String(res.status));
   return res.status===204?undefined as T:res.json();
 }
+export const snapshot=(key:EntryKey)=>request<import('./sync').Snapshot>(
+  teamPath(key.teamId)+'/snapshot?'+new URLSearchParams({...key}));
 export const loadCalendar=()=>request<Published[]>('/catalog');
 export const teamPath=(id:string)=>'/teams/'+encodeURIComponent(id);
 export const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;

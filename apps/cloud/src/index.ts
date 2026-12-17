@@ -16,7 +16,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   if (req.method === 'POST' && pathname.startsWith('/api/v1/devices/'))
     return devices(req, env, pathname.slice('/api/v1/devices/'.length));
   const route = /^\/api\/v1\/teams\/([^/]+)\/stream$/.exec(pathname);
-  if (get && route) return stream(req, env, route[1]!);
+  if (get && route && !new URL(req.url).searchParams.has('planner')) return stream(req, env, route[1]!);
   const user = await identity(req, env);
   if (get && pathname === '/api/v1/devices' && user) {
     const rows = await env.DB.prepare('SELECT deviceId FROM devices WHERE userId=? AND tokenHash IS NOT NULL')
@@ -35,7 +35,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
       .bind(user.userId).all();
     return Response.json(rows.results,{headers:{'cache-control':'no-store'}});
   }
-  const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/(?:races|roster)$/.exec(pathname);
+  const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/(?:races|roster|commands|snapshot|stream)$/.exec(pathname);
   if (raceRoute && (get || req.method === 'POST'))
     return env.TEAMS?.getByName(raceRoute[1]!).fetch(req) ?? new Response(null,{status:503});
   if (get && (pathname === '/api/v1/export' || /^\/api\/v1\/teams\/[^/]+\/export$/.test(pathname))) {

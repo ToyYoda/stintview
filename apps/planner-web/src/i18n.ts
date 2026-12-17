@@ -1,4 +1,8 @@
 const labels={
+  offline:['Offline · Letzter Abruf vor','Offline · Last fetched'],
+  minutes:['Minuten','minutes ago'],
+  conflict:['Änderung nicht gespeichert. Bitte den neuen Stand prüfen.','Change not saved. Review the latest data.'],
+  version:['Version','Version'],
   login:['Mit Discord anmelden','Sign in with Discord'],join:['Team beitreten','Join team'],
   pair:['Nur eigenen PC koppeln','Pair only your own PC'],ok:['Bestätigt','Confirmed'],
   error:['Aktion fehlgeschlagen. Eingaben und Verbindung prüfen.','Action failed. Check your inputs and connection.'],

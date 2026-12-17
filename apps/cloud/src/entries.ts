@@ -1,7 +1,7 @@
-import { authenticate, type Actor } from './auth';
+import {teamSchema} from './team-schema';
+import { authenticate } from './auth';
 import { races, type RaceSql } from './catalog';
 import type { MemberEnv } from './members';
-import type { EntryKey } from '../../../packages/planner/src/endurance/events';
 import { mergeWindows, parseWindow } from '../../../packages/planner/src/endurance/availability';
 
 type Profile = {displayName:string; maxDrive:number; maxActive:number};
@@ -15,6 +15,7 @@ const invalid = () => new Response(null,{status:422});
 export function entries(sql: RaceSql) {
   sql.exec('CREATE TABLE IF NOT EXISTS profiles(memberId TEXT PRIMARY KEY,payload TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS registrations(memberId TEXT,slotId TEXT,payload TEXT NOT NULL,PRIMARY KEY(memberId,slotId))');
+  teamSchema(sql);
   function forget(memberId:string) {
     sql.exec('DELETE FROM profiles WHERE memberId=?',memberId);
     sql.exec('DELETE FROM registrations WHERE memberId=?',memberId);
@@ -32,16 +33,7 @@ export function entries(sql: RaceSql) {
   function save(row:Registration) {
     sql.exec('INSERT OR REPLACE INTO registrations VALUES (?,?,?)',row.memberId,row.slotId,JSON.stringify(row));
   }
-  async function assign(actor:Actor,key:EntryKey,memberId:string):Promise<void> {
-    if (actor.role!=='chief' || actor.teamId!==key?.teamId) throw new Response(null,{status:403});
-    if (typeof key.slotId!=='string' || typeof key.carEntryId!=='string') throw invalid();
-    const [race] = read<{eventId:string}>('SELECT payload FROM races JOIN entries USING(slotId) WHERE slotId=? AND carEntryId=?',
-      key.slotId,key.carEntryId);
-    const row = registration(memberId,key.slotId);
-    if (!row || !race || race.eventId!==key.eventId) throw invalid();
-    save({...row,carEntryId:key.carEntryId});
-  }
-  return {forget,profile,registration,save,assign,
+  return {forget,profile,registration,save,
     all:()=>read<Registration>('SELECT payload FROM registrations')};
 }
 
@@ -64,10 +56,7 @@ export async function rosterRequest(req:Request,env:MemberEnv,sql:RaceSql) {
   const body = await req.json().catch(()=>null);
   if (!body) return invalid();
   try {
-    if (body.type==='assign') {
-      if (!ids.has(body.memberId)) return invalid();
-      await store.assign(actor,body.key,body.memberId);
-    } else if (body.type==='profile') {
+    if (body.type==='profile') {
       const {displayName,maxDrive,maxActive} = body;
       if (typeof displayName!=='string' || !displayName.trim() || displayName.length>80 ||
         !positive(maxDrive) || !positive(maxActive)) return invalid();
