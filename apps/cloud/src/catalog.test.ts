@@ -78,13 +78,13 @@ test('calendarFilter', async ({onTestFinished}) => {
   await db.prepare("INSERT INTO devices(deviceId,userId,tokenHash,expiresMs) VALUES ('d','u',?,0)").bind(await hash('device')).run();
   const desktop=(url:string,body?:unknown)=>mf.dispatchFetch('http://localhost/api/v1/'+url,{
     headers:{authorization:'Bearer device'},method:body?'POST':'GET',body:JSON.stringify(body)});
-  expect((await desktop(snapshot)).status).toBe(200);
-  expect((await desktop(roster)).status).toBe(200);
-  expect((await desktop(path)).status).toBe(200);
+  const active='teams/a/active';
+  expect(await (await desktop(active)).json()).toBeNull();
+  expect((await desktop(snapshot)).status).toBe(401);
   expect((await desktop(commands,assignment)).status).toBe(403);
-  expect((await desktop(commands,{...assignment,action:{type:'checkIn'}})).status).toBe(422);
+  expect((await desktop(commands,{...assignment,action:{type:'checkIn'}})).status).toBe(403);
   await db.prepare("DELETE FROM devices WHERE deviceId='d'").run();
-  expect((await desktop(snapshot)).status).toBe(403);
+  expect((await desktop(active)).status).toBe(403);
   const sub=await mf.dispatchFetch('http://localhost/api/v1/teams/a/stream?planner=1',{
     headers:{origin:'http://localhost',cookie:'__Host-session=admin',upgrade:'websocket'}});
   expect(sub.status).toBe(101);

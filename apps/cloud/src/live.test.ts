@@ -51,6 +51,7 @@ test('confirmed car, source lease and pit edge gate actual events',async()=>{
   bind.inputRevision=(await api.snapshot(key)).inputRevision;
   cmd.inputRevision=bind.inputRevision;
   expect(await api.dispatch(actor,bind)).toMatchObject({live:true,version:2});
+  expect(await api.desktop(actor)).toMatchObject({snapshot:{key,live:true},assigned:expect.arrayContaining(['m','s'])});
   frame(2,true,2);
   expect((await api.snapshot(key)).race?.stops).toHaveLength(0);
   frame(3,true);
@@ -76,6 +77,7 @@ test('confirmed car, source lease and pit edge gate actual events',async()=>{
     event:{type:'finish' as const,at:0},forecastRevision:(await api.snapshot(key)).forecastRevision}};
   expect(await api.dispatch(actor,finish)).toMatchObject({live:false});
   expect(await api.dispatch(guest,{...takeover,baseVersion:3,action:{type:'heartbeat'}})).toMatchObject({error:'invalid'});
+  expect(await api.desktop(actor)).toBeNull();
   const correction={...cmd,commandId:'correct',baseVersion:3,action:{type:'correction' as const,role:'spotter' as const,
     startMs:101,endMs:106,memberId:'s'}};
   expect(await api.dispatch(spotter,correction)).toMatchObject({error:'invalid'});

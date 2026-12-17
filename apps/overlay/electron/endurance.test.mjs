@@ -16,11 +16,11 @@ test('desktop reads and writes only the selected cloud team with a main-process 
       expect(JSON.parse(options.body).key).toEqual(key);
       return Response.json({error:'conflict'},{status:409});
     }
-    return Response.json(path==='roster'?{memberId:'d'}:path==='races'?[{key,race:{rules:{fairShare:true}}}]:{key,live:true});
+    return Response.json({actor:{memberId:'d'},snapshot:{key,live:true},fairShare:true});
   }
   const data=await endurance(team,'device',undefined,fake);
-  expect(data).toMatchObject({roster:{memberId:'d'},active:[{snapshot:{key},fairShare:true}]});
+  expect(data).toMatchObject({actor:{memberId:'d'},snapshot:{key},fairShare:true});
   expect(JSON.stringify(data)).not.toContain('device');
   expect(await endurance(team,'device',{key},fake)).toEqual({error:'conflict'});
-  expect(paths).toEqual(['roster','races','snapshot','commands']);
+  expect(paths).toEqual(['active','commands']);
 });

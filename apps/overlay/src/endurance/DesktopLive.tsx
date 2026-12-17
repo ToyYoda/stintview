@@ -13,7 +13,7 @@ export function DesktopLive({lang}:{lang:'de'|'en'}){
     try{
       const latest=await readLive();
       if(seq===token.current){set(latest);failed(false)}
-    }catch{if(seq===token.current){set(null);failed(true)}}
+    }catch{if(seq===token.current){failed(true)}}
   }
   useEffect(()=>{
     let stopped=false,timer:number;
@@ -24,15 +24,17 @@ export function DesktopLive({lang}:{lang:'de'|'en'}){
     void poll();
     return ()=>{stopped=true;token.current++;clearTimeout(timer)};
   },[]);
-  if(error)return <p role="alert">{t('error')}</p>;
   if(!data)return null;
-  const {roster,active}=data;
   return <section>
-    {!active.length&&<p>{t('noLive')}</p>}
-    {active.map(({snapshot:s,fairShare})=><EndurancePanel key={JSON.stringify([s.key,roster.memberId])}
-      snapshot={s} t={t} fairShare={fairShare} actor={{memberId:roster.memberId,teamId:s.key.teamId,role:roster.role}}
-      people={roster.members.map(m=>({id:m.memberId,name:m.displayName}))}
-      assigned={roster.registrations.filter(p=>p.slotId===s.key.slotId&&p.carEntryId===s.key.carEntryId).map(p=>p.memberId)}
-      send={async cmd=>{try{return await sendLive(cmd)}finally{void refresh()}}}/>)}
+    {error&&<p role="alert">{t('staleLive')}</p>}
+    <fieldset disabled={error} style={{border:0,minWidth:0,padding:0}}>
+      <EndurancePanel key={JSON.stringify([data.snapshot.key,data.actor.memberId])}
+        {...data} t={t} send={async cmd=>{
+          if(error)return {error:'forbidden'};
+          try{return await sendLive(cmd)}
+          catch(e){failed(true);throw e}
+          finally{void refresh()}
+        }}/>
+    </fieldset>
   </section>;
 }

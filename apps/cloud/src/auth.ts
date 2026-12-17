@@ -96,7 +96,7 @@ export async function deviceActor(env: Env, token: string, teamId: string) {
 
 export function desktopRoute(req:Request){
   if(!req.headers.get('authorization')?.startsWith('Bearer '))return;
-  const match=/^\/api\/v1\/teams\/([^/]+)\/(races|roster|snapshot|commands)$/.exec(new URL(req.url).pathname);
+  const match=/^\/api\/v1\/teams\/([^/]+)\/(active|commands)$/.exec(new URL(req.url).pathname);
   if(match&&req.method===(match[2]==='commands'?'POST':'GET'))return match[1];
 }
 

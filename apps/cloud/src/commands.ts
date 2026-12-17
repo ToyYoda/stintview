@@ -198,5 +198,16 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     });
     if(changed)broadcast(s);
   }
-  return {dispatch,snapshot,recheck,telemetry};
+  async function desktop(actor:Actor){
+    const key=active()?.key;
+    if(!key||key.teamId!==actor.teamId)return null;
+    const race=read<{rules?:{fairShare?:boolean}}>('SELECT payload FROM races WHERE slotId=?',key.slotId);
+    const assigned=participants(key).map(p=>p.memberId);
+    const current=await snapshot(key);
+    const ids=new Set([...assigned,actor.memberId,...current.events.map(e=>e.memberId)]);
+    return {snapshot:current,fairShare:race?.rules?.fairShare===true,assigned,
+      actor:{teamId:actor.teamId,role:actor.role,memberId:actor.memberId},
+      people:[...ids].map(id=>({id,name:roster.profile(id).displayName}))};
+  }
+  return {dispatch,snapshot,recheck,telemetry,active,desktop};
 }

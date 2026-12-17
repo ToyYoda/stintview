@@ -1,4 +1,5 @@
 const labels={
+  staleLive:['Verbindung unterbrochen. Letzter Stand ist schreibgeschützt.','Disconnected. Last known data is read-only.'],
   nextLap:['Nächste Runde','Next lap'],secondLap:['Übernächste Runde','Lap after next'],
   announcePit:['Stopp ankündigen','Announce stop'],
   manualDriver:['Ohne Recorder kann der Teamchef Fahrerzeiten im Dienstprotokoll über die Stintnummer nachtragen.','Without a recorder, the team chief can select a stint in the duty log to enter driver times.'],

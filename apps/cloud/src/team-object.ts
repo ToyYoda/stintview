@@ -148,6 +148,8 @@ export class TeamObject {
       return new Response(null,{status:101,webSocket:client} as ResponseInit);
     }
     const headers={'cache-control':'no-store'};
+    if(req.method==='GET'&&url.pathname.endsWith('/active'))
+      return Response.json(await api.desktop(actor),{headers});
     if(req.method==='GET'&&url.pathname.endsWith('/snapshot')){
       const key=Object.fromEntries(url.searchParams) as EntryKey;
       if(actor.teamId!==key.teamId)return new Response(null,{status:403});
@@ -156,8 +158,12 @@ export class TeamObject {
     }
     if(req.method!=='POST'||!url.pathname.endsWith('/commands'))return new Response(null,{status:405});
     const cmd=await req.json().catch(()=>null) as Command;
-    if(req.headers.has('authorization')&&!['replan','bind','race','checkIn','heartbeat','checkOut','spotter','release','correction'].includes(cmd?.action?.type))
-      return new Response(null,{status:403});
+    if(req.headers.has('authorization')){
+      const key=api.active()?.key;
+      if(!key||key.slotId!==cmd?.key?.slotId||key.carEntryId!==cmd.key.carEntryId||key.eventId!==cmd.key.eventId||
+        !['replan','race','checkIn','heartbeat','checkOut','spotter','release','correction'].includes(cmd.action?.type))
+        return new Response(null,{status:403});
+    }
     const {results}=await env.DB.prepare('SELECT memberId FROM members WHERE teamId=?')
       .bind(actor.teamId).all<{memberId:string}>();
     const stats=cmd?.action?.type==='assign'?{results:[]}:await env.DB.prepare('SELECT training.* FROM training JOIN members USING(memberId) WHERE teamId=?')
@@ -174,7 +180,7 @@ export class TeamObject {
       const sql=this.state.storage?.sql;
       return Response.json(sql?exportRecords(sql,this.now()):{plans:[]});
     }
-    if(/^\/api\/v1\/teams\/[^/]+\/(commands|snapshot|stream)$/.test(path)&&
+    if(/^\/api\/v1\/teams\/[^/]+\/(commands|snapshot|stream|active)$/.test(path)&&
        (!path.endsWith('/stream')||new URL(req.url).searchParams.has('planner')))
       return this.state.blockConcurrencyWhile!(()=>this.planner(req));
     if (/^\/api\/v1\/teams\/[^/]+\/roster$/.test(path))
