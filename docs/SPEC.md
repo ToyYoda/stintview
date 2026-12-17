@@ -3,6 +3,8 @@
 Stand: 2026-12-12, Version 0.27.8. Diese Datei ist die maßgebliche Beschreibung von Zielen, Entscheidungen und Architektur.
 `docs/konzept.md` ist das ursprüngliche Konzept (historisch; wo es abweicht, gilt diese Datei). Testplan für Team-Tests: [TESTPLAN.md](TESTPLAN.md).
 
+**Geplant · A32 – StintView Cloud und Endurance Planner (17.12.2026).** Gewählt ist Variante B mit zentraler Teamkoordination bei Cloudflare und lokaler Telemetrieverarbeitung und Planung. Der [technische Entwurf](superpowers/specs/2026-12-17-endurance-planner-design.md) beschreibt die Weiterentwicklung von A22 und der Pitwall. Die Detailfreigabe steht aus. Der ausgelieferte Stand bleibt unverändert.
+
 ## 1. Zweck und Anforderungen
 
 StintView ist ein Werkzeug für das iRacing-Endurance-Team **Outcast Endurance** (Teamchef: Philipp, Repo-Besitzer `ToyYoda`).
