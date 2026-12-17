@@ -16,6 +16,8 @@ export interface Stint {
 }
 export interface Plan { stints:Stint[] }
 export interface RaceInput extends EstimateInput {
+  /** Locked by index, null roles remain open to search. */
+  fixedStints?:Stint[];
   key?:import('./events').EntryKey;
   rules?:{fairShare:boolean; registeredDrivers?:string[]; unchecked?:boolean};
   /** All scored laps, including completed laps of the current stint. */
@@ -27,6 +29,9 @@ export interface RaceInput extends EstimateInput {
   actual?:Record<string,{startMs:number;endMs:number;laps:number}>;
 }
 export type Basis = 'fixed'|'live'|'training'|'team'|'manual';
+export interface SolveResult {
+  plan:Plan; complete:boolean; status:'optimal'|'timeout'|'impossible'|'missing-estimate'; warnings:Violation[];
+}
 export interface Estimate {
   laps:number; seconds:number; pace:number|null; litresPerLap:number|null;
   source:Basis; fuelSource:Basis;
