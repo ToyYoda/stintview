@@ -1,7 +1,7 @@
 import { Room, type Peer } from '@stintview/relay-core';
 import { isTelemetry, unpack, type CloudFrame, type ServerMessage, type Telemetry } from '@stintview/protocol';
 import type { Actor } from './auth';
-import { account, tier, usage, type Meter } from './budget';
+import { account, tier, usage, type ExternalUsage, type Meter } from './budget';
 
 type Link = { id: number; sourceId: string; actor: Actor };
 export type Checkpoint = {
@@ -15,7 +15,7 @@ export type Checkpoint = {
 export class Relay {
   private meter?: Meter;
 
-  count(now: number, inbound: boolean, otherUsage = 0) {
+  count(now: number, inbound: boolean, otherUsage: ExternalUsage = {}) {
     this.meter = account(this.meter, now, inbound, !!this.source);
     return tier(usage(this.meter, otherUsage));
   }

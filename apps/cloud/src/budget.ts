@@ -8,9 +8,14 @@ export function tier(usage: number) {
 
 type Usage = { inbound: number; activeSeconds: number; requests: number };
 
-export function usage(meter: Usage, otherUsage = 0) {
+export type ExternalUsage = { requests?: number; gbSeconds?: number; floor?: number };
+export function usage(meter: Usage, external: ExternalUsage = {}) {
   const ws = budget(meter.inbound, meter.activeSeconds);
-  return Math.max((ws.requests + meter.requests) / 100000, ws.gbSeconds / 13000, otherUsage);
+  return Math.max(
+    (ws.requests + meter.requests + Math.max(0, external.requests || 0)) / 100000,
+    (ws.gbSeconds + Math.max(0, external.gbSeconds || 0)) / 13000,
+    external.floor || 0,
+  );
 }
 
 // Approximate local pilot consumption. Persist with the existing relay checkpoint.

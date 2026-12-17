@@ -16,5 +16,12 @@ test('UTC rollover resets requests and charges only the new day', () => {
   expect(account(meter, 86401000, true, true)).toEqual({
     inbound:1, requests:0, activeSeconds:1, lastMs:86401000,
   });
-  expect(tier(usage(meter, .96))).toBe('control');
+  expect(tier(usage(meter, { floor:.96 }))).toBe('control');
+});
+
+test('sum pilot and external consumption per quota before taking the maximum', () => {
+  const meter = { inbound:0, requests:60000, activeSeconds:62400 };
+  expect(tier(usage(meter, { requests:35000 }))).toBe('control');
+  expect(tier(usage(meter, { gbSeconds:4550 }))).toBe('control');
+  expect(tier(usage(meter, { gbSeconds:2600, requests:10000 }))).toBe('reduced');
 });

@@ -11,7 +11,7 @@ const { cloudLink } = createRequire(import.meta.url)('../../../overlay/electron/
 const hours = Number(process.argv[process.argv.indexOf('--hours') + 1]);
 if (!(hours > 0 && hours <= 24)) throw Error('Use --hours 1..24');
 
-let ms = Date.UTC(2026, 11, 17), alarmAt = Infinity, alarms = 0, writes = 0, recovered = 0;
+let ms = Date.UTC(2026, 11, 17), alarmAt = Infinity, alarms = 0, alarmSchedules = 0, writes = 0, recovered = 0;
 let packets = 0, frames = 0, inputs = 0, failures = 0, tick: () => void;
 let saved: Checkpoint | undefined, init: Promise<unknown> | undefined;
 const attachment = { actor:{ teamId:'a', memberId:'m', userId:'u', role:'member' as const },
@@ -36,7 +36,7 @@ const state = {
   storage:{
     get:async()=>structuredClone(saved),
     put:async(_:string,value:Checkpoint)=>{ saved=structuredClone(value); writes++; },
-    setAlarm:async(at:number)=>{ alarmAt=at; },
+    setAlarm:async(at:number)=>{ alarmAt=at; alarmSchedules++; },
   },
 };
 const changes: unknown[] = [];
@@ -80,7 +80,7 @@ for (let i=0; i<ticks; i++) {
 }
 const elapsed = process.cpuUsage(cpu);
 latency.sort((a,b)=>a-b);
-console.log({hours, packets, frames, inputs, alarms, writes, recovered, failures, changes,
+console.log({hours, packets, frames, inputs, alarms, alarmSchedules, checkpointWrites:writes, totalWrites:writes+alarmSchedules, recovered, failures, changes,
   cpuMs:(elapsed.user+elapsed.system)/1000, p95LocalMs:latency[Math.floor(latency.length*.95)],
   model:{ ...budget(packets,hours*3600), additionalRequests:alarms+1 }});
 if (failures || inputs !== frames || (hours === 24 && recovered !== 1)) process.exitCode = 1;
