@@ -33,7 +33,7 @@ export type RaceEvent={at:number}&(
   {type:'announce';position:number;pit:number;pace:number;lap:1|2} |
   {type:'driver';memberId:string;laps?:number} |
   {type:'score';laps:number;uncertain?:boolean} |
-  {type:'checkIn'|'heartbeat'|'checkOut'|'spotter'|'release';memberId:string} |
+  {type:'checkIn'|'heartbeat'|'checkOut'|'spotter'|'release';memberId:string;continuous?:true} |
   Extract<DutyAction,{type:'correction'}> |
   {type:'confirm';stopId:string;regular:boolean} |
   {type:'exit';reason?:'driveThrough'|'penalty'|'repair'|'uncertain'} |

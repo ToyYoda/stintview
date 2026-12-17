@@ -14,9 +14,18 @@ export function dutyEvent(s:Snapshot,a:Action,actor:Actor,participants:string[])
   }
   if(!s.live)return;
   switch(a.type){
-    case 'heartbeat':case 'checkOut':{
-      const last=[...s.events].reverse().find(e=>e.memberId===memberId&&['checkIn','heartbeat','checkOut'].includes(e.type));
-      if(!last||last.type==='checkOut'||at-last.at>=timeoutMs)return;
+    case 'checkIn':case 'heartbeat':case 'checkOut':{
+      for(let i=s.events.length-1;i>=0;i--){
+        const last=s.events[i]!;
+        if(last.memberId!==memberId||!['checkIn','heartbeat','checkOut'].includes(last.type))continue;
+        if(last.type==='checkOut'||at-last.at>=timeoutMs)break;
+        if(a.type==='checkOut')return {type:a.type,memberId,at};
+        // Only the server can attest continuity. Keep every explicit check-in and
+        // duty change, replacing the latest heartbeat with the new contact.
+        if(last.type==='heartbeat')s.events.splice(i,1);
+        return {type:a.type,memberId,at,continuous:true};
+      }
+      if(a.type!=='checkIn')return;
       break;
     }
     case 'spotter':if(s.race?.driverId===memberId||!participants.includes(memberId))return;break;
@@ -25,7 +34,6 @@ export function dutyEvent(s:Snapshot,a:Action,actor:Actor,participants:string[])
       if(last?.type!=='spotter'||last.memberId!==memberId)return;
       break;
     }
-    case 'checkIn':break;
     default:return;
   }
   return {type:a.type,memberId,at};

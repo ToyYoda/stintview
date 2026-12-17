@@ -39,7 +39,7 @@ export function history(events:readonly RaceEvent[],nowMs:number):DutySegment[]{
       case 'checkOut':close(e.memberId,e.at);break;
       case 'checkIn':case 'heartbeat':{
         const id=e.memberId,row=active.get(id);
-        if(row&&e.at-row.last>=timeoutMs)close(id,e.at);
+        if(row&&!e.continuous&&e.at-row.last>=timeoutMs)close(id,e.at);
         if(active.has(id)||e.type==='checkIn')active.set(id,{startMs:active.get(id)?.startMs??e.at,last:e.at});
       }
     }
