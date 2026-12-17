@@ -1,0 +1,8 @@
+{
+  "name": "@stintview/cloud",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "typecheck": "tsc -p .", "dev": "wrangler dev --local" },
+  "devDependencies": { "miniflare": "^4.0.0", "wrangler": "^4.0.0" }
+}
