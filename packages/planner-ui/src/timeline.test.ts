@@ -39,3 +39,10 @@ test('live withdrawal only unlocks the vacated role',()=>{
   expect(apply(plan.stints,{...settings,reserve:3})).toBe(false);
   expect(apply(plan.stints.map((s,i)=>i===1?{...s,driverId:'a'}:s))).toBe(true);
 });
+
+import {parseUtc} from './History';
+test('UTC correction requires a zone',()=>{
+  expect(parseUtc('2026-10-25T02:30')).toBeNaN();
+  expect(parseUtc('2026-10-25T02:30Z')).toBe(Date.UTC(2026,9,25,2,30));
+  expect(parseUtc('2026-10-25T02:30+02:00')).toBe(Date.UTC(2026,9,25,0,30));
+});

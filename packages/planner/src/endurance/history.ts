@@ -6,6 +6,18 @@ export type DutySegment={
 };
 export const timeoutMs=180000;
 
+// A new check-in after checkout or expiry invalidates all earlier devices.
+export function currentCheckIn(events:readonly RaceEvent[],memberId:string,ref:string){
+  for(let i=events.length-1;i>=0;i--){
+    const e=events[i]!;
+    if((e.type!=='checkIn'&&e.type!=='checkOut')||e.memberId!==memberId)continue;
+    if(e.type==='checkOut')return false;
+    if(e.checkInRef===ref)return true;
+    if(!e.continuous)return false;
+  }
+  return false;
+}
+
 export function history(events:readonly RaceEvent[],nowMs:number):DutySegment[]{
   const end=events.find(e=>e.type==='finish')?.at??nowMs;
   const roles:DutySegment[]=[];

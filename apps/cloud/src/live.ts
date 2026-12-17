@@ -37,9 +37,15 @@ export function observe(s:Snapshot,m:RaceSample,memberId:string):RaceEvent[]{
   const events:RaceEvent[]=[];
   const at=s.serverMs;
   const laps=m.completed;
-  if(memberId!==r.driverId)events.push({type:'driver',memberId,at});
-  if(laps!==undefined&&Number.isSafeInteger(laps)&&laps>=0&&laps!==r.scored)
-    events.push({type:'score',at,laps,uncertain:memberId!==r.driverId});
+  if(memberId!==r.driverId){
+    events.push({type:'driver',memberId,at});
+    r.awaitingScore=true;
+  }
+  if(laps!==undefined&&Number.isSafeInteger(laps)&&laps>=0&&(laps!==r.scored||r.awaitingScore)){
+    // Even an unchanged baseline has to persist across telemetry callbacks.
+    events.push({type:'score',at,laps,uncertain:!!r.awaitingScore});
+    delete r.awaitingScore;
+  }
   if(r.last&&!r.last.road&&m.road)events.push({type:'entry',at});
   else if(r.last?.road&&!m.road){
     const stop=r.stops.at(-1);

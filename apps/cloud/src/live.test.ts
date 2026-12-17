@@ -1,3 +1,5 @@
+import {observe,applyEvent} from './live';
+import type {Snapshot} from '../../../packages/protocol/src/cloud';
 import {test,expect} from 'vitest';
 import {pack} from '@stintview/protocol';
 import {Relay} from './relay';
@@ -90,4 +92,21 @@ test('confirmed car, source lease and pit edge gate actual events',async()=>{
   expect(cleaned.plans[0]?.duties.map(row=>row.endMs)).toEqual(data.plans[0]?.duties.map(row=>row.endMs));
   expect([...sql.exec('SELECT payload FROM replies')].map(r=>r.payload).join()).not.toContain('"m"');
   db.close();
+});
+
+test('driver change with missing counter waits for a new baseline',()=>{
+  const key={teamId:'t',eventId:'e',slotId:'s',carEntryId:'c'};
+  const session={sessionId:'1/2',carIdx:1,kind:'Race',track:3,car:4};
+  const s:Snapshot={live:true,key,events:[],serverMs:1000,seq:0,version:1,inputRevision:1,forecastRevision:0,
+    updatedMs:0,source:null,plan:{stints:[{id:'one',driverId:'a',spotterId:null,from:0,to:100000}]},forecast:{starts:[]},
+    race:{binding:{session,key},scored:1,driverId:'a',index:0,pitSeconds:0,finishMs:100000,stops:[]}};
+  const sample=(completed?:number)=>{
+    const events=observe(s,{session,road:false,position:0,fuel:20,lap:2,completed,pace:120,repair:false,penalty:false},'b');
+    for(const event of events)applyEvent(s,event);
+    return events;
+  };
+  sample();
+  sample(-1);
+  expect(sample(2)).toMatchObject([{type:'score',uncertain:true}]);
+  expect(sample(3)).toMatchObject([{type:'score',uncertain:false}]);
 });

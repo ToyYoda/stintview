@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {history,scoredLaps,timeoutMs,fairShare as minimum} from '@stintview/planner';
+import {currentCheckIn,history,scoredLaps,timeoutMs,fairShare as minimum} from '@stintview/planner';
 import type {Snapshot,DutyAction} from '../../protocol/src/cloud';
 
 type Props={
@@ -10,6 +10,9 @@ type Props={
     'from'|'until'|'cancel'|'provisional'|'invalid')=>string;
 };
 const iso=(at:number)=>new Date(at).toISOString();
+export function parseUtc(value:string){
+  return /(?:Z|[+-]\d\d:\d\d)$/.test(value)?Date.parse(value):NaN;
+}
 export function History({snapshot:s,me,people,chief,send,t,fairShare}:Props){
   const events=s.events.flatMap(e=>e.race?[e.race]:[]);
   const latest=[...events].reverse();
@@ -28,21 +31,21 @@ export function History({snapshot:s,me,people,chief,send,t,fairShare}:Props){
   const [index,select]=useState<number>();
   const [error,setError]=useState(false);
   const [device,setDevice]=useState('');
-  const key=JSON.stringify([s.key,me]);
+  const authorized=!!device&&currentCheckIn(events,me,device);
   const run=async(a:DutyAction)=>{
     const ok=await send(a).catch(()=>false);
     setError(!ok);
-    if(ok&&a.type==='checkIn')setDevice(key);
+    if(ok&&a.type==='checkIn')setDevice(a.checkInRef!);
     if(ok&&a.type==='checkOut')setDevice('');
     return ok;
   };
   const submit=useRef(run);
   submit.current=run;
   useEffect(()=>{
-    if(!checked||!s.live||device!==key)return;
-    const timer=setInterval(()=>void submit.current({type:'heartbeat'}),60000);
+    if(!checked||!s.live||!authorized)return;
+    const timer=setInterval(()=>void submit.current({type:'heartbeat',checkInRef:device}),60000);
     return ()=>clearInterval(timer);
-  },[checked,s.live,device,key]);
+  },[checked,s.live,device,authorized]);
   const r=s.race;
   if(!r)return null;
   const rows=history(events,now);
@@ -58,7 +61,7 @@ export function History({snapshot:s,me,people,chief,send,t,fairShare}:Props){
   return <section>
     <h3>{t('history')}</h3>
     {s.live&&<>
-      {(!checked||device!==key)&&<button onClick={()=>run({type:'checkIn'})}>{t('checkIn')}</button>}
+      {(!checked||!authorized)&&<button onClick={()=>run({type:'checkIn',checkInRef:crypto.randomUUID()})}>{t('checkIn')}</button>}
       {checked&&<button onClick={()=>run({type:'checkOut'})}>{t('checkOut')}</button>}
       <button disabled={r.driverId===me&&!mine} onClick={()=>run({type:mine?'release':'spotter'})}>{t(mine?'release':'takeover')}</button>
       <p>{t('driver')} · {name(r.driverId)} · {t('spotter')} · {name(spot?.type==='spotter'&&spot.memberId!==r.driverId?spot.memberId:null)}</p>
@@ -89,8 +92,10 @@ export function History({snapshot:s,me,people,chief,send,t,fairShare}:Props){
       {chief&&<form onSubmit={e=>{
         e.preventDefault();
         const d=new FormData(e.currentTarget);
+        const startMs=parseUtc(String(d.get('start'))),endMs=parseUtc(String(d.get('end')));
+        if(!(startMs<endMs)){setError(true);return}
         void run({type:'correction',role:d.get('role')==='driver'?'driver':'spotter',
-          memberId:String(d.get('person'))||null,startMs:Date.parse(String(d.get('start'))),endMs:Date.parse(String(d.get('end')))});
+          memberId:String(d.get('person'))||null,startMs,endMs});
       }}>
         <select name="role"><option value="driver">{t('driver')}</option><option value="spotter">{t('spotter')}</option></select>
         <select name="person"><option value="">{t('open')}</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>

@@ -1,5 +1,5 @@
 import type {Actor,Action,EntryKey,RaceEvent,Snapshot} from '../../../packages/protocol/src/cloud';
-import {timeoutMs} from '../../../packages/planner/src/endurance/history';
+import {currentCheckIn,timeoutMs} from '../../../packages/planner/src/endurance/history';
 
 export function dutyEvent(s:Snapshot,a:Action,actor:Actor,participants:string[]):RaceEvent|undefined{
   const at=s.serverMs,memberId=actor.memberId;
@@ -15,6 +15,10 @@ export function dutyEvent(s:Snapshot,a:Action,actor:Actor,participants:string[])
   if(!s.live)return;
   switch(a.type){
     case 'checkIn':case 'heartbeat':case 'checkOut':{
+      const ref=a.checkInRef;
+      if(ref!==undefined&&(typeof ref!=='string'||!/^[a-f0-9-]{36}$/.test(ref)))return;
+      if(a.type==='heartbeat'&&ref&&!currentCheckIn(s.events.flatMap(e=>e.race?[e.race]:[]),memberId,ref))return;
+      const checkInRef=a.type==='checkIn'?ref:undefined;
       for(let i=s.events.length-1;i>=0;i--){
         const last=s.events[i]!;
         if(last.memberId!==memberId||!['checkIn','heartbeat','checkOut'].includes(last.type))continue;
@@ -23,10 +27,10 @@ export function dutyEvent(s:Snapshot,a:Action,actor:Actor,participants:string[])
         // Only the server can attest continuity. Keep every explicit check-in and
         // duty change, replacing the latest heartbeat with the new contact.
         if(last.type==='heartbeat')s.events.splice(i,1);
-        return {type:a.type,memberId,at,continuous:true};
+        return {type:a.type,memberId,at,continuous:true,checkInRef};
       }
       if(a.type!=='checkIn')return;
-      break;
+      return {type:a.type,memberId,at,checkInRef};
     }
     case 'spotter':if(s.race?.driverId===memberId||!participants.includes(memberId))return;break;
     case 'release':{

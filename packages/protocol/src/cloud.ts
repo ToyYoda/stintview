@@ -27,19 +27,19 @@ export type Draft={settings:PlanSettings;stints:Pick<CloudStint,'id'|'driverId'|
 export type SessionRef={sessionId:string;carIdx:number;track:number;car:number;kind:string};
 export type Binding={key:EntryKey;session:SessionRef};
 export type RaceSample={session:SessionRef;position:number;pace:number;road:boolean;fuel:number;lap:number;completed?:number;repair:boolean;penalty:boolean};
-export type DutyAction={type:'checkIn'|'heartbeat'|'checkOut'|'spotter'|'release'} |
+export type DutyAction={type:'checkIn'|'heartbeat'|'checkOut'|'spotter'|'release';checkInRef?:string} |
   {type:'correction';role:'driver'|'spotter';memberId:string|null;startMs:number;endMs:number};
 export type RaceEvent={at:number}&(
   {type:'announce';position:number;pit:number;pace:number;lap:1|2} |
   {type:'driver';memberId:string;laps?:number} |
   {type:'score';laps:number;uncertain?:boolean} |
-  {type:'checkIn'|'heartbeat'|'checkOut'|'spotter'|'release';memberId:string;continuous?:true} |
+  {type:'checkIn'|'heartbeat'|'checkOut'|'spotter'|'release';memberId:string;continuous?:true;checkInRef?:string} |
   Extract<DutyAction,{type:'correction'}> |
   {type:'confirm';stopId:string;regular:boolean} |
   {type:'exit';reason?:'driveThrough'|'penalty'|'repair'|'uncertain'} |
   {type:'finish'|'entry'|'missed'|'cancel'});
 export type RaceProgress={
-  scored?:number;
+  scored?:number;awaitingScore?:boolean;
   index:number;finishMs:number;pitSeconds:number;binding?:Binding;announcement?:number;gapMs?:number;
   stops:{id:string;at:number;exit?:number;reason?:string;regular?:boolean}[];
   last?:RaceSample;driverId?:string;finished?:boolean;startMs?:number;conflicts?:string[];
