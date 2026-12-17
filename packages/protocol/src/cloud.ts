@@ -13,5 +13,6 @@ export interface CloudFrame {
 
 /** Binary MessagePack on the negotiated stintview.v1 device socket. */
 export type CloudControl =
+  | { t: 'tier'; tier: 'full' | 'reduced' | 'control' }
   | { t: 'ready'; sourceId: string; carEntryId: string }
   | ({ t: 'lease'; resync?: true } & Pick<CloudFrame, 'sourceId' | 'sessionId' | 'epoch' | 'seq'>);

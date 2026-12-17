@@ -56,3 +56,26 @@ test('singleSocket', async ({ onTestFinished }) => {
   expect(dial).toHaveBeenCalledTimes(1);
   stop();
 });
+
+test('cloud input rate changes leave local delivery and control intact', async ({ onTestFinished }) => {
+  vi.useFakeTimers({ toFake:['performance','setInterval','clearInterval'] });
+  onTestFinished(() => vi.useRealTimers());
+  const socket = Object.assign(new EventEmitter(), { send: vi.fn(), close: vi.fn() });
+  const local = vi.fn();
+  const link = cloudLink({ dial:()=>socket, local, FrameBatcher, pack:x=>x, unpack:x=>x, state:vi.fn() });
+  onTestFinished(await link.connectCloud('a'));
+  socket.emit('message', { t:'ready', sourceId:'s' });
+  link.publishLocal({ t:'driving', driving:true, session:'race' });
+  socket.emit('message', { t:'lease', sourceId:'s', sessionId:'race', epoch:1, seq:0 });
+  for (const [tier, count] of [['reduced',5], ['control',0], ['full',10]]) {
+    socket.emit('message', { t:'tier', tier });
+    socket.send.mockClear();
+    for (let i=0; i<10; i++) {
+      link.publishLocal({ t:'inputs', samples:[] });
+      vi.advanceTimersByTime(100);
+    }
+    expect(socket.send).toHaveBeenCalledTimes(count);
+    expect(link.send({t:'send-message',text:'Hi',color:'red'})).toBe(true);
+  }
+  expect(local).toHaveBeenCalledTimes(31);
+});

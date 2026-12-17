@@ -1,9 +1,11 @@
 import { Room, type Peer } from '@stintview/relay-core';
 import { isTelemetry, unpack, type CloudFrame, type ServerMessage, type Telemetry } from '@stintview/protocol';
 import type { Actor } from './auth';
+import { account, tier, usage, type Meter } from './budget';
 
 type Link = { id: number; sourceId: string; actor: Actor };
 export type Checkpoint = {
+  meter?: Meter;
   room: ReturnType<Room['checkpoint']>;
   source?: Link;
   epoch: number;
@@ -11,6 +13,12 @@ export type Checkpoint = {
 };
 
 export class Relay {
+  private meter?: Meter;
+
+  count(now: number, inbound: boolean, otherUsage = 0) {
+    this.meter = account(this.meter, now, inbound, !!this.source);
+    return tier(usage(this.meter, otherUsage));
+  }
   private now = 0;
   private room: Room;
   private peers = new Map<string, Peer>();
@@ -22,6 +30,7 @@ export class Relay {
   constructor(readonly teamId: string, saved?: Checkpoint) {
     this.room = new Room(teamId, () => this.now);
     if (saved) {
+      this.meter = saved.meter;
       this.room.restore(saved.room);
       this.source = saved.source;
       this.epoch = saved.epoch;
@@ -30,7 +39,7 @@ export class Relay {
   }
 
   save(): Checkpoint {
-    return { room: this.room.checkpoint(), source: this.source, seq: this.seq, epoch: this.epoch };
+    return { room: this.room.checkpoint(), source: this.source, seq: this.seq, epoch: this.epoch, meter: this.meter };
   }
 
   attach(link: Link, send: (msg: ServerMessage) => void) {

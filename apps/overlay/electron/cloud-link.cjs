@@ -1,5 +1,6 @@
 // Main owns this connection independently of display subscriptions.
-function cloudLink({ dial, local, receive, state, FrameBatcher, pack, unpack }) {
+function cloudLink({ dial, local, receive, state, FrameBatcher, pack, unpack, now = () => performance.now(), schedule = setInterval }) {
+  let tier = 'full', skip = false;
   let socket, retry, timer, source, sender, claim, samples = [], delay;
   const latest = new Map();
   function reset() {
@@ -45,11 +46,16 @@ function cloudLink({ dial, local, receive, state, FrameBatcher, pack, unpack }) 
       if (claim.session) send(claim);
     }
     if (message.t !== 'inputs') latest.set(message.t, message);
-    if (sender) samples.push({ ms: performance.now(), data: message });
+    if (sender) samples.push({ ms: now(), data: message });
   }
   function incoming(message) {
     switch (message.t) {
+      case 'tier':
+        tier = message.tier;
+        skip = false;
+        break;
       case 'ready':
+        tier = 'full';
         source = message.sourceId;
         delay = 1000;
         state('connected', undefined, false);
@@ -64,7 +70,7 @@ function cloudLink({ dial, local, receive, state, FrameBatcher, pack, unpack }) 
         if (!claim?.driving || source !== message.sourceId || claim.session !== message.sessionId) return;
         const { sourceId, sessionId, epoch, seq } = message;
         sender = new FrameBatcher({ sourceId, sessionId, epoch, seq });
-        samples = [...latest.values()].map(data => ({ ms: performance.now(), data }));
+        samples = [...latest.values()].map(data => ({ ms: now(), data }));
         state('connected', undefined, true);
         break;
       default: receive(message);
@@ -101,9 +107,16 @@ function cloudLink({ dial, local, receive, state, FrameBatcher, pack, unpack }) 
       });
     }
     open();
-    timer = setInterval(() => {
+    timer = schedule(() => {
       if (!sender) return;
-      for (const frame of sender.batch(samples, performance.now())) send(frame);
+      // Keep every second 3-sample input batch. Never throttle other telemetry.
+      const selected = tier === 'full' ? samples : samples.filter(({ data }) => {
+        if (data.t !== 'inputs') return true;
+        if (tier === 'control') return false;
+        skip = !skip;
+        return !skip;
+      });
+      for (const frame of sender.batch(selected, now())) send(frame);
       samples = [];
     }, 100);
     return stop;

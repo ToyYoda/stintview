@@ -8,6 +8,7 @@ import { protocol, commitRemoval, type Removal } from './pilot';
 import { Relay, type Checkpoint } from './relay';
 
 type Attachment = {
+  tier?: 'full' | 'reduced' | 'control';
   actor: Actor; deviceId: string; sourceId: string; id: number; carEntryId: string;
   epoch?: number; seq?: number; lastDataAt?: number; revoked?: boolean;
 };
@@ -31,6 +32,7 @@ interface TeamState {
 
 export class TeamObject {
   private relay!: Relay;
+  private now() { return this.env?.now?.() ?? Date.now(); }
 
   constructor(private readonly state: TeamState, private readonly env?: MemberEnv) {
     if (env?.PILOT_TEAM_ID) state.blockConcurrencyWhile!(async () => {
@@ -66,7 +68,7 @@ export class TeamObject {
         saved.epoch++;
       }
       this.relay = new Relay(env.PILOT_TEAM_ID!, saved);
-      this.relay.expire(Date.now());
+      this.relay.expire(this.now());
       for (const socket of live) {
         const a = socket.deserializeAttachment();
         const allowed = await env.DB.prepare(`SELECT 1 FROM devices JOIN members USING(userId)
@@ -107,12 +109,13 @@ export class TeamObject {
     if (this.relay) {
       const a = socket.deserializeAttachment();
       socket.serializeAttachment({...a,revoked:true});
-      this.relay.release(a.sourceId,Date.now(),true);
+      this.relay.release(a.sourceId,this.now(),true);
     }
     socket.close(4003,'revoked');
   }
 
   async fetch(req: Request) {
+    this.relay?.count(this.now(), false);
     const path = new URL(req.url).pathname;
     if (req.method === 'GET' && this.env?.PILOT_TEAM_ID && path === '/api/v1/teams/' + this.env.PILOT_TEAM_ID + '/stream')
       return this.state.blockConcurrencyWhile!(() => this.upgrade(req,this.env!));
@@ -160,7 +163,7 @@ export class TeamObject {
     this.state.acceptWebSocket!(socket,[actor.memberId,'device:' + deviceId]);
     socket.serializeAttachment({actor,deviceId,sourceId,carEntryId,id:parseInt(sourceId.replaceAll('-','').slice(0,13),16)});
     socket.send(encode({t:'ready',sourceId,carEntryId} satisfies CloudControl));
-    this.relay.expire(Date.now());
+    this.relay.expire(this.now());
     this.attach(socket);
     return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':protocol}} as ResponseInit);
   }
@@ -168,7 +171,13 @@ export class TeamObject {
   async webSocketMessage(socket: Socket, bytes: ArrayBuffer | string) {
     const a = socket.deserializeAttachment();
     if (!a || a.revoked || a.actor.teamId !== this.env?.PILOT_TEAM_ID || a.carEntryId !== this.env?.PILOT_CAR_ENTRY_ID) return;
-    const now = Date.now();
+    const now = this.now();
+    const tier = this.relay.count(now, true, Number(this.env?.PILOT_USAGE_FLOOR) || 0);
+    if (tier !== (a.tier ?? 'full')) {
+      socket.send(encode({ t: 'tier', tier } satisfies CloudControl));
+      a.tier = tier;
+      socket.serializeAttachment(a);
+    }
     const before = this.relay.epoch;
     let persist = false;
     try {
@@ -183,8 +192,8 @@ export class TeamObject {
       } else if (msg.t === 'driving' && typeof msg.driving === 'boolean' &&
                  typeof msg.session === 'string' && typeof msg.driverName === 'string') {
         if (!msg.driving) {
+          persist = this.relay.save().source?.sourceId === a.sourceId;
           this.relay.release(a.sourceId,now);
-          persist = true;
         } else if (this.relay.claim(a.actor,a.sourceId,msg.session,now,msg.driverName) === 'active') {
           if (before !== this.relay.epoch) {
             a.epoch = this.relay.epoch;
@@ -208,7 +217,8 @@ export class TeamObject {
 
   async alarm() {
     if (!this.relay) return;
-    this.relay.expire(Date.now());
+    this.relay.count(this.now(), false);
+    this.relay.expire(this.now());
     const saved = this.relay.save();
     await this.persist();
     if (saved.source) await this.state.storage!.setAlarm(saved.room.lastDataAt + ACTIVE_STALE_MS + 1);
@@ -216,7 +226,7 @@ export class TeamObject {
 
   async webSocketClose(socket: Socket) {
     if (!this.relay || !socket.deserializeAttachment()) return;
-    this.relay.release(socket.deserializeAttachment().sourceId,Date.now(),true);
+    this.relay.release(socket.deserializeAttachment().sourceId,this.now(),true);
     await this.persist();
   }
 
