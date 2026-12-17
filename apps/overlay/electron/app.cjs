@@ -296,7 +296,12 @@ function startRecorder() {
   const args = process.env.STINTVIEW_REPLAY
     ? ['replay', process.env.STINTVIEW_REPLAY, ...(process.env.STINTVIEW_REPLAY_OPTS ?? '').split(' ').filter(Boolean)]
     : ['run'];
+  const team = settings.cloudTeam;
+  const training = team && team.origin === cloudOrigin && team.teamId === process.env.STINTVIEW_TRAINING_TEAM
+    ? require('./training.cjs').publisher(team, () => cloud.token(), () => settings.cloudTeam === team, fetch, path.join(dataDir, 'training-sent.json'))
+    : null;
   recorder = supervise('recorder', 'recorder.cjs', args, recorderEnv(), (m) => {
+    if (m.t === 'training') return training?.(m.rows);
     if (m.t === 'telemetry') return feed.publishLocal(m.msg); // many per second: no refresh
     if (m.t === 'other-session') feed.setOtherSession(m.on);
     // (Re)started process: hand it the manual pit stop values with its first message.

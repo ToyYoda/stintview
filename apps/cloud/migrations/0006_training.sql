@@ -1,0 +1,6 @@
+CREATE TABLE training (
+  memberId TEXT NOT NULL REFERENCES members ON DELETE CASCADE,
+  track INTEGER NOT NULL, car INTEGER NOT NULL, pace REAL NOT NULL, litresPerLap REAL,
+  samples INTEGER NOT NULL, source TEXT NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY(memberId,track,car)
+);

@@ -1,3 +1,4 @@
+import { training } from './training';
 import { authenticate, identity, login, oauth, validWrite } from './auth';
 import { stream } from './pilot';
 import { catalog } from './catalog';
@@ -15,6 +16,8 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   if (get && (pathname === login || pathname === login + '/callback')) return oauth(req, env);
   if (req.method === 'POST' && pathname.startsWith('/api/v1/devices/'))
     return devices(req, env, pathname.slice('/api/v1/devices/'.length));
+  const stats = /^\/api\/v1\/teams\/([^/]+)\/training$/.exec(pathname);
+  if (stats) return training(req,env,stats[1]!);
   const route = /^\/api\/v1\/teams\/([^/]+)\/stream$/.exec(pathname);
   if (get && route && !new URL(req.url).searchParams.has('planner')) return stream(req, env, route[1]!);
   const user = await identity(req, env);

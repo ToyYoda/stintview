@@ -9,16 +9,17 @@ export function privacy(env: MemberEnv) {
   const encode = (data: unknown) => new TextEncoder().encode(JSON.stringify(data));
 
   async function self(userId: string) {
-    const [account, memberships, devices, former, bans] = await db.batch([
+    const [account, memberships, devices, former, bans, training] = await db.batch([
       db.prepare('SELECT userId,discordId FROM users WHERE userId=?').bind(userId),
       db.prepare('SELECT memberId,teamId,role FROM members WHERE userId=?').bind(userId),
       db.prepare('SELECT deviceId FROM devices WHERE userId=? AND tokenHash IS NOT NULL').bind(userId),
       db.prepare('SELECT memberId,teamId FROM former_members WHERE userId=?').bind(userId),
       db.prepare('SELECT memberId,teamId FROM bans WHERE userId=?').bind(userId),
+      db.prepare('SELECT training.* FROM training JOIN members USING(memberId) WHERE userId=?').bind(userId),
     ]);
     if (!account?.results.length) throw new Forbidden();
     return encode({ account: account.results[0], memberships: memberships?.results,
-      devices: devices?.results, former: former?.results, bans: bans?.results });
+      training: training?.results, devices: devices?.results, former: former?.results, bans: bans?.results });
   }
 
   async function exportData(actor: Actor, scope: 'self' | 'team'): Promise<Uint8Array> {
