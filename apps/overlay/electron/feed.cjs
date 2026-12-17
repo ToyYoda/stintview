@@ -39,10 +39,10 @@ function switchFeed(options) {
     dial: id => bridge.dial(origin, id, token()),
     local: onLocalTelemetry,
     receive: m => cache.onMessage(m),
-    state(conn, reason) {
+    state(conn, reason, sending) {
       setOtherSession(reason === 'other-session');
       cache.setState({ conn: conn === 'standby' ? 'connected' : conn, teamName });
-      status(conn);
+      status(conn, sending);
     },
   });
   void cloud.connectCloud(teamId);

@@ -27,7 +27,8 @@ function cloudLink({ dial, local, receive, state, FrameBatcher, pack, unpack }) 
   function publishLocal(message) {
     local(message);
     if (message.t === 'driving') {
-      if (!message.driving || claim?.session !== message.session) {
+      if (!message.driving || !claim?.driving || claim.session !== message.session) {
+        if (source) state('connected', undefined, false);
         reset();
         latest.clear();
       }
@@ -39,6 +40,7 @@ function cloudLink({ dial, local, receive, state, FrameBatcher, pack, unpack }) 
     if (message.t === 'session' && claim.session !== message.sessionId) {
       latest.clear();
       reset();
+      if (source) state('connected', undefined, false);
       claim = { ...claim, session: message.sessionId };
       if (claim.session) send(claim);
     }
@@ -50,19 +52,20 @@ function cloudLink({ dial, local, receive, state, FrameBatcher, pack, unpack }) 
       case 'ready':
         source = message.sourceId;
         delay = 1000;
-        state('connected');
+        state('connected', undefined, false);
         if (claim?.driving && claim.session) send(claim);
         break;
       case 'standby':
+        if (!claim?.driving) return;
         reset();
-        state('standby', message.reason);
+        state('standby', message.reason, false);
         break;
       case 'lease':
         if (!claim?.driving || source !== message.sourceId || claim.session !== message.sessionId) return;
         const { sourceId, sessionId, epoch, seq } = message;
         sender = new FrameBatcher({ sourceId, sessionId, epoch, seq });
         samples = [...latest.values()].map(data => ({ ms: performance.now(), data }));
-        state('connected');
+        state('connected', undefined, true);
         break;
       default: receive(message);
     }

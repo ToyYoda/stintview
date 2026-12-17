@@ -3,6 +3,25 @@ import { EventEmitter } from 'node:events';
 import { FrameBatcher } from '../../../packages/relay-core/src';
 import { cloudLink } from './cloud-link.cjs';
 
+test('ready does not grant sending and leaving clears standby', async ({ onTestFinished }) => {
+  const socket = Object.assign(new EventEmitter(), { send: vi.fn(), close: vi.fn() });
+  const state = vi.fn();
+  const link = cloudLink({ dial: () => socket, local: vi.fn(), state, pack:x=>x, unpack:x=>x, FrameBatcher });
+  onTestFinished(await link.connectCloud('a'));
+  const claim = { t:'driving', session:'race', driving:true };
+  link.publishLocal(claim);
+  socket.emit('message', { t:'ready', sourceId:'s' });
+  expect(state).toHaveBeenLastCalledWith('connected', undefined, false);
+  socket.emit('message', { t:'standby', reason:'other-session' });
+  expect(state).toHaveBeenLastCalledWith('standby', 'other-session', false);
+  link.publishLocal({ ...claim, driving:false });
+  socket.emit('message', { t:'standby', reason:'other-session' });
+  expect(state).toHaveBeenLastCalledWith('connected', undefined, false);
+  link.publishLocal(claim);
+  socket.emit('message', { t:'lease', sourceId:'s', sessionId:'race', epoch:1, seq:0 });
+  expect(state).toHaveBeenLastCalledWith('connected', undefined, true);
+});
+
 test('singleSocket', async ({ onTestFinished }) => {
   vi.useFakeTimers({ toFake:['performance','setInterval','clearInterval','setTimeout','clearTimeout'] });
   onTestFinished(() => vi.useRealTimers());

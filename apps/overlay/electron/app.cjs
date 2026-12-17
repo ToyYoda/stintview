@@ -111,6 +111,7 @@ function supervise(name, file, args, env, onMessage) {
 const { cloudOrigin } = require('./config.cjs');
 const recorderEnv = () => ({ STINTVIEW_CONFIG: configPath(), STINTVIEW_CLOUD_ONLY: settings.cloudTeam ? '1' : '0' });
 let recorder = null;
+let cloudSending = false;
 let relay = null;
 
 // ---------------------------------------------------------------------------
@@ -280,8 +281,11 @@ function startRecorder() {
       if (settings.cloudTeam.origin !== cloudOrigin) throw Error('origin-changed');
       return cloud.token();
     },
-    status(conn) {
-      status.server = ['connected','standby'].includes(conn) ? conn : 'offline';
+    status(conn, sending = false) {
+      cloudSending = sending;
+      status.server = ['connected','standby'].includes(conn)
+        ? status.inCar && !sending ? 'standby' : 'connected'
+        : 'offline';
       status.serverText = '';
       refresh();
     },
@@ -304,6 +308,8 @@ function startRecorder() {
     }
     if (m.t === 'car') {
       status.inCar = m.inCar;
+      if (settings.cloudTeam && status.server !== 'offline')
+        status.server = m.inCar && !cloudSending ? 'standby' : 'connected';
       setDriving(m.inCar); // Radio panel and message hotkeys are off while you drive
       setAutoProfile(m.inCar);
     }
