@@ -71,3 +71,38 @@ test('pairOnce', async ({ onTestFinished }) => {
   safeStorage.isEncryptionAvailable = ()=>false;
   await expect(beginPair()).rejects.toThrow();
 });
+
+test('parallel unlink cannot delete a newly paired device', async ({ onTestFinished }) => {
+  const dir = mkdtempSync(fileURLToPath(new URL('../../cloud/pair-', import.meta.url)));
+  onTestFinished(() => rmSync(dir, { recursive: true }));
+  const file = dir + '/device';
+  const safeStorage = { isEncryptionAvailable: () => true, encryptString: s => Buffer.from(s),
+    decryptString: b => b.toString() };
+  const replies = [];
+  let generation = 0;
+  const auth = cloudAuth({ safeStorage, file, open: vi.fn(), request: async url => {
+    if (url.endsWith('/unlink')) return new Promise(resolve => replies.push(resolve));
+    if (url.endsWith('/begin')) return Response.json({ code: String(++generation), proof: 'proof' });
+    return Response.json({ token: 'device-' + generation });
+  } });
+  async function pair() {
+    const { deviceCode } = await auth.beginPair();
+    expect(await auth.finishPair(deviceCode)).toBe(true);
+  }
+  await pair();
+  const first = auth.unlink();
+  const second = auth.unlink();
+  replies[0](new Response(null, { status: 204 }));
+  await first;
+  await pair();
+  replies[1]?.(new Response(null, { status: 204 }));
+  await second;
+  expect(auth.readRendererState().paired).toBe(true);
+  expect(readFileSync(file, 'utf8')).toBe('device-2');
+  expect(replies).toHaveLength(1);
+  expect(first).toBe(second);
+  const retry = auth.unlink();
+  replies[1](new Response(null, { status: 204 }));
+  await retry;
+  expect(auth.readRendererState().paired).toBe(false);
+});

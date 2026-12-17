@@ -41,7 +41,11 @@ function cloudAuth({ safeStorage, file, open, request = fetch }) {
       throw error;
     }
   }
-  async function unlink() {
+  let unlinking;
+  function unlink() {
+    return unlinking ??= unlinkCurrent().finally(() => { unlinking = undefined; });
+  }
+  async function unlinkCurrent() {
     pending = undefined;
     if (!readRendererState().paired) return;
     secure();
