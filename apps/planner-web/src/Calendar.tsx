@@ -1,0 +1,103 @@
+import React,{useState,useEffect} from 'react';
+import {loadCalendar,request,teamPath,type Published,type Race,type Roster} from './api';
+import {Availability,LimitFields} from './Availability';
+import type {Translate} from './i18n';
+
+type Data={catalog:Published[];races:Race[];roster:Roster};
+const describe=(race:Published)=>new Date(race.startMs).toLocaleString(document.documentElement.lang||'de',
+  {dateStyle:'medium',timeStyle:'long'})+' · '+race.seriesId+' · '+race.layout;
+
+export function Calendar({teamId,t,admin=false}:{teamId:string;t:Translate;admin?:boolean}){
+  const base=teamPath(teamId);
+  const [data,setData]=useState<Data>();
+  const [selected,select]=useState('');
+  const [message,setMessage]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [link,setLink]=useState('');
+  async function load(){
+    const [catalog,races,roster]=await Promise.all([loadCalendar(),request<Race[]>(base+'/races'),request<Roster>(base+'/roster')]);
+    setData({catalog,races,roster});
+  }
+  useEffect(()=>{load().catch(()=>setMessage(t('error')))},[base]);
+  async function run(fn:()=>Promise<void>){
+    setBusy(true);
+    setMessage('');
+    try{await fn();await load();setMessage(t('saved'))}
+    catch{setMessage(t('error'))}
+    finally{setBusy(false)}
+  }
+  if(!data)return <p>{message||t('loading')}</p>;
+  const {catalog,races,roster}=data;
+  const chief=roster.role==='chief';
+  const slots=new Map(catalog.map(r=>[r.slotId,r]));
+  for(const entry of races)slots.set(entry.key.slotId,entry.race);
+  const slotId=selected||races[0]?.key.slotId||catalog[0]?.slotId;
+  const race=slotId&&slots.get(slotId);
+  const cars=races.filter(r=>r.key.slotId===slotId);
+  const entry=cars[0];
+  const registrations=roster.registrations.filter(r=>r.slotId===slotId);
+  const mine=registrations.find(r=>r.memberId===roster.memberId);
+  return <fieldset disabled={busy}>
+    <details>
+      <summary>{t('team')} · {roster.profile.displayName||t('name')}</summary>
+      <form onSubmit={e=>{
+        e.preventDefault();
+        const d=new FormData(e.currentTarget);
+        run(()=>request(base+'/roster',{type:'profile',displayName:d.get('name'),
+          maxDrive:Number(d.get('maxDrive')),maxActive:Number(d.get('maxActive'))}));
+      }}>
+        <label>{t('name')}<input name="name" required maxLength={80} defaultValue={roster.profile.displayName}/></label>
+        <LimitFields t={t} value={roster.profile}/>
+        <button>{t('profile')}</button>
+      </form>
+      {admin&&chief&&<>
+        <button onClick={()=>run(async()=>setLink((await request<{url:string}>(base+'/invite',{})).url))}>{t('invite')}</button>
+        {link&&<input readOnly value={link} onFocus={e=>e.target.select()}/>}
+        {roster.members.filter(m=>m.memberId!==roster.memberId).map(m=>
+          <div className="row" key={m.memberId}>{m.displayName||m.memberId}
+            <button onClick={()=>confirm(t('confirm'))&&run(()=>request(base+'/revoke',{memberId:m.memberId}))}>{t('ban')}</button>
+          </div>)}
+      </>}
+    </details>
+    <h1>{t('calendar')}</h1>
+    {!race?<p>{t('empty')}</p>:<>
+      <label>{t('slot')}
+        <select value={slotId} onChange={e=>{select(e.target.value);setMessage('')}}>
+          {[...slots.values()].sort((a,b)=>a.startMs-b.startMs).map(r=>
+            <option key={r.slotId} value={r.slotId}>{describe(r)} {r.slot}</option>)}
+        </select>
+      </label>
+      <section>
+        <h2>{race.seriesId} · {race.layout}</h2>
+        {describe(race)} · {race.durationSec/3600} h · {race.classes.join(' / ')}
+        {entry?.correction&&<details><summary>{t('changed')}</summary><pre>{JSON.stringify(entry.correction,null,2)}</pre></details>}
+        {chief&&(!entry?<button className="primary" onClick={()=>run(()=>request(base+'/races',{slotId}))}>{t('copy')}</button>:
+          <form className="row" onSubmit={e=>{
+            e.preventDefault();
+            const carEntryId=new FormData(e.currentTarget).get('car');
+            run(()=>request(base+'/races',{slotId,carEntryId}));
+          }}>
+            <label>{t('car')}<input name="car" required maxLength={256}/></label>
+            <button>{t('addCar')}</button>
+          </form>)}
+      </section>
+      {entry&&<>
+        <Availability key={JSON.stringify([slotId,mine??roster.profile])} t={t} entry={entry} profile={roster.profile}
+          registration={mine} run={run}/>
+        <p role="status">{message}</p>
+        <section><h2>{t('roster')} · {cars.map(c=>c.key.carEntryId).join(' / ')}</h2>
+          {registrations.map(r=><div key={r.memberId} className="row">
+            <strong>{roster.members.find(m=>m.memberId===r.memberId)?.displayName||r.memberId}</strong>
+            {r.spotterOnly&&t('spot')}
+            {!r.windows.length&&'—'}
+            {r.carEntryId||t('open')}
+            {chief&&cars.filter(c=>c.key.carEntryId!==r.carEntryId).map(c=>
+              <button key={c.key.carEntryId} onClick={()=>run(()=>request(base+'/roster',
+                {type:'assign',key:c.key,memberId:r.memberId}))}>{t('assign')} · {c.key.carEntryId}</button>)}
+          </div>)}
+        </section>
+      </>}
+    </>}
+    {!entry&&<p role="status">{message}</p>}
+  </fieldset>;
+}

@@ -1,5 +1,6 @@
 {
   "name": "stintview-cloud",
+  "assets": { "directory": "../planner-web/dist", "run_worker_first": ["/api/*"] },
   "main": "src/index.ts",
   "compatibility_date": "2026-05-01",
   "vars": { "ORIGIN": "http://localhost:8797" },

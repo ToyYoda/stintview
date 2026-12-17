@@ -1,0 +1,39 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:16px/1.45 "Segoe UI",sans-serif;background:#101115;color:#f5f6fa;font-variant-numeric:tabular-nums}
+body{margin:0;border-top:4px solid #ed2739}
+main{width:min(900px,94%);margin:auto;padding-bottom:4rem;overflow-wrap:anywhere}
+header,nav,.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+header{align-items:center;margin:20px 0;letter-spacing:.05em}
+header b{font-style:italic;font-size:21px;line-height:1.15}
+small{display:block;color:#bbc1cc;font:700 11px/1.6 "Segoe UI",sans-serif;letter-spacing:.12em}
+header button{margin-left:auto}
+img{width:48px;height:48px;object-fit:contain}
+nav{border-bottom:2px solid #e2293d;gap:2px}
+nav button{clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);padding-inline:24px;border:0;border-radius:0}
+nav button:focus-visible{box-shadow:inset 0 0 0 3px white}
+h1,h2{font-style:italic;margin:.3em 0;letter-spacing:-.02em}
+h2{font-size:21px}
+p,label{color:#c3c9d4}
+label{display:block;font-size:.92rem;margin:10px 0;min-width:0}
+fieldset{min-width:0;border:0;margin:0;padding:0}
+section,form:not(.row),details{background:#1b1d24;border:1px solid #333742;border-radius:7px;padding:clamp(12px,3vw,24px);margin:14px 0}
+summary{cursor:pointer;font-weight:600}
+input,select,textarea,button,a{font:inherit;color:white;border:1px solid #454a57;border-radius:4px;padding:9px 12px;background:#111319;min-height:44px;max-width:100%}
+input:not([type=checkbox]),select,textarea{width:100%;display:block;margin-top:5px;font-size:16px;min-width:0}
+input[type=checkbox]{vertical-align:middle;min-height:22px;width:20px;margin-right:10px;accent-color:#e2293d}
+button,a{display:inline-block;background:#292d37;text-decoration:none;cursor:pointer;font-weight:600}
+button:hover,a:hover{filter:brightness(1.25)}
+.primary,[aria-pressed=true]{background:#ce1d31;border-color:#ef3748}
+:disabled{opacity:.72;cursor:progress}
+.row{margin:14px 0}
+.row label{flex:1 1 200px;margin:0}
+.window{padding-bottom:14px;border-bottom:1px solid #373b46}
+pre{overflow:auto;max-height:350px}
+[role=alert]{color:#ff8790}
+[role=status]{color:#79e6b0}
+@media(max-width:540px){
+  .row label{flex-basis:100%}
+  h1{font-size:26px}
+  .primary{width:100%;text-align:center}
+  header{gap:7px}
+}

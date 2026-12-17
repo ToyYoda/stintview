@@ -23,61 +23,9 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
       .bind(user.userId).all();
     return Response.json(rows.results, { headers: { 'cache-control': 'no-store' } });
   }
-  if (get && pathname === '/') {
-    const de = req.headers.get('accept-language')?.startsWith('de');
-    const label = user ? (de ? 'Angemeldet' : 'Signed in') :
-      '<a href="' + login + '">' + (de ? 'Mit Discord anmelden' : 'Sign in with Discord') + '</a>';
-    const join = user ? `<button hidden id="join">${de ? 'Team beitreten' : 'Join team'}</button>` : '';
-    const script = `<script>
-      const pair = new URLSearchParams(location.hash.slice(1)).get('pair');
-      if (pair) {
-        sessionStorage.setItem('pair',pair);
-        history.replaceState(null,'','/');
-      }
-      if (document.getElementById('join') && sessionStorage.getItem('pair')) {
-        const approve = document.createElement('button');
-        approve.textContent = '${de ? 'Nur eigenen PC koppeln' : 'Pair only your own PC'}';
-        document.body.append(approve);
-        approve.onclick = async () => {
-          try {
-            const { csrf } = await (await fetch('/api/v1/session')).json();
-            const result = await fetch('/api/v1/devices/approve',{method:'POST',headers:{'x-csrf-token':csrf},
-              body:JSON.stringify({code:sessionStorage.getItem('pair')})});
-            if (!result.ok) throw Error();
-            sessionStorage.removeItem('pair');
-            approve.disabled = true;
-            approve.textContent = '${de ? 'Bestätigt' : 'Approved'}';
-          } catch { approve.textContent = '${de ? 'Kopplung fehlgeschlagen' : 'Pairing failed'}'; }
-        };
-      }
-      const code = new URLSearchParams(location.hash.slice(1)).get('invite');
-      if (code) {
-        sessionStorage.setItem('invite',code);
-        history.replaceState(null,'','/');
-      }
-      const button = document.getElementById('join');
-      if (button && sessionStorage.getItem('invite')) {
-        button.hidden = false;
-        button.onclick = async () => {
-          try {
-            const { csrf } = await (await fetch('/api/v1/session')).json();
-            const result = await fetch('/api/v1/join',{method:'POST',headers:{'x-csrf-token':csrf},
-              body:JSON.stringify({code:sessionStorage.getItem('invite')})});
-            if (!result.ok) throw Error();
-            sessionStorage.removeItem('invite');
-            button.disabled = true;
-            button.textContent = '${de ? 'Beigetreten' : 'Joined'}';
-          } catch { button.textContent = '${de ? 'Beitritt fehlgeschlagen' : 'Join failed'}'; }
-        };
-      }
-    </script>`;
-    return new Response('<!doctype html><title>StintView</title>' + label + join + script,
-      { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store',
-        'content-security-policy': "frame-ancestors 'none'" } });
-  }
   if (!user) return new Response(null, { status: 401 });
   if (get && pathname === '/api/v1/session') {
-    return Response.json({ csrf: user.csrf }, { headers: { 'cache-control': 'no-store' } });
+    return Response.json({ csrf: user.csrf, admin: user.discordId === env.ADMIN_DISCORD_ID }, { headers: { 'cache-control': 'no-store' } });
   }
   if (!get && !validWrite(req, env, user)) return new Response(null, { status: 403 });
   if (/^\/api\/v1\/catalog(?:\/|$)/.test(pathname))

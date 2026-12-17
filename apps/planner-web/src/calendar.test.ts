@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import {expect,test,vi} from 'vitest';
+import {act,createElement} from 'react';
+import {createRoot} from 'react-dom/client';
+import {Calendar} from './Calendar';
+import {words} from './i18n';
+import {request,type Roster} from './api';
+
+test('mobileSignUp',async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  vi.stubGlobal('innerWidth',360);
+  const race={slotId:'s',eventId:'e',seriesId:'NEC',layout:'GP',classes:['GT'],
+    startMs:Date.parse('2026-10-24T23:00Z'),durationSec:21600};
+  const key={teamId:'a',carEntryId:'first',slotId:'s',eventId:'e'};
+  const roster:Roster={role:'member',memberId:'m',profile:{displayName:'M',maxDrive:2,maxActive:3},
+    members:[],registrations:[]};
+  vi.stubGlobal('fetch',vi.fn(async (url:string,init:RequestInit)=>{
+    if(url.endsWith('/session'))return Response.json({csrf:'x'});
+    if(init?.body){
+      const body=JSON.parse(String(init.body));
+      expect(new Headers(init.headers).get('x-csrf-token')).toBe('x');
+      roster.registrations=[{...body,memberId:'m',windows:body.windows.map((w:string[])=>w.map(Date.parse))}];
+      return new Response(null,{status:204});
+    }
+    return Response.json(url.endsWith('/catalog')?[race]:url.endsWith('/races')?[{race,key}]:roster);
+  }));
+  const el=document.body.appendChild(document.createElement('div'));
+  const root=createRoot(el);
+  const render=async(lang:'de'|'en')=>act(async()=>root.render(createElement(Calendar,{teamId:'a',t:words(lang),key:lang})));
+  const click=async(text:string)=>act(async()=>Array.from(el.querySelectorAll('button')).find(b=>b.textContent===text)!.click());
+  await render('de');
+  expect(el.textContent).not.toContain('Fahrzeug hinzufügen');
+  await click('Zeitfenster hinzufügen');
+  await click('Zeitfenster hinzufügen');
+  const times=el.querySelectorAll<HTMLInputElement>('input[type=datetime-local]');
+  for(const [i,time] of ['2026-10-24T23:00','2026-10-25T01:00','2026-10-25T02:30','2026-10-25T03:30'].entries()){
+    await act(async()=>{
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(times[i],time);
+      times[i]!.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+  }
+  await click('Anmeldung speichern');
+  expect((await request<Roster>('/teams/a/roster')).registrations[0]!.windows).toHaveLength(2);
+  await render('en');
+  expect(el.querySelectorAll('input[type=datetime-local]')).toHaveLength(4);
+  await click('Remove');
+  await click('Save registration');
+  expect(roster.registrations[0]!.windows).toHaveLength(1);
+  act(()=>root.unmount());
+  vi.unstubAllGlobals();
+});
+
+test('both instances of 02:30 are selectable in Berlin',async()=>{
+  const {Moment}=await import('./Availability');
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const el=document.createElement('div');
+  const root=createRoot(el);
+  const set=vi.fn();
+  act(()=>root.render(createElement(Moment,{label:'Von',t:words('de'),timezone:'Europe/Berlin',
+    value:'2026-10-25T02:30+02:00',set})));
+  const select=el.querySelector('select')!;
+  expect(Array.from(select.options,o=>o.text)).toEqual(['UTC+02:00','UTC+01:00']);
+  act(()=>{
+    select.selectedIndex=1;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  expect(set).toHaveBeenCalledWith('2026-10-25T02:30+01:00');
+  act(()=>root.unmount());
+  vi.unstubAllGlobals();
+});
