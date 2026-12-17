@@ -1,3 +1,4 @@
+import { entries, rosterRequest } from './entries';
 import { decode, encode } from '@msgpack/msgpack';
 import type { Actor, CloudFrame, DrivingState, SendMessage } from '@stintview/protocol';
 import { ACTIVE_STALE_MS } from '@stintview/relay-core';
@@ -119,6 +120,8 @@ export class TeamObject {
   async fetch(req: Request) {
     this.relay?.count(this.now(), false);
     const path = new URL(req.url).pathname;
+    if (/^\/api\/v1\/teams\/[^/]+\/roster$/.test(path))
+      return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!));
     if (/^\/api\/v1\/teams\/[^/]+\/races$/.test(path))
       return this.state.blockConcurrencyWhile!(() => raceRequest(req,this.env!,this.state.storage!.sql!));
     if (req.method === 'GET' && this.env?.PILOT_TEAM_ID && path === '/api/v1/teams/' + this.env.PILOT_TEAM_ID + '/stream')
@@ -143,6 +146,7 @@ export class TeamObject {
     const id = await req.text();
     if (!id) return new Response(null, {status:400});
     const revoke = async () => {
+      if (path === '/revoke' && this.state.storage?.sql) entries(this.state.storage.sql).forget(id);
       if (path === '/device')
         await this.env!.DB.prepare('DELETE FROM devices WHERE deviceId=?').bind(id).run();
       for (const socket of this.state.getWebSockets(path === '/device' ? 'device:' + id : id) as Socket[]) {

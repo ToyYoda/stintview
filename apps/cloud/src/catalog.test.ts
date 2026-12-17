@@ -56,6 +56,27 @@ test('calendarFilter', async ({onTestFinished}) => {
   await api('catalog/publish',[changed]);
   const planned = await list(path);
   expect(planned).toHaveLength(2);
+  expect(await list('teams')).toEqual([{teamId:'a',name:'A',memberId:'c',role:'chief'}]);
+  const roster = 'teams/a/roster';
+  const self = (body:unknown)=>api(roster,body,'u');
+  const profile = {type:'profile',displayName:'Test',maxDrive:3,maxActive:4};
+  expect((await self(profile)).status).toBe(204);
+  const register = {type:'register',slotId,memberId:'c',zone:'Europe/Berlin',
+    windows:[['2026-01-31T23:30+01:00','2026-02-01T04:30+01:00']]};
+  for (const bad of [{maxDrive:0},{maxActive:2.5},{windows:[['bad','bad']]},{slotId:'missing'}])
+    expect((await self({...register,...bad})).status).toBe(422);
+  expect((await self(register)).status).toBe(204);
+  const assignment = {type:'assign',key:planned[1].key,memberId:'m'};
+  expect((await self(assignment)).status).toBe(403);
+  expect((await api(roster,{...assignment,key:{...assignment.key,teamId:'b'}})).status).toBe(403);
+  expect((await api(roster,assignment)).status).toBe(204);
+  expect((await self({...profile,maxDrive:1})).status).toBe(204);
+  const result = await (await api(roster)).json() as any;
+  expect(result.members).toContainEqual({memberId:'m',role:'member',displayName:'Test'});
+  expect(result.registrations).toEqual([{memberId:'m',slotId,maxDrive:3,maxActive:4,spotterOnly:false,
+    carEntryId:assignment.key.carEntryId,windows:[register.windows[0]!.map(Date.parse)]}]);
+  expect((await self({...register,windows:[]})).status).toBe(204);
+  expect(await (await api(roster)).json()).toMatchObject({registrations:[{windows:[],carEntryId:assignment.key.carEntryId}]});
   expect(planned[0].race.startMs).toBe(base.startMs);
   expect(planned[0].correction.startMs).toBe(changed.startMs);
   const reordered = {...rows[0],rules:{fuel:100,drivers:{max:6,min:2}}};

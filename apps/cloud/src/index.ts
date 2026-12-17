@@ -82,7 +82,12 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   if (!get && !validWrite(req, env, user)) return new Response(null, { status: 403 });
   if (/^\/api\/v1\/catalog(?:\/|$)/.test(pathname))
     return catalog(req,env,user.discordId === env.ADMIN_DISCORD_ID);
-  const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/races$/.exec(pathname);
+  if (get && pathname === '/api/v1/teams') {
+    const rows = await env.DB.prepare('SELECT teamId,name,role,memberId FROM teams JOIN members USING(teamId) WHERE userId=?')
+      .bind(user.userId).all();
+    return Response.json(rows.results,{headers:{'cache-control':'no-store'}});
+  }
+  const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/(?:races|roster)$/.exec(pathname);
   if (raceRoute && (get || req.method === 'POST'))
     return env.TEAMS?.getByName(raceRoute[1]!).fetch(req) ?? new Response(null,{status:503});
   if (get && (pathname === '/api/v1/export' || /^\/api\/v1\/teams\/[^/]+\/export$/.test(pathname))) {
