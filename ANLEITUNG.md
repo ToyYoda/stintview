@@ -1,5 +1,7 @@
 # StintView – Installation für Teammitglieder
 
+Im geschlossenen Planner wählst du dein Team und den gewünschten Starttermin. Unter **Meine Verfügbarkeit** kannst du mit **Zeitfenster hinzufügen** mehrere Zeiträume eintragen. Prüfe bei Nachtfahrten das Enddatum. Mit **Entfernen** löschst du einzelne Fenster. Speicherst du ohne Fenster, bist du für diesen Termin nicht verfügbar. Die Grenze für aktive Stints zählt Fahren und Spotten zusammen.
+
 Im **lokalen Test** findest du im Reiter „Team“ den Bereich „Cloud“. Klicke auf „Gerät im Browser koppeln“, bestätige deinen eigenen Rechner im Browser und wähle innerhalb von zwei Minuten „Kopplung abschließen“. Lade die Teams und aktiviere dein Cloud-Team ausdrücklich. Zum Trennen erst „Lokale Einstellungen verwenden“, danach „Gerät abmelden“. Die öffentliche Demo bietet keine Kopplung an.
 
 **Endurance Planner · Entwicklungsvorschau.** Der [Rundgang](docs/PLANNER.md) funktioniert lokal mit Beispieldaten. Für den geschlossenen Cloud-Test öffnest du den Einladungslink deines Teams, wählst „Mit Discord anmelden“ und bestätigst „Team beitreten“. Gib den Link nur im privaten Teamkanal weiter. Die bisherige lokale Einrichtung bleibt verfügbar.

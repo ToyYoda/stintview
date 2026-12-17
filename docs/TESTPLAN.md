@@ -2,6 +2,15 @@
 
 ## A32 · Abnahme vor dem Pilotbetrieb
 
+**Kalender, Meldung und Fahrzeuge**
+
+Für den Konflikttest zwei Tabs mit derselben Planversion öffnen. Nach einer Zuordnung im ersten Tab darf der zweite keine veraltete Änderung durchsetzen. Eine identische Wiederholung nach verlorener Antwort darf nur eine Folgeaktion erzeugen. Bei Verbindungsverlust prüfen, dass der letzte Stand lesbar bleibt und Änderungen erst nach dem Neuladen des aktuellen Stands wieder möglich sind.
+
+1. Als Administrator [vier Beispieltermine](fixtures/planner-demo.json) prüfen und veröffentlichen. Erneuter Import mit vertauschter Reihenfolge der JSON-Felder darf keine Korrektur ergeben.
+2. Als Teamleitung einen Termin auswählen, zweites Fahrzeug hinzufügen und danach die Startzeit der Quelle korrigieren. Die vorhandene Rennkopie muss unverändert bleiben und den abweichenden Stand anzeigen.
+3. Als Mitglied auf einem schmalen Bildschirm zwei getrennte Fenster über ein Wochenende speichern. Nach Neuladen eines entfernen und Grenzen für den Termin ändern. Andere Termine und Profilvorgaben bleiben unverändert. Fahrzeugverwaltung darf für Mitglieder weder im Browser noch per API erlaubt sein.
+4. Europe/Berlin am 25.10.2026 von 02:30 Uhr Sommerzeit bis 02:30 Uhr Winterzeit ergibt 60 Minuten. Am 29.03.2026 ist 02:30 Uhr ungültig.
+
 Teilplan 2 am 17.12.2026 lokal mit `pnpm exec tsx apps/cloud/src/dev/race-load.ts --hours 24` simuliert. Ein Sender, synthetische Eingaben, Fahrerstatus, unveränderte Wertung, keine Rennhistorie. 891.199 Pakete, 8.557 Alarme, 8.558 Alarmplanungen, 8.559 Checkpoints, ein Wiederanlauf und keine simulierten Ausfälle. Hochrechnung 53.118 Objektanfragen und 10.800 GB-s. Noch offen sind Netzwerk, reale Kontingente, dynamische Wertungen und weitere Nutzer.
 
 Lokaler Nachweis 17.12.2026: Basis 207 Tests. Nach Teilplan 1 bestanden 213 Tests sowie Typecheck und Website-Build. Wrangler-Simulation liefert 200 für den Gesundheitscheck und 401 ohne Sitzung. Isolierter Electron-Test zeigt „Pair device in browser“ im Team-Reiter. Keine Anmeldung mit echten Konten.

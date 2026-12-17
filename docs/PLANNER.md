@@ -22,9 +22,21 @@ Die HTML-Datei lokal speichern und im Browser öffnen. Die Bilder sind eingebett
 
 ## Entwicklung
 
+### Kalender ausprobieren
+
+[Beispiel für einen Kalenderimport](fixtures/planner-demo.json) mit vier frei erfundenen Testslots. Die Datei enthält ein 24-Stunden-Rennen, einen kurzen NEC-Lauf und zwei GT3-Samstagsstarts. Keine offizielle Terminquelle. Für Änderungen dieselben Werte für `source`, `id` und `slot` verwenden. Die Startzeit `startMs` ist UTC in Millisekunden. `officialDay` bezieht sich auf den offiziellen Zeitplan (0 Sonntag, 6 Samstag), `durationSec` auf die Dauer in Sekunden. Das Team behält bei einem geänderten Katalogtermin zuerst seine bestehende Rennkopie.
+
 Das [Konzept](superpowers/specs/2026-12-17-endurance-planner-design.md) beschreibt den Zielzustand. Die [Aufgaben und Abnahmekriterien](superpowers/plans/2026-12-17-endurance-planner.md) trennen lokale Tests, Simulation und späteren Pilotbetrieb.
 
+### Verfügbarkeit für einen Renntermin
+
+Trage für jeden Starttermin getrennt ein, wann du Zeit hast. Für Samstag 18 bis 23 Uhr und Sonntag 7 bis 13 Uhr legst du zwei Zeitfenster an. Wenn du über Mitternacht verfügbar bist, wählst du als Ende das Datum des Folgetags. Beim Wechsel zur Winterzeit gibt es manche Uhrzeiten zweimal. Wähle dann den passenden UTC-Versatz. In Berlin ist 02:30 Uhr mit +02:00 das erste Mal und mit +01:00 das zweite Mal.
+
+Im Profil stehen anfangs zwei Fahrstints und drei aktive Stints am Stück. Du kannst beide Grenzen für den Termin anpassen. Zwei Fahrstints mit einem anschließenden Spottereinsatz zählen als drei aktive Stints. Wenn du nur spotten möchtest, markiere das bei der Anmeldung. Die Fahrzeugzuordnung übernimmt die Teamleitung. Freie Zeit allein ist noch kein zugeteilter Dienst.
+
 ### Lokaler Test des Workers
+
+Zuerst im Repository mit `pnpm --filter @stintview/planner-web build` die Weboberfläche bauen. Der Worker verwendet das Ergebnis aus `apps/planner-web/dist`. Nach Änderungen an der Oberfläche erneut bauen.
 
 Nach Installation der Workspace-Abhängigkeiten im Ordner `apps/cloud` ausführen. Die lokale Testdatenbank liegt getrennt von StintView unter `.wrangler`. Der Desktop-Teamserver verwendet weiterhin seinen bisherigen Port.
 
