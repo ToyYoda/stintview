@@ -1,3 +1,4 @@
+import type {Notice} from './outbox';
 import { removeAccess } from './pilot';
 import type {Snapshot} from '../../../packages/protocol/src/cloud';
 import {history,scoredLaps} from '../../../packages/planner/src/endurance/history';
@@ -22,17 +23,18 @@ export function privacy(env: MemberEnv) {
       db.prepare('SELECT training.* FROM training JOIN members USING(memberId) WHERE userId=?').bind(userId),
     ]);
     if (!account?.results.length) throw new Forbidden();
-    const duties=[];
+    const duties=[],reminders:Notice[]=[];
     for(const {teamId,memberId} of [...memberships?.results??[],...former?.results??[],...bans?.results??[]] as {teamId:string;memberId:string}[]){
       const result=await env.TEAMS?.getByName(String(teamId)).fetch(new Request('https://team/export'));
       if(!result?.ok)throw Error('sync');
-      const {plans}=await result.json() as {plans:ReturnType<typeof exportRecords>['plans']};
+      const {plans,notices}=await result.json() as ReturnType<typeof exportRecords>;
+      reminders.push(...(notices??[]).filter(n=>n.memberId===memberId));
       for(const plan of plans){
         const segments=plan.duties.filter(row=>row.memberId===memberId);
         if(segments.length)duties.push({key:plan.key,segments,laps:plan.laps.byDriver[String(memberId)]??0});
       }
     }
-    return encode({ account: account.results[0], memberships: memberships?.results,duties,
+    return encode({ account: account.results[0], memberships: memberships?.results,duties,reminders,
       training: training?.results, devices: devices?.results, former: former?.results, bans: bans?.results });
   }
 
@@ -93,7 +95,8 @@ export function exportRecords(sql:RaceSql,now:number){
     const race=events.flatMap(e=>e.race?[e.race]:[]);
     return {key,version,plan,forecast,events,settings,duties:history(race,now),laps:scoredLaps(race)};
   });
-  return {names,plans,registrations:roster.all()};
+  const notices=[...sql.exec('SELECT payload FROM notices')].map(r=>JSON.parse(r.payload) as Notice);
+  return {names,plans,notices,registrations:roster.all()};
 }
 
 export function forgetRecords(sql:RaceSql,id:string,erase:boolean,recheck?:()=>void){
@@ -101,6 +104,7 @@ export function forgetRecords(sql:RaceSql,id:string,erase:boolean,recheck?:()=>v
   if(erase)sql.exec('DELETE FROM former_names WHERE memberId=?',id);
   else sql.exec('INSERT OR IGNORE INTO former_names VALUES (?,?)',id,roster.profile(id).displayName);
   roster.forget(id);
+  sql.exec('DELETE FROM notices WHERE member=?',id);
   recheck?.();
   sql.exec('DELETE FROM replies WHERE member=?',id);
   const anonymous='anonymous-'+crypto.randomUUID();

@@ -1,3 +1,4 @@
+import {queue} from './outbox';
 import type {Actor,Command,EntryKey,Reply,Snapshot} from '../../../packages/protocol/src/cloud';
 import {previewLive} from '../../../packages/planner/src/endurance/replan';
 import {applyPlan,withdraw} from './plan-actions';
@@ -69,10 +70,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     current.updatedMs=current.serverMs;
     current.events.push({seq:++current.seq,memberId,at:current.serverMs,type,race});
     sql.exec('INSERT OR REPLACE INTO plans VALUES (?,?)',entry,JSON.stringify(current));
-    if(['checkIn','heartbeat','checkOut'].includes(type))return;
-    sql.exec('DELETE FROM outbox WHERE id=?',entry);
-    if(!current.race?.finished&&(current.finalized&&current.canActivate||current.live))
-      sql.exec('INSERT INTO outbox VALUES (?,?)',entry,JSON.stringify({key:current.key,version:current.version,type:'test'}));
+    queue(sql,entry,current,current.serverMs);
   }
   function participants(key:EntryKey,members?:ReadonlySet<string>){
     return roster.all().filter(p=>p.slotId===key.slotId&&p.carEntryId===key.carEntryId&&(!members||members.has(p.memberId)));

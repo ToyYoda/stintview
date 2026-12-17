@@ -40,7 +40,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
       .bind(user.userId).all();
     return Response.json(rows.results,{headers:{'cache-control':'no-store'}});
   }
-  const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/(?:races|roster|commands|snapshot|stream)$/.exec(pathname);
+  const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/(?:races|roster|commands|snapshot|reminders|stream)$/.exec(pathname);
   if (raceRoute && (get || req.method === 'POST'))
     return env.TEAMS?.getByName(raceRoute[1]!).fetch(req) ?? new Response(null,{status:503});
   if (get && (pathname === '/api/v1/export' || /^\/api\/v1\/teams\/[^/]+\/export$/.test(pathname))) {

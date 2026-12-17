@@ -1,3 +1,4 @@
+import {inbox,outbox} from './outbox';
 import { rosterRequest } from './entries';
 import {exportRecords,forgetRecords} from './privacy';
 import { decode, encode } from '@msgpack/msgpack';
@@ -35,6 +36,7 @@ interface TeamState {
     sql?: RaceSql;
     get(key: string): Promise<Checkpoint | undefined>;
     put(key: string, value: Checkpoint): Promise<void>;
+    getAlarm?():Promise<number|null>;
     setAlarm(at: number): Promise<void>;
   };
 }
@@ -44,6 +46,14 @@ export class TeamObject {
   private now() { return this.env?.now?.() ?? Date.now(); }
 
   constructor(private readonly state: TeamState, private readonly env?: MemberEnv) {
+    if(state.storage?.sql&&state.blockConcurrencyWhile)state.blockConcurrencyWhile(async()=>{
+      this.plans(); // initialise SQLite on cold start
+      const next=this.jobs().next();
+      if(Number.isFinite(next)){
+        const armed=await state.storage!.getAlarm?.();
+        if(armed==null||armed>next)await state.storage!.setAlarm(Math.ceil(next));
+      }
+    });
     if (env?.PILOT_TEAM_ID) state.blockConcurrencyWhile!(async () => {
       const saved = await state.storage!.get('relay:' + env.PILOT_CAR_ENTRY_ID);
       const sockets = (state.getWebSockets() as Socket[]).filter(s=>!s.deserializeAttachment()?.planner);
@@ -123,6 +133,15 @@ export class TeamObject {
     socket.close(4003,'revoked');
   }
 
+  private jobs(){return outbox(this.state.storage as unknown as TeamStorage)}
+
+  private async arm(){
+    const saved=this.relay?.save();
+    const lease=saved?.source?saved.room.lastDataAt+ACTIVE_STALE_MS+1:Infinity;
+    const at=Math.min(lease,this.state.storage?.sql?this.jobs().next():Infinity);
+    if(Number.isFinite(at))await this.state.storage!.setAlarm(Math.ceil(at));
+  }
+
   private plans(){
     return commands(this.state.storage as unknown as TeamStorage,()=>this.now(),s=>{
       for(const socket of this.state.getWebSockets('planner') as Socket[]){
@@ -148,6 +167,8 @@ export class TeamObject {
       return new Response(null,{status:101,webSocket:client} as ResponseInit);
     }
     const headers={'cache-control':'no-store'};
+    if(req.method==='GET'&&url.pathname.endsWith('/reminders'))
+      return Response.json(inbox(storage.sql,actor.memberId),{headers});
     if(req.method==='GET'&&url.pathname.endsWith('/active'))
       return Response.json(await api.desktop(actor),{headers});
     if(req.method==='GET'&&url.pathname.endsWith('/snapshot')){
@@ -169,6 +190,7 @@ export class TeamObject {
     const stats=cmd?.action?.type==='assign'?{results:[]}:await env.DB.prepare('SELECT training.* FROM training JOIN members USING(memberId) WHERE teamId=?')
       .bind(actor.teamId).all<import('../../../packages/planner/src/endurance/draft').Training>();
     const reply=await api.dispatch(actor,cmd,new Set(results.map(m=>m.memberId)),stats.results);
+    if(!('error' in reply))await this.arm();
     const status='error' in reply?({conflict:409,invalid:422,forbidden:403})[reply.error]:200;
     return Response.json(reply,{status,headers});
   }
@@ -180,11 +202,11 @@ export class TeamObject {
       const sql=this.state.storage?.sql;
       return Response.json(sql?exportRecords(sql,this.now()):{plans:[]});
     }
-    if(/^\/api\/v1\/teams\/[^/]+\/(commands|snapshot|stream|active)$/.test(path)&&
+    if(/^\/api\/v1\/teams\/[^/]+\/(commands|snapshot|reminders|stream|active)$/.test(path)&&
        (!path.endsWith('/stream')||new URL(req.url).searchParams.has('planner')))
       return this.state.blockConcurrencyWhile!(()=>this.planner(req));
     if (/^\/api\/v1\/teams\/[^/]+\/roster$/.test(path))
-      return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!,this.plans().recheck));
+      return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!,this.plans().recheck).finally(()=>this.arm()));
     if (/^\/api\/v1\/teams\/[^/]+\/races$/.test(path))
       return this.state.blockConcurrencyWhile!(() => raceRequest(req,this.env!,this.state.storage!.sql!));
     if (req.method === 'GET' && this.env?.PILOT_TEAM_ID && path === '/api/v1/teams/' + this.env.PILOT_TEAM_ID + '/stream')
@@ -216,6 +238,7 @@ export class TeamObject {
         storage.transactionSync(()=>{
           forgetRecords(storage.sql,id,!retained,()=>this.plans().recheck(id));
         });
+        await this.arm();
       }
       if (path === '/device')
         await this.env!.DB.prepare('DELETE FROM devices WHERE deviceId=?').bind(id).run();
@@ -296,16 +319,17 @@ export class TeamObject {
       return;
     }
     if (persist) await this.persist();
-    if (before !== this.relay.epoch) await this.state.storage!.setAlarm(now + ACTIVE_STALE_MS + 1);
+    if (before !== this.relay.epoch || this.relay.raceChanged&&this.state.storage?.sql) await this.arm();
   }
 
   async alarm() {
-    if (!this.relay) return;
-    this.relay.count(this.now(), false);
-    this.relay.expire(this.now());
-    const saved = this.relay.save();
-    await this.persist();
-    if (saved.source) await this.state.storage!.setAlarm(saved.room.lastDataAt + ACTIVE_STALE_MS + 1);
+    if(this.relay){
+      this.relay.count(this.now(), false);
+      this.relay.expire(this.now());
+      await this.persist();
+    }
+    if(this.state.storage?.sql)await this.jobs().drain(this.now());
+    await this.arm();
   }
 
   async webSocketClose(socket: Socket) {

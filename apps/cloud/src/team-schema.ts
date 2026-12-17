@@ -9,6 +9,8 @@ export function teamSchema(sql:RaceSql) {
   sql.exec('CREATE TABLE IF NOT EXISTS former_names(memberId TEXT PRIMARY KEY,displayName TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS plans(entry TEXT PRIMARY KEY,payload TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS replies(entry TEXT,member TEXT,id TEXT,payload TEXT,PRIMARY KEY(entry,member,id))');
+  sql.exec('CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,entry TEXT,member TEXT,payload TEXT NOT NULL)');
+  sql.exec('CREATE INDEX IF NOT EXISTS notices_entry ON notices(entry)');
   sql.exec('CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,payload TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS revisions(slotId TEXT PRIMARY KEY,revision INTEGER NOT NULL)');
   // Includes reassignment and revocation. Every vehicle of a slot shares its registration inputs.
