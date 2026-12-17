@@ -121,6 +121,9 @@ importers:
       '@stintview/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@stintview/relay-core':
+        specifier: workspace:*
+        version: link:../../packages/relay-core
       ws:
         specifier: ^8.18.0
         version: 8.22.0
@@ -136,6 +139,12 @@ importers:
       '@msgpack/msgpack':
         specifier: ^3.0.0-beta2
         version: 3.1.3
+
+  packages/relay-core:
+    dependencies:
+      '@stintview/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/telemetry:
     dependencies:
