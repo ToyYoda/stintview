@@ -9,6 +9,8 @@ import {request,type Roster} from './api';
 test('mobileSignUp',async()=>{
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   vi.stubGlobal('innerWidth',360);
+  let stream!:WebSocket;
+  vi.stubGlobal('WebSocket',class{constructor(){stream=this as unknown as WebSocket}close(){}});
   const race={slotId:'s',eventId:'e',seriesId:'NEC',layout:'GP',classes:['GT'],
     startMs:Date.parse('2026-10-24T23:00Z'),durationSec:21600};
   const key={teamId:'a',carEntryId:'first',slotId:'s',eventId:'e'};
@@ -49,6 +51,21 @@ test('mobileSignUp',async()=>{
   await click('Remove');
   await click('Save registration');
   expect(roster.registrations[0]!.windows).toHaveLength(1);
+  const locked=()=>el.querySelector('fieldset')!.disabled;
+  await act(async()=>stream.onclose!(new CloseEvent('close')));
+  expect.soft(locked()).toBe(true);
+  const healthy=fetch;
+  vi.stubGlobal('fetch',async()=>new Response(null,{status:503}));
+  await act(async()=>{window.dispatchEvent(new Event('online'))});
+  expect.soft(locked()).toBe(true);
+  vi.stubGlobal('fetch',healthy);
+  await act(async()=>{window.dispatchEvent(new Event('online'))});
+  expect(locked()).toBe(false);
+  vi.stubGlobal('fetch',async()=>new Response(null,{status:503}));
+  await act(async()=>stream.onmessage!(new MessageEvent('message')));
+  expect.soft(locked()).toBe(true);
+  vi.stubGlobal('fetch',healthy);
+  await act(async()=>stream.onmessage!(new MessageEvent('message')));
   vi.stubGlobal('fetch',async()=>new Response(null,{status:401}));
   await click('Save registration');
   expect(onExpired).toHaveBeenCalledOnce();

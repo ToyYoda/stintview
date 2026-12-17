@@ -41,6 +41,9 @@ test('concurrentConfirm',async()=>{
   expect(await open().snapshot(key)).toMatchObject({version:2});
   expect(await dispatch({...actor,role:'member'},next)).toMatchObject({error:'forbidden'});
   expect(await dispatch(actor,{...next,baseVersion:2})).toMatchObject({error:'invalid'});
+  const switchCar={...cmd,key:{...key,carEntryId:'b'},action:{type:'assign' as const,memberId:'m'}};
+  expect(await dispatch(actor,switchCar)).toMatchObject({error:'invalid'});
+  expect(entries(sql).registration('m','s')?.carEntryId).toBe('a');
   entries(sql).save({...registration,carEntryId:'b'});
   expect(await dispatch(actor,{...next,commandId:'4',baseVersion:2})).toMatchObject({error:'conflict'});
   const other={...key,carEntryId:'b'};

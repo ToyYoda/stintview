@@ -28,7 +28,9 @@ export function watch(teamId:string,reload:()=>void,offline:()=>void){
     socket.onmessage=reload;
     socket.onclose=()=>{
       socket=undefined;
-      if(!stopped)timer=window.setTimeout(connect,10000);
+      if(stopped)return;
+      offline();
+      timer=window.setTimeout(connect,10000);
     };
   }
   function reconnect(){reload();connect()}

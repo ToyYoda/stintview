@@ -19,6 +19,10 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
   const [offline,setOffline]=useState(!navigator.onLine);
   const [now,tick]=useState(Date.now);
   const generation=useRef(0);
+  function stale(){
+    ++generation.current;
+    setOffline(true);
+  }
   async function load(){
     const token=++generation.current;
     const [catalog,races]=await Promise.all([loadCalendar(),request<Race[]>(base+'/races')]);
@@ -32,16 +36,19 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
     if(error instanceof Error&&error.message==='401')onExpired();
     else if(error instanceof Error&&error.message==='409'){
       setMessage('conflict');
-      load().catch(()=>setOffline(true));
+      load().catch(stale);
     }else{
-      if(error instanceof TypeError)setOffline(true);
+      if(error instanceof TypeError||error instanceof Error&&/^5\d\d$/.test(error.message))stale();
       setMessage('error');
     }
   }
   useEffect(()=>{
-    const refresh=()=>load().catch(failed);
+    const refresh=()=>load().catch(error=>{
+      stale();
+      failed(error);
+    });
     refresh();
-    const stop=watch(teamId,refresh,()=>setOffline(true));
+    const stop=watch(teamId,refresh,stale);
     const timer=setInterval(()=>tick(Date.now()),15000);
     return ()=>{++generation.current;stop();clearInterval(timer)};
   },[base]);

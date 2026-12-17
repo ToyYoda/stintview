@@ -66,6 +66,7 @@ test('calendarFilter', async ({onTestFinished}) => {
   for (const bad of [{maxDrive:0},{maxActive:2.5},{windows:[['bad','bad']]},{slotId:'missing'}])
     expect((await self({...register,...bad})).status).toBe(422);
   expect((await self(register)).status).toBe(204);
+  expect((await api(roster,{type:'assign',key:planned[1].key,memberId:'m'})).status).toBe(422);
   const commands='teams/a/commands';
   const key=planned[1].key;
   const snapshot='teams/a/snapshot?'+new URLSearchParams(key);

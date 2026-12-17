@@ -78,6 +78,11 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       }else if(action?.type==='assign'&&label(action.memberId)){
         const row=roster.registration(action.memberId,key.slotId);
         if(!row||members&&!members.has(action.memberId))return invalid;
+        if(row.carEntryId!==null&&row.carEntryId!==key.carEntryId){
+          const previous=load({...key,carEntryId:row.carEntryId});
+          if(!previous||previous.current.plan.stints.some(s=>
+            s.driverId===row.memberId||s.spotterId===row.memberId))return invalid;
+        }
         roster.save({...row,carEntryId:key.carEntryId});
         current.inputRevision=load(key)!.current.inputRevision;
       }else return invalid;
