@@ -1,4 +1,9 @@
 const labels={
+  askEarly:['Frühere Übernahme anfragen','Request earlier handover'],
+  pendingEarly:['Antwort ausstehend','Awaiting response'],
+  agreeEarly:['Einmalig zusagen','Accept once'],declineEarly:['Ablehnen','Decline'],
+  agreedEarly:['Zugesagt. Änderung separat übernehmen.','Accepted. Apply changes separately.'],
+  declinedEarly:['Abgelehnt. Bitte neu planen.','Declined. Revise the plan.'],
   staleLive:['Verbindung unterbrochen. Letzter Stand ist schreibgeschützt.','Disconnected. Last known data is read-only.'],
   nextLap:['Nächste Runde','Next lap'],secondLap:['Übernächste Runde','Lap after next'],
   announcePit:['Stopp ankündigen','Announce stop'],

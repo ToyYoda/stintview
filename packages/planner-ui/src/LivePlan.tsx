@@ -1,7 +1,8 @@
-import React,{useState} from 'react';
+import React,{useEffect,useState} from 'react';
 import {fairShare} from '@stintview/planner';
 import {editableStints,previewLive} from '../../planner/src/endurance/replan';
 import type {Actor,Action,Command,LiveChange,Reply,Snapshot} from '../../protocol/src/cloud';
+import {RequestCard} from './RequestCard';
 import {Timeline} from './Timeline';
 import type {Translate} from './words';
 
@@ -22,6 +23,12 @@ export function LivePlan(props:LiveProps){
   const [basis,hold]=useState('');
   const [history,save]=useState<LiveChange[][]>([]);
   const [busy,wait]=useState(false);
+  const [expired,expire]=useState<string[]>([]);
+  useEffect(()=>{
+    const timers=s.requests?.map(r=>setTimeout(()=>expire(ids=>[...ids,r.id]),Math.max(0,r.expires-s.serverMs)));
+    return ()=>timers?.forEach(clearTimeout);
+  },[s.requests,s.serverMs]);
+  const requests=s.requests?.filter(r=>!expired.includes(r.id));
   const r=s.race;
   if(!r)return null;
   const changes=history.at(-1)??[];
@@ -53,6 +60,12 @@ export function LivePlan(props:LiveProps){
     if(!timed&&row.driverId===next.driverId&&row.spotterId===next.spotterId)return [];
     return [<p key={row.id}>#{i+1} · {label(s,i,timed)} → {label(view,i,timed)}</p>];
   });
+  const blocked=s.requests?.some(request=>{
+    const i=view.plan.stints.findIndex(row=>row.id===request.stintId);
+    return rows[i]?.startMs===request.start&&rows[i]?.endMs===request.end&&
+      view.plan.stints[i]?.[request.role==='driver'?'driverId':'spotterId']===request.memberId&&
+      (!request.accepted||expired.includes(request.id));
+  });
   const mine=view.plan.stints.findIndex((v,i)=>i>=r.index&&[v.driverId,v.spotterId].includes(actor.memberId));
   const arrival=rows[mine]?.startMs;
   const editable=allowed(props)&&s.live;
@@ -83,6 +96,13 @@ export function LivePlan(props:LiveProps){
       {props.fairShare&&<p>{t('estimateShare')} · {drivers?.length&&total!==undefined?fairShare(total,drivers.length):t('unknown-laps')}</p>}
     </>}
     <fieldset disabled={busy}>
+      {editable&&requests?.map(request=><RequestCard key={request.id} request={request}
+        number={s.plan.stints.findIndex(row=>row.id===request.stintId)+1}
+        name={name(request.memberId)} clock={clock} t={t}
+        respond={request.memberId!==actor.memberId?undefined:async accepted=>{
+          wait(true);
+          try{await send(command(s,{type:'answer',requestId:request.id,accepted}))}finally{wait(false)}
+        }}/>)}
       <Timeline t={t} people={people.filter(p=>assigned.includes(p.id)).map(p=>({...p,name:name(p.id)}))} plan={view.plan}
         lockedUntil={editable&&!stale&&valid?current?.startMs??Infinity:Infinity}
         forecast={{starts:view.forecast.starts,stopsCharged:r.index,stints:rows.map(f=>({...f,source:'live',fuelSource:'live',
@@ -104,8 +124,12 @@ export function LivePlan(props:LiveProps){
         {!valid&&<p role="alert">{t('error')}</p>}
         {stale&&<p role="alert">{t('conflict')} <button disabled={!valid} onClick={()=>hold(revision(s))}>{t('reviewLive')}</button></p>}
         <button onClick={()=>save(history.slice(0,-1))}>{t('undo')}</button>
-        <button onClick={()=>save([])}>{t('discard')}</button>
         <button disabled={stale||!valid||!editable||!diffs.length} onClick={async()=>{
+          wait(true);
+          try{await send(command(s,{...action,type:'ask'}))}finally{wait(false)}
+        }}>{t('askEarly')}</button>
+        <button onClick={()=>save([])}>{t('discard')}</button>
+        <button disabled={blocked||stale||!valid||!editable||!diffs.length} onClick={async()=>{
           wait(true);
           try{if(!('error' in await send(command(s,action))))save([])}finally{wait(false)}
         }}>{t('applyLive')}</button>

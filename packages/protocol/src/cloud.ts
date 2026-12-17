@@ -46,7 +46,13 @@ export type RaceProgress={
 };
 export type LiveChange={id:string;driverId?:string|null;spotterId?:string|null;minutes?:number};
 export type Replan={type:'replan';forecastRevision:number;changes:LiveChange[]};
-export type Action = Replan | DutyAction | {type:'save';draft:Draft} | {type:'assign';memberId:string}
+export type Takeover={
+  id:string;memberId:string;sender:string;stintId:string;role:'driver'|'spotter';
+  previous:number;start:number;end:number;arrival:number;expires:number;
+  version:number;forecastRevision:number;inputRevision:number;accepted?:boolean;
+};
+export type Action = {type:'ask';forecastRevision:number;changes:LiveChange[]}
+  | {type:'answer';requestId:string;accepted:boolean} | Replan | DutyAction | {type:'save';draft:Draft} | {type:'assign';memberId:string}
   | {type:'bind';session:SessionRef|null} | {type:'race';event:RaceEvent;forecastRevision:number}
   | {type:'finalize';acceptWarnings:boolean} | {type:'undo'|'reopen'|'withdraw'};
 export type Command = {key:EntryKey;commandId:string;baseVersion:number;inputRevision:number;action:Action};
@@ -57,7 +63,9 @@ export type Snapshot = {
   training?:{memberId:string;track:number;car:number;pace?:number;litresPerLap?:number;samples?:number;at?:number}[];
   settings?:PlanSettings;undo?:Draft;finalized?:boolean;canActivate?:boolean;live?:boolean;
   detected?:SessionRef;sample?:RaceSample;race?:RaceProgress;
+  requests?:Takeover[];
+  exceptions?:Pick<Takeover,'memberId'|'stintId'|'role'|'start'|'end'>[];
   formerNames?:Record<string,string>;
   events:{seq:number;memberId:string;at:number;type:Action['type'];race?:RaceEvent}[];
 };
-export type Reply = Snapshot | {error:'conflict';current:Snapshot} | {error:'invalid'|'forbidden'};
+export type Reply = Snapshot | {error:'conflict';current:Snapshot} | {error:'invalid'|'forbidden'|'expired'};

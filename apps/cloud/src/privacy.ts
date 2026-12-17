@@ -109,6 +109,8 @@ export function forgetRecords(sql:RaceSql,id:string,erase:boolean,recheck?:()=>v
   sql.exec('DELETE FROM replies WHERE member=?',id);
   const anonymous='anonymous-'+crypto.randomUUID();
   function clean(s:Snapshot){
+    s.exceptions=s.exceptions?.filter(g=>g.memberId!==id);
+    s.requests=s.requests?.filter(r=>r.memberId!==id&&r.sender!==id);
     s.training=s.training?.filter(t=>t.memberId!==id);
     for(const settings of [s.settings,s.undo?.settings]){
       if(!settings)continue;

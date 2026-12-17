@@ -1,3 +1,4 @@
+import {fresh,exception,consent} from './requests';
 import {queue} from './outbox';
 import type {Actor,Command,EntryKey,Reply,Snapshot} from '../../../packages/protocol/src/cloud';
 import {previewLive} from '../../../packages/planner/src/endurance/replan';
@@ -34,6 +35,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     const saved=read<Snapshot>('SELECT payload FROM plans WHERE entry=?',id(key));
     const current:Snapshot={key:{teamId,eventId,slotId,carEntryId},version:0,seq:0,forecastRevision:0,
       source:null,updatedMs:0,plan:{stints:[]},forecast:{starts:[]},events:[],...saved,inputRevision,serverMs:now()};
+    if(current.requests)current.requests=current.requests.filter(r=>fresh(current,r));
     return {current,race};
   }
   async function snapshot(key:EntryKey):Promise<Snapshot>{
@@ -58,12 +60,14 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
   }
   function persist(current:Snapshot,memberId:string,type:Command['action']['type'],race?:RaceEvent){
     const entry=id(current.key);
-    if(!['race','bind','checkIn','heartbeat','checkOut'].includes(type))current.version++;
+    if(type==='withdraw')current.exceptions=current.exceptions?.filter(g=>g.memberId!==memberId);
+    if(!['ask','answer','race','bind','checkIn','heartbeat','checkOut'].includes(type))current.version++;
+    if(current.requests)current.requests=current.requests.filter(r=>fresh(current,r));
     if(current.race&&current.settings){
       const people=participants(current.key);
       current.race.conflicts=current.forecast.stints?.flatMap((f,i)=>{
         const stint=current.plan.stints[i]!;
-        return [stint.driverId,stint.spotterId].some(id=>!people.find(p=>p.memberId===id)
+        return [stint.driverId,stint.spotterId].some(id=>!current.exceptions?.some(g=>g.memberId===id&&g.stintId===stint.id&&g.start===f.startMs&&g.end===f.endMs)&&!people.find(p=>p.memberId===id)
           ?.windows.some(([a,b])=>a<=f.startMs&&b>=Math.min(f.endMs,current.race!.finishMs)))?[stint.id]:[];
       })??[];
     }
@@ -113,10 +117,19 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       const state=load(key);
       if(!state)return invalid;
       const {current,race}=state;
-      if(current.version!==baseVersion||current.inputRevision!==inputRevision)return {error:'conflict',current};
+      if(action?.type!=='answer'&&(current.version!==baseVersion||current.inputRevision!==inputRevision))
+        return {error:'conflict',current};
       let event:RaceEvent|undefined;
-      if(current.race?.finished&&action?.type!=='correction')return invalid;
-      if(guest||['spotter','release','correction'].includes(action?.type)){
+      if(action?.type==='answer'){
+        const request=current.requests?.find(r=>r.id===action.requestId);
+        if(!request||request.accepted!==undefined||request.version!==baseVersion)return {error:'expired'};
+        if(request.memberId!==actor.memberId)return {error:'forbidden'};
+        if(typeof action.accepted!=='boolean')return invalid;
+        if(current.inputRevision!==inputRevision)return {error:'expired'};
+        request.accepted=action.accepted;
+      }
+      else if(current.race?.finished&&action?.type!=='correction')return invalid;
+      else if(guest||['spotter','release','correction'].includes(action?.type)){
         event=dutyEvent(current,action,actor,participants(key,members).map(p=>p.memberId));
         if(!event)return invalid;
       }else if(action?.type==='bind'){
@@ -135,8 +148,8 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         if(Object.keys(event).some(k=>!['type','at',...fields].includes(k)))return invalid;
         if(event.type==='exit'&&event.reason&&!['driveThrough','penalty','repair','uncertain'].includes(event.reason))return invalid;
         if(!applyEvent(current,event))return invalid;
-      }else if(action?.type==='replan'){
-        const next=previewLive(current,action);
+      }else if(action?.type==='replan'||action?.type==='ask'){
+        const next=previewLive(current,{...action,type:'replan'});
         if('error' in next)return next;
         const people=participants(key,members);
         const input=planningInput(race,people,current.training??[],current.settings!);
@@ -146,9 +159,25 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         input.actual=Object.fromEntries(rows.map(row=>[row.id,row]));
         const future=new Set(rows.slice(current.race!.index+1).map(row=>row.id));
         const activePlan={stints:next.plan.stints.slice(0,rows.length)};
-        if(validate(activePlan,input).some(v=>v.stintId&&future.has(v.stintId)&&
-          !['open-driver','open-spotter'].includes(v.code)))return invalid;
-        Object.assign(current,next);
+        const ask=action.type==='ask';
+        let requested=false;
+        next.exceptions=[];
+        for(const v of validate(activePlan,input)){
+          if(!v.stintId||!future.has(v.stintId)||['open-driver','open-spotter'].includes(v.code))continue;
+          if(v.code!=='unavailable'||!v.memberId)return invalid;
+          const granted=current.exceptions?.find(g=>g.memberId===v.memberId&&g.stintId===v.stintId&&
+            rows.some((row,i)=>row.id===g.stintId&&row.startMs===g.start&&row.endMs===g.end&&
+              activePlan.stints[i]![g.role==='driver'?'driverId':'spotterId']===g.memberId));
+          if(granted){next.exceptions.push(granted);continue}
+          const need=exception(current,next,v.memberId,v.stintId,people.find(p=>p.memberId===v.memberId)?.windows??[]);
+          if(!need)return invalid;
+          if(ask&&consent(current,need,actor.memberId,false))continue;
+          if(!consent(current,need,actor.memberId,ask))return invalid;
+          if(!ask)next.exceptions.push({memberId:need.memberId,stintId:need.stintId,role:need.role,start:need.start,end:need.end});
+          requested=true;
+        }
+        if(ask&&!requested)return invalid;
+        if(!ask)Object.assign(current,next);
       }else if(action?.type==='withdraw'){
         if(!mine||mine.carEntryId!==key.carEntryId)return invalid;
         roster.save({...mine,windows:[]});
@@ -207,5 +236,14 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       actor:{teamId:actor.teamId,role:actor.role,memberId:actor.memberId},
       people:[...ids].map(id=>({id,name:roster.profile(id).displayName}))};
   }
-  return {dispatch,snapshot,recheck,telemetry,active,desktop};
+  async function answer(actor:Actor,requestId:string,version:number,accepted:boolean):Promise<Reply>{
+    for(const row of sql.exec('SELECT payload FROM plans')){
+      const s:Snapshot=JSON.parse(row.payload);
+      if(s.key.teamId===actor.teamId&&s.requests?.some(r=>r.id===requestId))
+        return dispatch(actor,{key:s.key,commandId:crypto.randomUUID(),inputRevision:s.inputRevision,
+          baseVersion:version,action:{type:'answer',requestId,accepted}});
+    }
+    return {error:'expired'};
+  }
+  return {answer,dispatch,snapshot,recheck,telemetry,active,desktop};
 }

@@ -182,7 +182,7 @@ export class TeamObject {
     if(req.headers.has('authorization')){
       const key=api.active()?.key;
       if(!key||key.slotId!==cmd?.key?.slotId||key.carEntryId!==cmd.key.carEntryId||key.eventId!==cmd.key.eventId||
-        !['replan','race','checkIn','heartbeat','checkOut','spotter','release','correction'].includes(cmd.action?.type))
+        !['ask','answer','replan','race','checkIn','heartbeat','checkOut','spotter','release','correction'].includes(cmd.action?.type))
         return new Response(null,{status:403});
     }
     const {results}=await env.DB.prepare('SELECT memberId FROM members WHERE teamId=?')
@@ -191,7 +191,7 @@ export class TeamObject {
       .bind(actor.teamId).all<import('../../../packages/planner/src/endurance/draft').Training>();
     const reply=await api.dispatch(actor,cmd,new Set(results.map(m=>m.memberId)),stats.results);
     if(!('error' in reply))await this.arm();
-    const status='error' in reply?({conflict:409,invalid:422,forbidden:403})[reply.error]:200;
+    const status='error' in reply?({conflict:409,expired:422,invalid:422,forbidden:403})[reply.error]:200;
     return Response.json(reply,{status,headers});
   }
 
