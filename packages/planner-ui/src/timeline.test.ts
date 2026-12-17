@@ -1,0 +1,27 @@
+import {test,expect} from 'vitest';
+import {assignRole,widthRatio} from './Timeline';
+import {forecast,planningInput,fillGaps,validate} from '@stintview/planner';
+import {withdraw} from '../../../apps/cloud/src/plan-actions';
+
+test('stableDrag',()=>{
+  const before={stints:['a','b'].map((id,i)=>({id,driverId:'x',spotterId:'y',from:i+1,to:i+2}))};
+  const afterDrop=assignRole(before,'b','driver','y');
+  expect(widthRatio(57,63)).toBeCloseTo(57/63);
+  expect(afterDrop.stints[1]).toMatchObject({id:before.stints[1]!.id,driverId:'y',spotterId:'x'});
+  const afterWithdrawal=withdraw(before,'x',0,false);
+  expect(afterWithdrawal.canActivate).toBe(false);
+  expect(afterWithdrawal.plan).toEqual(before);
+  expect(withdraw(before,'x',1,true).plan.stints.map(s=>s.driverId)).toEqual(['x',null]);
+});
+
+test('fallback gaps, matching training and manual pace change downstream starts',()=>{
+  const input=planningInput({startMs:0,durationSec:7200,rules:{fairShare:true}},
+    [{memberId:'x'},{memberId:'y'}],
+    [{memberId:'x',track:3,car:1,pace:80,litresPerLap:3},{memberId:'x',track:2,car:1,pace:90,litresPerLap:3}],
+    {track:2,car:1,usableLitres:90,reserve:0,pitSeconds:60,manualMinutes:60,drivers:[{memberId:'y',pace:100}]});
+  const gaps=fillGaps({stints:[]},input);
+  expect(validate(gaps,input)).toContainEqual({code:'open-spotter',stintId:'stint-1'});
+  const x=assignRole(gaps,'stint-1','driver','x');
+  expect(forecast(x,input).starts[1]).toBe(2700000);
+  expect(forecast(assignRole(x,'stint-1','driver','y'),input).starts[1]).toBe(3000000);
+});

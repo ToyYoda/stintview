@@ -37,7 +37,7 @@ export function entries(sql: RaceSql) {
     all:()=>read<Registration>('SELECT payload FROM registrations')};
 }
 
-export async function rosterRequest(req:Request,env:MemberEnv,sql:RaceSql) {
+export async function rosterRequest(req:Request,env:MemberEnv,sql:RaceSql,changed?:(memberId:string,slotId:string)=>void) {
   const actor = await authenticate(req,env);
   if (!actor) return new Response(null,{status:403});
   races(env,sql);
@@ -70,6 +70,7 @@ export async function rosterRequest(req:Request,env:MemberEnv,sql:RaceSql) {
       const previous = store.registration(memberId,slotId);
       store.save({slotId,memberId,maxDrive,maxActive,spotterOnly,carEntryId:previous?.carEntryId ?? null,
         windows:mergeWindows(windows.map(w=>parseWindow(w,zone)))});
+      changed?.(memberId,slotId);
     } else return invalid();
   } catch (error) {
     if (error instanceof Response) return error;

@@ -19,12 +19,20 @@ export type CloudControl =
 
 export type EntryKey = {teamId:string;eventId:string;slotId:string;carEntryId:string};
 export type CloudStint = {id:string;driverId:string|null;spotterId:string|null;from:number;to:number};
-export type Action = {type:'confirm';plan:CloudStint[]} | {type:'assign';memberId:string};
+export type PlanSettings={
+  track:number;car:number;usableLitres:number;reserve:number;manualMinutes:number;pitSeconds:number;
+  registered?:string[];drivers:{memberId:string;pace?:number;litresPerLap?:number}[];
+};
+export type Draft={settings:PlanSettings;stints:Pick<CloudStint,'id'|'driverId'|'spotterId'>[]};
+export type Action = {type:'save';draft:Draft} | {type:'assign';memberId:string}
+  | {type:'finalize';acceptWarnings:boolean} | {type:'undo'|'reopen'|'withdraw'};
 export type Command = {key:EntryKey;commandId:string;baseVersion:number;inputRevision:number;action:Action};
 export type Snapshot = {
   key:EntryKey;version:number;inputRevision:number;forecastRevision:number;seq:number;
   serverMs:number;source:string|null;updatedMs:number;
-  plan:{stints:CloudStint[]};forecast:{starts:number[]};
+  plan:{stints:CloudStint[]};forecast:{starts:number[];stints?:{id:string;startMs:number;endMs:number;source:string;laps:number}[]};
+  training?:{memberId:string;track:number;car:number;pace?:number;litresPerLap?:number;samples?:number;at?:number}[];
+  settings?:PlanSettings;undo?:Draft;finalized?:boolean;canActivate?:boolean;live?:boolean;
   events:{seq:number;memberId:string;at:number;type:Action['type']}[];
 };
 export type Reply = Snapshot | {error:'conflict';current:Snapshot} | {error:'invalid'|'forbidden'};

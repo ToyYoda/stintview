@@ -2,6 +2,7 @@
 import {expect,test,vi} from 'vitest';
 import {act,createElement} from 'react';
 import {createRoot} from 'react-dom/client';
+import {PlanPage} from './PlanPage';
 import {Calendar} from './Calendar';
 import {words} from './i18n';
 import {request,type Roster} from './api';
@@ -24,6 +25,8 @@ test('mobileSignUp',async()=>{
       roster.registrations=[{...body,memberId:'m',windows:body.windows.map((w:string[])=>w.map(Date.parse))}];
       return new Response(null,{status:204});
     }
+    if(url.includes('/snapshot?'))return Response.json({key,plan:{stints:[]},version:0,inputRevision:0});
+    if(url.endsWith('/training'))return Response.json([]);
     return Response.json(url.endsWith('/catalog')?[race]:url.endsWith('/races')?[{race,key}]:roster);
   }));
   const el=document.body.appendChild(document.createElement('div'));
@@ -89,5 +92,23 @@ test('both instances of 02:30 are selectable in Berlin',async()=>{
   });
   expect(set).toHaveBeenCalledWith('2026-10-25T02:30+01:00');
   act(()=>root.unmount());
+  vi.unstubAllGlobals();
+});
+
+test('manual duration shows unknown laps and localized rest',async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  document.documentElement.lang='de';
+  const key={teamId:'a',carEntryId:'first',slotId:'s',eventId:'e'};
+  const rootNode=document.createElement('div');
+  const root=createRoot(rootNode);
+  const props={entry:{key,race:{startMs:0,durationSec:3600,rules:{fairShare:true}}},
+    roster:{role:'chief',members:[],registrations:['d','s','r'].map(memberId=>({
+      memberId,slotId:'s',carEntryId:'first',windows:[[-1200000,3600000]]}))},
+    snapshots:[],training:[],t:words('de'),current:{key,version:1,
+      plan:{stints:[{id:'one',driverId:'d',spotterId:'s'}]}}} as unknown as Parameters<typeof PlanPage>[0];
+  await act(async()=>root.render(createElement(PlanPage,props)));
+  expect(rootNode.textContent).toContain('Pflicht — · Geplant — · Noch nötig —');
+  expect(rootNode.textContent).toContain('Längste Ruhe 1,0 h');
+  await act(async()=>root.unmount());
   vi.unstubAllGlobals();
 });

@@ -17,7 +17,7 @@ test('calendarFilter', async ({onTestFinished}) => {
     durableObjects:{TEAMS:{className:'TeamObject',useSQLite:true}}});
   onTestFinished(async () => {await mf.dispose();rmSync(dir,{recursive:true,maxRetries:3})});
   const db = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup','0005_catalog']) {
+  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup','0005_catalog','0006_training']) {
     const sql = readFileSync(new URL('../migrations/' + migration + '.sql',import.meta.url),'utf8');
     for (const statement of sql.split(';').filter(s=>s.trim())) await db.prepare(statement).run();
   }
@@ -96,6 +96,30 @@ test('calendarFilter', async ({onTestFinished}) => {
     carEntryId:assignment.key.carEntryId,windows:[register.windows[0]!.map(Date.parse)]}]);
   expect((await self({...register,windows:[]})).status).toBe(204);
   expect(await (await api(roster)).json()).toMatchObject({registrations:[{windows:[],carEntryId:assignment.key.carEntryId}]});
+  const full={...register,windows:[['2026-01-31T23:30+01:00','2026-02-01T08:30+01:00']]};
+  expect((await self(full)).status).toBe(204);
+  expect((await api(roster,full)).status).toBe(204);
+  const post=async(action:unknown,session='u')=>{
+    const current=await (await api(snapshot)).json() as any;
+    return api(commands,{key,action,baseVersion:current.version,inputRevision:current.inputRevision,
+      commandId:crypto.randomUUID()},session);
+  };
+  expect((await post({type:'assign',memberId:'c'},'admin')).status).toBe(200);
+  const settings={track:0,car:0,usableLitres:100,reserve:0,manualMinutes:360,pitSeconds:0,drivers:[]};
+  const save=(driverId:string|null)=>post({type:'save',draft:{settings,stints:[{id:'one',driverId,spotterId:'c'}]}});
+  const finalize={type:'finalize',acceptWarnings:true};
+  expect((await save(null)).status).toBe(200);
+  expect((await post(finalize)).status).toBe(422);
+  expect((await save('m')).status).toBe(200);
+  expect(await (await post({type:'undo'})).json()).toMatchObject({plan:{stints:[{driverId:null}]}});
+  expect((await save('m')).status).toBe(200);
+  expect((await post({...finalize,acceptWarnings:false})).status).toBe(422);
+  expect(await (await post(finalize)).json()).toMatchObject({canActivate:true});
+  expect((await save(null)).status).toBe(422);
+  expect((await self({...register,windows:[]})).status).toBe(204);
+  expect(await (await api(snapshot)).json()).toMatchObject({canActivate:false,finalized:true,plan:{stints:[{driverId:'m'}]}});
+  expect((await post({type:'reopen'})).status).toBe(200);
+  expect((await save('m')).status).toBe(422);
   expect(planned[0].race.startMs).toBe(base.startMs);
   expect(planned[0].correction.startMs).toBe(changed.startMs);
   const reordered = {...rows[0],rules:{fuel:100,drivers:{max:6,min:2}}};

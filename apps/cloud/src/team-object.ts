@@ -122,6 +122,14 @@ export class TeamObject {
     socket.close(4003,'revoked');
   }
 
+  private plans(){
+    return commands(this.state.storage as unknown as TeamStorage,()=>this.now(),s=>{
+      for(const socket of this.state.getWebSockets('planner') as Socket[]){
+        try{socket.send(new TextEncoder().encode(JSON.stringify({key:s.key,seq:s.seq})))}catch{/* reconnect loads a snapshot */}
+      }
+    });
+  }
+
   private async planner(req:Request) {
     const env=this.env!;
     const actor=await authenticate(req,env);
@@ -129,11 +137,7 @@ export class TeamObject {
     const url=new URL(req.url);
     const storage=this.state.storage as unknown as TeamStorage;
     races(env,storage.sql);
-    const api=commands(storage,()=>this.now(),s=>{
-      for(const socket of this.state.getWebSockets('planner') as Socket[]){
-        try{socket.send(new TextEncoder().encode(JSON.stringify({key:s.key,seq:s.seq})))}catch{/* reconnect loads a snapshot */}
-      }
-    });
+    const api=this.plans();
     if(req.method==='GET'&&url.pathname.endsWith('/stream')){
       if(req.headers.get('origin')!==env.ORIGIN||req.headers.get('upgrade')!=='websocket')
         return new Response(null,{status:403});
@@ -153,7 +157,9 @@ export class TeamObject {
     const cmd=await req.json().catch(()=>null) as Command;
     const {results}=await env.DB.prepare('SELECT memberId FROM members WHERE teamId=?')
       .bind(actor.teamId).all<{memberId:string}>();
-    const reply=await api.dispatch(actor,cmd,new Set(results.map(m=>m.memberId)));
+    const stats=cmd?.action?.type==='assign'?{results:[]}:await env.DB.prepare('SELECT training.* FROM training JOIN members USING(memberId) WHERE teamId=?')
+      .bind(actor.teamId).all<import('../../../packages/planner/src/endurance/draft').Training>();
+    const reply=await api.dispatch(actor,cmd,new Set(results.map(m=>m.memberId)),stats.results);
     const status='error' in reply?({conflict:409,invalid:422,forbidden:403})[reply.error]:200;
     return Response.json(reply,{status,headers});
   }
@@ -165,7 +171,7 @@ export class TeamObject {
        (!path.endsWith('/stream')||new URL(req.url).searchParams.has('planner')))
       return this.state.blockConcurrencyWhile!(()=>this.planner(req));
     if (/^\/api\/v1\/teams\/[^/]+\/roster$/.test(path))
-      return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!));
+      return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!,this.plans().recheck));
     if (/^\/api\/v1\/teams\/[^/]+\/races$/.test(path))
       return this.state.blockConcurrencyWhile!(() => raceRequest(req,this.env!,this.state.storage!.sql!));
     if (req.method === 'GET' && this.env?.PILOT_TEAM_ID && path === '/api/v1/teams/' + this.env.PILOT_TEAM_ID + '/stream')
@@ -190,7 +196,10 @@ export class TeamObject {
     const id = await req.text();
     if (!id) return new Response(null, {status:400});
     const revoke = async () => {
-      if (path === '/revoke' && this.state.storage?.sql) entries(this.state.storage.sql).forget(id);
+      if (path === '/revoke' && this.state.storage?.sql) {
+        entries(this.state.storage.sql).forget(id);
+        this.plans().recheck(id);
+      }
       if (path === '/device')
         await this.env!.DB.prepare('DELETE FROM devices WHERE deviceId=?').bind(id).run();
       for (const socket of this.state.getWebSockets(path === '/device' ? 'device:' + id : id) as Socket[]) {

@@ -1,0 +1,9 @@
+{
+  "name":"@stintview/planner-ui",
+  "private":true,
+  "type":"module",
+  "exports":"./src/index.ts",
+  "scripts":{"typecheck":"tsc -p ."},
+  "dependencies":{"@stintview/planner":"workspace:*","react":"^18.3.1"},
+  "devDependencies":{"@types/react":"^18.3.12"}
+}

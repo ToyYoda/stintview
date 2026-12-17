@@ -8,3 +8,4 @@ export * from './endurance/types.ts';
 export * from './endurance/forecast.ts';
 export * from './endurance/rules.ts';
 export * from './endurance/solve.ts';
+export * from './endurance/draft.ts';

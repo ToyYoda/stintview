@@ -1,5 +1,8 @@
-import type {Actor,CloudStint,Command,EntryKey,Reply,Snapshot} from '../../../packages/protocol/src/cloud';
-import {covers,hasForeignDuty,type ServiceBlock} from '../../../packages/planner/src/endurance/availability';
+import type {Actor,Command,EntryKey,Reply,Snapshot} from '../../../packages/protocol/src/cloud';
+import {applyPlan,withdraw} from './plan-actions';
+import {planningInput,type Training} from '../../../packages/planner/src/endurance/draft';
+import {validate} from '../../../packages/planner/src/endurance/rules';
+import type {ServiceBlock} from '../../../packages/planner/src/endurance/availability';
 import {hash} from './auth';
 import {entries} from './entries';
 import type {TeamStorage} from './team-schema';
@@ -32,38 +35,58 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     if(!state)throw new Response(null,{status:422});
     return state.current;
   }
-  function validate(key:EntryKey,plan:CloudStint[],start:number,end:number,members?:ReadonlySet<string>) {
-    if(!Array.isArray(plan)||plan.length>512)return false;
+  function duties(key:EntryKey){
     const booked:ServiceBlock[]=[];
     for(const row of sql.exec('SELECT payload FROM plans WHERE entry<>?',id(key))){
       const other:Snapshot=JSON.parse(row.payload);
       for(const s of other.plan.stints)for(const memberId of [s.driverId,s.spotterId])
         if(memberId)booked.push({key:other.key,memberId,interval:[s.from,s.to]});
     }
-    const ids=new Set<string>();
-    for(const s of plan){
-      if(!label(s?.id)||ids.has(s.id)||!Number.isSafeInteger(s.from)||!Number.isSafeInteger(s.to)||
-         s.from<start||s.to<=s.from||s.to>end||s.driverId!==null&&s.driverId===s.spotterId)return false;
-      ids.add(s.id);
-      start=s.to;
-      for(const memberId of [s.driverId,s.spotterId]){
-        if(memberId===null)continue;
-        if(!label(memberId)||members&&!members.has(memberId))return false;
-        const row=roster.registration(memberId,key.slotId);
-        if(!row||row.carEntryId!==key.carEntryId||row.spotterOnly&&memberId===s.driverId||
-          !covers(row.windows,s.from,s.to)||hasForeignDuty({key,memberId,interval:[s.from,s.to]},booked))return false;
-      }
-    }
-    return true;
+    return booked;
   }
-  async function dispatch(actor:Actor,command:Command,members?:ReadonlySet<string>):Promise<Reply>{
-    if(actor.role!=='chief'||actor.teamId!==command?.key?.teamId)return {error:'forbidden'};
+  function persist(current:Snapshot,memberId:string,type:Command['action']['type']){
+    const entry=id(current.key);
+    current.version++;
+    current.updatedMs=current.serverMs;
+    current.events.push({seq:++current.seq,memberId,at:current.serverMs,type});
+    sql.exec('INSERT OR REPLACE INTO plans VALUES (?,?)',entry,JSON.stringify(current));
+    sql.exec('DELETE FROM outbox WHERE id=?',entry);
+    if(current.finalized&&current.canActivate||current.live)
+      sql.exec('INSERT INTO outbox VALUES (?,?)',entry,JSON.stringify({key:current.key,version:current.version,type:'test'}));
+  }
+  function participants(key:EntryKey,members?:ReadonlySet<string>){
+    return roster.all().filter(p=>p.slotId===key.slotId&&p.carEntryId===key.carEntryId&&(!members||members.has(p.memberId)));
+  }
+  // Registration writes, including administrative removal, invalidate only impacted duties.
+  function recheck(memberId:string,slotId?:string){
+    for(const row of [...sql.exec('SELECT payload FROM plans')]){
+      const {key}=JSON.parse(row.payload) as Snapshot;
+      if(slotId&&slotId!==key.slotId)continue;
+      const state=load(key);
+      if(!state)continue;
+      const {current,race}=state;
+      if(!current.settings||!current.finalized&&!current.live)continue;
+      const people=participants(key);
+      const input=planningInput(race,people,[],current.settings);
+      input.actual=Object.fromEntries(current.plan.stints.map(s=>[s.id,{startMs:s.from,endMs:s.to,laps:0}]));
+      const affected=new Set(validate(current.plan,input).filter(v=>v.memberId===memberId&&v.stintId).map(v=>v.stintId!));
+      if(!affected.size)continue;
+      Object.assign(current,withdraw(current.plan,memberId,current.serverMs,!!current.live,affected));
+      persist(current,memberId,'withdraw');
+      broadcast(current);
+    }
+  }
+  async function dispatch(actor:Actor,command:Command,members?:ReadonlySet<string>,training:Training[]=[]):Promise<Reply>{
+    if(members&&!members.has(actor.memberId)||actor.teamId!==command?.key?.teamId)return {error:'forbidden'};
     const {key,commandId,baseVersion,inputRevision,action}=command;
     if(!label(commandId)||!Number.isSafeInteger(baseVersion)||baseVersion<0||
        !Number.isSafeInteger(inputRevision)||inputRevision<0)return invalid;
+    if(![key.eventId,key.slotId,key.carEntryId,key.teamId].every(label))return invalid;
     const digest=await hash(JSON.stringify(command));
     let committed:Snapshot|undefined;
     const reply=storage.transactionSync<Reply>(()=>{
+      const mine=roster.registration(actor.memberId,key.slotId);
+      if(actor.role!=='chief'&&(action?.type==='assign'||mine?.carEntryId!==key.carEntryId))return {error:'forbidden'};
       const entry=id(key);
       const params=[entry,actor.memberId,commandId];
       const cached=read<{digest:string;reply:Snapshot}>('SELECT payload FROM replies WHERE entry=? AND member=? AND id=?',...params);
@@ -72,33 +95,29 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       if(!state)return invalid;
       const {current,race}=state;
       if(current.version!==baseVersion||current.inputRevision!==inputRevision)return {error:'conflict',current};
-      if(action?.type==='confirm'){
-        if(!validate(key,action.plan,race.startMs,race.startMs+race.durationSec*1000,members))return invalid;
-        current.plan.stints=action.plan.map(({id,driverId,spotterId,from,to})=>({id,driverId,spotterId,from,to}));
+      if(action?.type==='withdraw'){
+        if(!mine||mine.carEntryId!==key.carEntryId)return invalid;
+        roster.save({...mine,windows:[]});
+        current.inputRevision=load(key)!.current.inputRevision;
+        Object.assign(current,withdraw(current.plan,mine.memberId,current.serverMs,!!current.live));
       }else if(action?.type==='assign'&&label(action.memberId)){
         const row=roster.registration(action.memberId,key.slotId);
-        if(!row||members&&!members.has(action.memberId))return invalid;
+        if(current.finalized||current.live||!row||members&&!members.has(action.memberId))return invalid;
         if(row.carEntryId!==null&&row.carEntryId!==key.carEntryId){
           const previous=load({...key,carEntryId:row.carEntryId});
-          if(!previous||previous.current.plan.stints.some(s=>
+          if(!previous||previous.current.finalized||previous.current.plan.stints.some(s=>
             s.driverId===row.memberId||s.spotterId===row.memberId))return invalid;
         }
         roster.save({...row,carEntryId:key.carEntryId});
         current.inputRevision=load(key)!.current.inputRevision;
-      }else return invalid;
-      current.version++;
-      current.updatedMs=current.serverMs;
-      current.events.push({seq:++current.seq,memberId:actor.memberId,at:current.serverMs,type:action.type});
-      sql.exec('INSERT OR REPLACE INTO plans VALUES (?,?)',entry,JSON.stringify(current));
+      }else if(!action||!applyPlan(current,action,race,participants(key,members),training,duties(key)))return invalid;
+      persist(current,actor.memberId,action.type);
       sql.exec('INSERT INTO replies VALUES (?,?,?,?)',...params,JSON.stringify({digest,reply:current}));
-      if(action.type==='confirm'&&current.plan.stints.length)
-        sql.exec('INSERT INTO outbox VALUES (?,?)',JSON.stringify([entry,current.version]),
-          JSON.stringify({key:current.key,version:current.version,type:'test'}));
       committed=current;
       return current;
     });
     if(committed)broadcast(committed);
     return reply;
   }
-  return {dispatch,snapshot};
+  return {dispatch,snapshot,recheck};
 }

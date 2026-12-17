@@ -4,7 +4,10 @@ import {snapshot,loadCalendar,request,teamPath,type Published,type Race,type Ros
 import {Availability,LimitFields} from './Availability';
 import type {Translate} from './i18n';
 
-type Data={checked:number;snapshots:Snapshot[];catalog:Published[];races:Race[];roster:Roster};
+import {PlanPage} from './PlanPage';
+import type {Training} from '@stintview/planner';
+
+type Data={training:Training[];checked:number;snapshots:Snapshot[];catalog:Published[];races:Race[];roster:Roster};
 const describe=(race:Published)=>new Date(race.startMs).toLocaleString(document.documentElement.lang||'de',
   {dateStyle:'medium',timeStyle:'long'})+' · '+race.seriesId+' · '+race.layout;
 
@@ -28,8 +31,9 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
     const [catalog,races]=await Promise.all([loadCalendar(),request<Race[]>(base+'/races')]);
     const snapshots=await Promise.all(races.map(r=>snapshot(r.key)));
     const roster=await request<Roster>(base+'/roster');
+    const training=await request<Training[]>(base+'/training');
     if(token!==generation.current)return;
-    setData({catalog,races,roster,snapshots,checked:Date.now()});
+    setData({training,catalog,races,roster,snapshots,checked:Date.now()});
     setOffline(!navigator.onLine);
   }
   function failed(error:unknown){
@@ -70,6 +74,7 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
   const entry=cars[0];
   const registrations=roster.registrations.filter(r=>r.slotId===slotId);
   const mine=registrations.find(r=>r.memberId===roster.memberId);
+  const carName=(id:string)=>id==='first'?t('first'):id;
   const current=(car:Race)=>data.snapshots[races.indexOf(car)]!;
   return <fieldset disabled={busy||offline}>
     {offline&&<p role="alert">{t('offline')} {Math.max(0,Math.floor((now-data.checked)/60000))} {t('minutes')}</p>}
@@ -120,16 +125,18 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
         <Availability key={JSON.stringify([slotId,mine??roster.profile])} t={t} entry={entry} profile={roster.profile}
           registration={mine} run={run}/>
         <p role="status">{message}</p>
-        <section><h2>{t('roster')} · {cars.map(c=>c.key.carEntryId+' · '+t('version')+' '+current(c).version).join(' / ')}</h2>
+        <section><h2>{t('roster')} · {cars.map(c=>carName(c.key.carEntryId)+' · '+t('version')+' '+current(c).version).join(' / ')}</h2>
           {registrations.map(r=><div key={r.memberId} className="row">
             <strong>{roster.members.find(m=>m.memberId===r.memberId)?.displayName||r.memberId}</strong>
             {r.spotterOnly&&t('spot')}
             {!r.windows.length&&'—'}
-            {r.carEntryId||t('open')}
+            {r.carEntryId?carName(r.carEntryId):t('open')}
             {chief&&cars.filter(c=>c.key.carEntryId!==r.carEntryId).map(c=>
-              <button key={c.key.carEntryId} onClick={()=>run(async()=>{await dispatch(current(c),{type:'assign',memberId:r.memberId})})}>{t('assign')} · {c.key.carEntryId}</button>)}
+              <button key={c.key.carEntryId} onClick={()=>run(async()=>{await dispatch(current(c),{type:'assign',memberId:r.memberId})})}>{t('assign')} · {carName(c.key.carEntryId)}</button>)}
           </div>)}
         </section>
+        {cars.map(c=><PlanPage key={JSON.stringify([c.key,current(c).version,current(c).inputRevision])}
+          t={t} current={current(c)} snapshots={data.snapshots} entry={c} training={data.training} roster={roster} run={run}/>)}
       </>}
     </>}
     {!entry&&<p role="status">{message}</p>}

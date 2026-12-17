@@ -1,0 +1,13 @@
+.sv-axis{display:flex;overflow:auto;background:#111319;margin:18px 0;scroll-padding-left:110px}
+.sv-axis>div{min-width:0}
+.sv-axis strong,.sv-axis span,.sv-axis button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;padding:9px 5px}
+.sv-axis strong{height:60px;font-size:13px;border-bottom:2px solid #e2293d}
+.sv-axis span,.sv-axis button{height:46px;width:100%;border:1px solid #343946;border-radius:0;background:#191c23}
+.sv-axis .sv-names{position:sticky;left:0;flex:0 0 106px;background:#1b1d24;z-index:1}
+.sv-axis .driver{background:#ce1d31}
+.sv-axis .spotter{background:#20559e}
+.sv-axis button:disabled{opacity:1;cursor:default}
+.sv-axis button:focus-visible{outline:2px solid white;outline-offset:-3px}
+.sv-axis button[draggable=true]{cursor:grab}
+.sv-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.sv-settings label{margin:0}
