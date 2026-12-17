@@ -56,6 +56,16 @@ Die Desktop-Kopplung verwendet zwei getrennte Werte. Nur der Bestätigungscode g
 
 Vor einem echten Pilot müssen Datenfristen und organisatorischer Zugriff geklärt sein. Ein persönlicher Export und ein Team-Export haben unterschiedliche Inhalte. Eine Kontolöschung darf nicht mit dem Entkoppeln eines Geräts verwechselt werden. Für die Tests ausschließlich künstliche Konten verwenden.
 
+### Stintlänge und Mindestrunden prüfen
+
+Bei 100 Litern nutzbarem Tankinhalt, einem Liter Reserve und 3,4 Litern je Runde reichen 99 Liter für 29 volle Runden. Mit einer Rundenzeit von 2:21,350 ergibt das **1:08:19,150** reine Fahrzeit. Die Prognose berücksichtigt zusätzlich die eingestellten Verluste für Boxengasse, Service sowie Ein- und Ausfahrt. Nach dem Zieleinlauf fällt kein weiterer Stopp an.
+
+Für Rennen mit der vereinbarten Fair-Share-Regel teilst du die geschätzten Teamrunden durch die Zahl der bei iRacing gemeldeten Fahrer und anschließend durch vier. Runde erst das Ergebnis auf. Bei zwei Fahrern sind für 100 und 104 Teamrunden jeweils 13 Runden pro Fahrer nötig. Steigt die Prognose auf 105 Runden, werden es 14. Eine gemeldete Reserve zählt mit, reine Spotter ohne Fahrermeldung zählen nicht mit.
+
+### Trainingsdaten im geschlossenen Test
+
+Standardmäßig bleiben Trainingswerte lokal. Für den technischen Test kann der Gerätebetreiber im isolierten Testprofil zwei Umgebungsvariablen setzen. `STINTVIEW_TRAINING_TEAM` muss der ID des ausgewählten Cloud-Teams entsprechen. `STINTVIEW_TRAINING_SINCE` gibt den Freigabezeitpunkt als Millisekunden seit dem 1. Januar 1970 UTC an. Nur neuere geeignete Trainingsrunden dürfen in die Zusammenfassung eingehen. Das schließt lokal importierte Runden ein. Verwende dafür ausschließlich synthetische Testdaten. Zum Beenden der Freigabe entferne die Variablen vor dem nächsten Start. Bereits übertragene Daten werden dadurch nicht gelöscht.
+
 ### Getrennte Testumgebung
 
 Im lokalen Testprofil darf `STINTVIEW_CLOUD_ORIGIN` bei gesetztem `STINTVIEW_HOME` auf eine eigene HTTPS-Testumgebung zeigen. Jede Adresse verwendet einen eigenen Geräteschlüssel. Standard ist `http://localhost:8797`. Für die schreibgeschützte Vorschau die Adresse nicht umstellen. Ohne aktiviertes Cloud-Team verwendet der Desktop weiterhin die lokalen Einstellungen.

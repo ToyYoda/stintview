@@ -2,6 +2,14 @@
 
 ## A32 · Abnahme vor dem Pilotbetrieb
 
+**Stintlänge und Pflicht**
+
+Lokaler Browserdurchlauf mit sechs fiktiven Teammitgliedern, Miniflare und Spa über 24 Stunden. Je Fahrer 101 s und 2,6 l eintragen, alle sechs als gemeldet markieren. Bei 100 l Tank, ohne Reserve und 75 s Boxenverlust Plan erzeugen und speichern. Fahrer per Drag ändern und verwerfen. Finalisieren und in zweiter Ansicht bei 360 px Breite öffnen. Im Test zeigten beide Ansichten Version 8, 35 Pflichtrunden und gesperrte Bearbeitung. Das ist ein synthetischer Test ohne Discord und ohne Live-Telemetrie.
+
+- Tank 100 l, Reserve 1 l, Verbrauch 3,4 l und Rundenzeit 141,35 s. Ohne Service folgt der zweite Stint nach 4.099.150 ms. Einen manuellen 40-Minuten-Stint nach 20 Minuten aktualisieren. Der geplante Wechsel bleibt unverändert.
+- Für zwei gemeldete Fahrer bei 100, 104 und 105 Runden jeweils 13, 13 und 14 Pflichtrunden prüfen. Reine Crew darf den Nenner nicht vergrößern. Bei verzögerten Fahrerwertungen mit 20 zugeordneten von 30 gefahrenen Runden die zehn offenen Runden prüfen.
+- Einen Dienst mit nur 19 Minuten Vorbereitung eintragen und die Warnung prüfen. Bei einem direkt anschließenden Spottereinsatz keine weitere Vorbereitung verlangen. Individuelles Limit für aktive Stints nach Rollenwechsel prüfen.
+
 **Kalender, Meldung und Fahrzeuge**
 
 Für den Konflikttest zwei Tabs mit derselben Planversion öffnen. Nach einer Zuordnung im ersten Tab darf der zweite keine veraltete Änderung durchsetzen. Eine identische Wiederholung nach verlorener Antwort darf nur eine Folgeaktion erzeugen. Bei Verbindungsverlust prüfen, dass der letzte Stand lesbar bleibt und Änderungen erst nach dem Neuladen des aktuellen Stands wieder möglich sind.

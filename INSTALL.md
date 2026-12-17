@@ -1,5 +1,7 @@
 # StintView – Setup for team members
 
+**Private pilot stint plan.** Check fuel capacity, reserve, lap time, consumption and pit loss. Tick **Declared in iRacing** for every registered driver. Choose **Generate plan**. Drag a driver or spotter to another person in the same stint column. On a phone, tap the target cell and select the role. Check open positions, rest periods and required laps. **Discard** cancels unsaved changes. **Save plan** shares the draft. **Finalize plan** locks it until you choose **Reopen plan**. Confirming **Withdraw from race** clears your availability for that start. The team must review the assignments again.
+
 In the private Planner, select your team and race start. Under **My availability**, choose **Add window** for each separate interval. Check the end date for overnight shifts. Choose **Remove** to delete an interval. Saving with no windows marks you unavailable for that start. The consecutive active stint limit counts driving and spotting together.
 
 In the **local pilot**, open **Team → Cloud**, select **Pair device in browser**, approve your own PC and click **Complete pairing** within two minutes. Choose **Load cloud teams**, then **Activate cloud team** for the intended team. To disconnect, choose **Use local settings** before **Unlink device**. The public demo does not support pairing.
