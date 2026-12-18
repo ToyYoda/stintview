@@ -11,16 +11,16 @@ test('offline projection cannot confirm, switch or restore another account',asyn
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   const el=document.createElement('main');
   const root=createRoot(el);
-  identify('one');
+  identify('one',['a']);
   const cars=[{car:'first',race:'Local',stints:[{start:0,driver:'A',spotter:'B'}],version:5}];
-  saveView('one',cars);
+  saveView('one',cars,'a');
   await act(()=>root.render(createElement(Offline,{view:readView()!,t:words('de')})));
   expect(el.textContent).toContain('Local');
   expect(el.querySelector('button')).toBeNull();
-  identify('two');
-  saveView('one',cars);
+  identify('two',['a']);
+  saveView('one',cars,'a');
   expect(readView()).toBeNull();
-  saveView('two',cars);
+  saveView('two',cars,'a');
   clearView();
   expect(readView()).toBeNull();
   expect(localStorage.length).toBe(0);
@@ -47,4 +47,17 @@ test('denied permission leaves a readable inbox and no subscription',async()=>{
   await act(()=>root.unmount());
   Reflect.deleteProperty(navigator,'serviceWorker');
   vi.unstubAllGlobals();
+});
+
+test('revoking A clears its view before B can load, including late writes',()=>{
+  identify('one',['a','b']);
+  saveView('one',[],'a');
+  expect(readView()).not.toBeNull();
+  identify('one',['b']);
+  expect(readView()).toBeNull();
+  saveView('one',[],'a');
+  expect(readView()).toBeNull();
+  saveView('one',[],'b');
+  expect(readView()?.teamId).toBe('b');
+  clearView();
 });

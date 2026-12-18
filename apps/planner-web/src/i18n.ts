@@ -1,5 +1,6 @@
 export {words,type Translate} from '../../../packages/planner-ui/src/words';
 
+export const pushMessage={de:'Neue Nachricht im Postfach',en:'New message in your inbox'};
 const mobile={
   inbox:['Postfach','Inbox'],logout:['Abmelden','Sign out'],arrival:['Dienst beginnt','Duty starts'],
   shift:['Dienst verschoben','Duty rescheduled'],missing:['Check-in fehlt','Missing check-in'],

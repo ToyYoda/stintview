@@ -19,6 +19,14 @@ if(location.hash)history.replaceState(null,'','/');
 function App(){
   const [lang,setLang]=useState<'de'|'en'>(localStorage.getItem('language')==='en'?'en':'de');
   document.documentElement.lang=lang;
+  useEffect(()=>{
+    if(!import.meta.env.PROD||!('serviceWorker' in navigator))return;
+    let active=true;
+    void navigator.serviceWorker.ready.then(worker=>{
+      if(active)worker.active?.postMessage({language:lang});
+    }).catch(()=>{});
+    return ()=>{active=false};
+  },[lang]);
   const t=words(lang);
   const [session,setSession]=useState<Session|null>();
   const [cached,show]=useState<View|null>(null);
@@ -50,7 +58,8 @@ function App(){
       const account=await request<Session>('/session');
       if(localStorage.getItem('planner-owner')!==account.userId)clearView();
       const list=await request<Team[]>('/teams');
-      if(list.length)identify(account.userId);else clearView();
+      if(list.length)identify(account.userId,list.map(team=>team.teamId));else clearView();
+      select(old=>list.some(team=>team.teamId===old)?old:'');
       show(null);setSession(account);setTeams(list);
     }catch(error){
       if(error instanceof TypeError){

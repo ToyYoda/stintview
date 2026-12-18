@@ -41,7 +41,7 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
       saveView(userId,snapshots.map((s,i)=>({
         car:s.key.carEntryId,race:races[i]!.race.seriesId+' · '+races[i]!.race.layout,version:s.version,
         stints:s.plan.stints.map((row,j)=>({start:s.forecast.starts[j]??row.from,driver:name(row.driverId),spotter:name(row.spotterId)}))
-      })));
+      })),teamId);
     }
     setData({training,catalog,races,roster,snapshots,checked:Date.now()});
     setOffline(!navigator.onLine);
