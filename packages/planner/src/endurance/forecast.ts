@@ -1,6 +1,6 @@
 import { median } from '../stats';
 import { stationaryTime } from './service';
-import type { Basis, Estimate, EstimateInput, Forecast, Plan, RaceInput } from './types';
+import type { Basis, Estimate, EstimateInput, Forecast, Plan, RaceInput, Stint } from './types';
 
 const positive = (v?:number):v is number => v !== undefined && Number.isFinite(v) && v > 0;
 function value(i:EstimateInput,key:'pace'|'litresPerLap'):[number|null,Basis] {
@@ -23,6 +23,16 @@ export function estimate(i:EstimateInput):Estimate {
   return {pace,source:'manual',litresPerLap,fuelSource,laps:0,seconds:i.manualMinutes*60};
 }
 
+// A saving stint burns its target consumption and runs slower by the given loss.
+function saving(e:Estimate,s:Stint['saving'],i:EstimateInput):Estimate {
+  if (!s) return e;
+  const loss = s.loss ?? 0;
+  if (!positive(s.litresPerLap) || !(loss >= 0 && Number.isFinite(loss))) throw RangeError('saving');
+  const laps = Math.max(0,Math.floor((i.usableLitres-(i.reserve ?? 0))/s.litresPerLap));
+  const pace = e.pace === null ? null : e.pace+loss;
+  return {...e,litresPerLap:s.litresPerLap,fuelSource:'fixed',...(pace && laps ? {pace,laps,seconds:laps*pace} : {})};
+}
+
 export function forecast(plan:Plan,i:RaceInput):Forecast {
   const result:Forecast = {starts:[],stints:[],stopsCharged:0};
   const typical = (key:'pace'|'litresPerLap') =>
@@ -41,7 +51,7 @@ export function forecast(plan:Plan,i:RaceInput):Forecast {
     }
     const current = i.current?.id === stint.id ? i.current : undefined;
     const driver = i.participants.find(p=>p.memberId === stint.driverId);
-    const e = estimate({...i,...driver,team});
+    const e = saving(estimate({...i,...driver,team}),stint.saving,i);
     const service = i.service;
     const pit = result.starts.length > 0 && !current;
     const stopSeconds = pit && service ? service.laneLoss +
@@ -53,7 +63,14 @@ export function forecast(plan:Plan,i:RaceInput):Forecast {
     let last = true;
     const origin = current?.nowMs ?? startMs;
     const left = (finish-origin)/1000;
-    if (e.pace && (laps || e.source !== 'manual')) {
+    // A duration set by hand keeps its span, stop included, whatever laps or saving say.
+    const fixed = current ? undefined : i.fixed?.[stint.id];
+    if (fixed !== undefined) {
+      if (!(fixed > 0 && Number.isFinite(fixed))) throw RangeError('fixed');
+      laps = 0;
+      seconds = Math.min(left,fixed);
+      last = seconds>=left;
+    } else if (e.pace && (laps || e.source !== 'manual')) {
       if (!Number.isSafeInteger(laps) || laps<1) throw RangeError('laps');
       const first = stopSeconds + (pit ? i.outSeconds ?? 0 : 0) + (current?.remainingLapSeconds ?? e.pace);
       // The first crossing strictly after expiry ends a timed race.

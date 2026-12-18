@@ -68,6 +68,9 @@ export function validate(plan:Plan,input:RaceInput):Violation[] {
   for (const [index,s] of f.stints.entries()) {
     const {driverId,spotterId}=plan.stints[index]!;
     if (driverId===null) errors.push({code:'open-driver',stintId:s.id});
+    // Explicit laps of a saving stint must fit the tank at its target consumption.
+    if (plan.stints[index]!.saving && s.litresPerLap && !Object.hasOwn(input.actual ?? {},s.id) && input.current?.id!==s.id &&
+      s.laps*s.litresPerLap>input.usableLitres-(input.reserve ?? 0)+1e-9) errors.push({code:'tank',stintId:s.id});
     if (spotterId===null) errors.push({code:'open-spotter',stintId:s.id});
     if (driverId!==null && driverId===spotterId) errors.push({code:'same-role',stintId:s.id});
     for (const memberId of new Set([driverId,spotterId])) {

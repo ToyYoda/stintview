@@ -16,6 +16,12 @@ import { members, type MemberEnv } from './members';
 import { protocol, commitRemoval, type Removal } from './pilot';
 import { Relay, type Checkpoint } from './relay';
 
+/** Paired desktops (Pitwall) act only on the active race, with the same commands as Web and phone except planning setup. */
+export function deviceCommand(active:EntryKey|undefined,cmd:Command|null){
+  return !!active&&active.slotId===cmd?.key?.slotId&&active.carEntryId===cmd.key.carEntryId&&active.eventId===cmd.key.eventId&&
+    ['ask','answer','replan','strategy','race','checkIn','heartbeat','checkOut','spotter','release','correction'].includes(cmd.action?.type);
+}
+
 type Attachment = {
   planner?: boolean;
   tier?: 'full' | 'reduced' | 'control';
@@ -185,10 +191,7 @@ export class TeamObject {
     if(req.method!=='POST'||!url.pathname.endsWith('/commands'))return new Response(null,{status:405});
     const cmd=await req.json().catch(()=>null) as Command;
     if(req.headers.has('authorization')){
-      const key=api.active()?.key;
-      if(!key||key.slotId!==cmd?.key?.slotId||key.carEntryId!==cmd.key.carEntryId||key.eventId!==cmd.key.eventId||
-        !['ask','answer','replan','race','checkIn','heartbeat','checkOut','spotter','release','correction'].includes(cmd.action?.type))
-        return new Response(null,{status:403});
+      if(!deviceCommand(api.active()?.key,cmd))return new Response(null,{status:403});
     }
     const {results}=await env.DB.prepare('SELECT memberId FROM members WHERE teamId=?')
       .bind(actor.teamId).all<{memberId:string}>();
@@ -196,7 +199,7 @@ export class TeamObject {
       .bind(actor.teamId).all<import('../../../packages/planner/src/endurance/draft').Training>();
     const reply=await api.dispatch(actor,cmd,new Set(results.map(m=>m.memberId)),stats.results);
     if(!('error' in reply))await this.arm();
-    const status='error' in reply?({conflict:409,expired:422,invalid:422,forbidden:403})[reply.error]:200;
+    const status='error' in reply?({conflict:409,expired:422,invalid:422,'consent-required':422,forbidden:403})[reply.error]:200;
     return Response.json(reply,{status,headers});
   }
 

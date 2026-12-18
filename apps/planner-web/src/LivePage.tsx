@@ -1,8 +1,17 @@
 import React from 'react';
 import {EndurancePanel} from '@stintview/planner-ui';
-import type {Reply,Snapshot} from '../../../packages/protocol/src/cloud';
-import {request,snapshot,teamPath,type Race,type Roster} from './api';
+import type {Explanation,Reply,Snapshot} from '../../../packages/protocol/src/cloud';
+import {replyOf,request,snapshot,teamPath,type Race,type Roster} from './api';
 import type {Translate} from './i18n';
+import type {Candidate,RaceInput} from '@stintview/planner';
+
+// Alternatives may run a short search per candidate, so they leave the main thread.
+const compare=(input:RaceInput,version:number)=>new Promise<Candidate[]>((resolve,reject)=>{
+  const w=new Worker(new URL('./solver.worker.ts',import.meta.url),{type:'module'});
+  w.onmessage=({data})=>{w.terminate();resolve(data)};
+  w.onerror=e=>{w.terminate();reject(e)};
+  w.postMessage({input,version});
+});
 
 export function LivePage({s,roster,entry,t,reload}:{s:Snapshot;roster:Roster;entry:Race;t:Translate;reload:()=>Promise<void>}){
   const {key}=s;
@@ -12,10 +21,14 @@ export function LivePage({s,roster,entry,t,reload}:{s:Snapshot;roster:Roster;ent
       people={roster.members.map(m=>({id:m.memberId,name:m.displayName}))} t={t}
       availability={roster.registrations.filter(p=>p.slotId===key.slotId&&p.carEntryId===key.carEntryId)}
       assigned={roster.registrations.filter(p=>p.slotId===key.slotId&&p.carEntryId===key.carEntryId).map(p=>p.memberId)}
-      fairShare={entry.race.rules?.fairShare===true}
+      fairShare={entry.race.rules?.fairShare===true} alternatives={compare}
+      explain={candidates=>request<Explanation[]>(teamPath(key.teamId)+'/explain',
+        {candidates,locale:document.documentElement.lang==='en'?'en':'de'})}
       send={async cmd=>{
         try{return await request<Reply>(teamPath(key.teamId)+'/commands',cmd)}
         catch(e){
+          const typed=replyOf(e);
+          if(typed)return typed;
           if(e instanceof Error&&e.message==='409')return {error:'conflict',current:await snapshot(key)};
           throw e;
         }

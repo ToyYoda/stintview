@@ -174,6 +174,12 @@ In the private Planner, select your team and race start. Under **My availability
 
 **Private pilot race controls.** Open the finalized plan and choose **Refresh**. Check the detected session and car before choosing **Link session**. Use **Start manually** without a recorder. For a pit call, enter the current position and pit entry as fractions of a lap, such as 0.6 for 60 percent, and lap time in seconds. Select **Next lap** or **Lap after next**. The forecast shifts subsequent stints. For manual tracking, use **Pit entry** and **Pit exit** at the actual crossing times.
 
+**Private pilot strategy.** Under **Strategy** (Planner and Pitwall), choose **Compare alternatives**, optionally with fuel saving (L/lap), pace loss and repair time. With a linked session, the Planner compares on its own after conflicts, stops and larger time shifts. Each alternative shows net time, stops, rest and every following stint before and after. **Conditional · agreement needed** means that someone would have to arrive earlier: choose **Request agreement** and wait for the answer. Only then can you **Adopt** it. A decline recalculates the comparison without that option. If there is no alternative, **Replan manually** takes you to the live plan. Compare again after every saved change.
+
+If the pace loss of fuel saving is unknown, the alternative shows **Net up to** followed by the most seconds per lap it can cost. Such alternatives rank behind those with a known effect. A stint duration set by hand in the live plan stays the same in every alternative. In the Pitwall, the comparison only runs on its own while the panel is expanded, and it waits a minute after an error.
+
+**AI explanation.** In the browser, below the computed alternatives, you can choose **Request AI explanation** if the server offers AI. Only figures without names are sent. The AI gives each alternative a rank and its key factors; every number still comes from your own calculation. Without AI, **No AI explanation available** appears and the comparison stays fully usable.
+
 Choose **Check in** to record attendance. Use **Take over spotting** to accept the official role. Hand the duty over explicitly. **Check out** ends attendance across all devices. Select a stint number in the duty log to compare planned and actual assignments. Without a recorder, the team chief can enter driver times there in UTC.
 
 <!-- pilot:end -->

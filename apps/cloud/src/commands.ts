@@ -9,6 +9,8 @@ import {planningInput,type Training} from '../../../packages/planner/src/enduran
 import {validate} from '../../../packages/planner/src/endurance/rules';
 import type {ServiceBlock} from '../../../packages/planner/src/endurance/availability';
 import {hash} from './auth';
+import {agreed} from '../../../packages/planner/src/endurance/agreement';
+import {acceptor,adopt} from './accept-strategy';
 import {entries} from './entries';
 import {dutyEvent} from './presence';
 import type {TeamStorage} from './team-schema';
@@ -28,7 +30,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
   function load(key:EntryKey) {
     const {teamId,eventId,slotId,carEntryId}=key;
     if(![teamId,eventId,slotId,carEntryId].every(label))return;
-    const race=read<{eventId:string;startMs:number;durationSec:number}>(
+    const race=read<{eventId:string;startMs:number;durationSec:number;rules?:{fairShare?:unknown}}>(
       'SELECT payload FROM races JOIN entries USING(slotId) WHERE slotId=? AND carEntryId=?',slotId,carEntryId);
     if(!race || race.eventId!==eventId)return;
     const inputRevision=read<number>('SELECT revision AS payload FROM revisions WHERE slotId=?',slotId)??0;
@@ -67,8 +69,14 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       const people=participants(current.key);
       current.race.conflicts=current.forecast.stints?.flatMap((f,i)=>{
         const stint=current.plan.stints[i]!;
-        return [stint.driverId,stint.spotterId].some(id=>!current.exceptions?.some(g=>g.memberId===id&&g.stintId===stint.id&&g.start===f.startMs&&g.end===f.endMs)&&!people.find(p=>p.memberId===id)
-          ?.windows.some(([a,b])=>a<=f.startMs&&b>=Math.min(f.endMs,current.race!.finishMs)))?[stint.id]:[];
+        const finish=current.race!.finishMs;
+        return (['driver','spotter'] as const).some(role=>{
+          const id=stint[role==='driver'?'driverId':'spotterId'];
+          if(!id)return true; // an open role stays a live conflict
+          const windows=people.find(p=>p.memberId===id)?.windows??[];
+          const duty={memberId:id,stintId:stint.id,role,start:f.startMs,end:Math.min(f.endMs,finish)};
+          return !current.exceptions?.some(g=>agreed(g,duty,windows,finish))&&!windows.some(([a,b])=>a<=f.startMs&&b>=duty.end);
+        })?[stint.id]:[];
       })??[];
     }
     current.updatedMs=current.serverMs;
@@ -120,6 +128,8 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       if(action?.type!=='answer'&&(current.version!==baseVersion||current.inputRevision!==inputRevision))
         return {error:'conflict',current};
       let event:RaceEvent|undefined;
+      // A strategy that only asks for agreement is logged as 'ask' and keeps the version.
+      let asking=false;
       if(action?.type==='answer'){
         const request=current.requests?.find(r=>r.id===action.requestId);
         if(!request||request.accepted!==undefined||request.version!==baseVersion)return {error:'expired'};
@@ -148,10 +158,14 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         if(Object.keys(event).some(k=>!['type','at',...fields].includes(k)))return invalid;
         if(event.type==='exit'&&event.reason&&!['driveThrough','penalty','repair','uncertain'].includes(event.reason))return invalid;
         if(!applyEvent(current,event))return invalid;
-      }else if(action?.type==='replan'||action?.type==='ask'){
-        const next=previewLive(current,{...action,type:'replan'});
-        if('error' in next)return next;
+      }else if(action?.type==='replan'||action?.type==='ask'||action?.type==='strategy'){
         const people=participants(key,members);
+        const strategy=action.type==='strategy';
+        if(strategy&&(Object.keys(action).some(k=>!['type','candidate','ask'].includes(k))||
+           action.ask!==undefined&&typeof action.ask!=='boolean'))return invalid;
+        const next=strategy?adopt(current,action.candidate,people,race.rules?.fairShare===true):
+          previewLive(current,{...action,type:'replan'});
+        if('error' in next)return next;
         const input=planningInput(race,people,current.training??[],current.settings!);
         input.key=key;
         input.fixedDuties=duties(key);
@@ -159,20 +173,22 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         input.actual=Object.fromEntries(rows.map(row=>[row.id,row]));
         const future=new Set(rows.slice(current.race!.index+1).map(row=>row.id));
         const activePlan={stints:next.plan.stints.slice(0,rows.length)};
-        const ask=action.type==='ask';
+        const ask=asking=action.type==='ask'||strategy&&action.ask===true;
         let requested=false;
         next.exceptions=[];
         for(const v of validate(activePlan,input)){
           if(!v.stintId||!future.has(v.stintId)||['open-driver','open-spotter'].includes(v.code))continue;
           if(v.code!=='unavailable'||!v.memberId)return invalid;
-          const granted=current.exceptions?.find(g=>g.memberId===v.memberId&&g.stintId===v.stintId&&
-            rows.some((row,i)=>row.id===g.stintId&&row.startMs===g.start&&row.endMs===g.end&&
-              activePlan.stints[i]![g.role==='driver'?'driverId':'spotterId']===g.memberId));
+          const i=rows.findIndex(row=>row.id===v.stintId),row=rows[i]!;
+          const duty={memberId:v.memberId,stintId:v.stintId,start:row.startMs,end:row.endMs,
+            role:activePlan.stints[i]!.driverId===v.memberId?'driver' as const:'spotter' as const};
+          const granted=current.exceptions?.find(g=>agreed(g,duty,people.find(p=>p.memberId===v.memberId)?.windows??[],current.race!.finishMs));
           if(granted){next.exceptions.push(granted);continue}
           const need=exception(current,next,v.memberId,v.stintId,people.find(p=>p.memberId===v.memberId)?.windows??[]);
           if(!need)return invalid;
           if(ask&&consent(current,need,actor.memberId,false))continue;
-          if(!consent(current,need,actor.memberId,ask))return invalid;
+          // Strategy adoption without the person's agreement stays conditional.
+          if(!consent(current,need,actor.memberId,ask))return strategy&&!ask?{error:'consent-required'}:invalid;
           if(!ask)next.exceptions.push({memberId:need.memberId,stintId:need.stintId,role:need.role,start:need.start,end:need.end});
           requested=true;
         }
@@ -194,7 +210,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         roster.save({...row,carEntryId:key.carEntryId});
         current.inputRevision=load(key)!.current.inputRevision;
       }else if(current.live||!action||!applyPlan(current,action,race,participants(key,members),training,duties(key)))return invalid;
-      persist(current,actor.memberId,action.type,event);
+      persist(current,actor.memberId,asking?'ask':action.type,event);
       sql.exec('INSERT INTO replies VALUES (?,?,?,?)',...params,JSON.stringify({digest,reply:guest?undefined:current}));
       committed=current;
       return current;
@@ -232,7 +248,8 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     const assigned=participants(key).map(p=>p.memberId);
     const current=await snapshot(key);
     const ids=new Set([...assigned,actor.memberId,...current.events.map(e=>e.memberId)]);
-    return {snapshot:current,availability:participants(key).map(({memberId,windows})=>({memberId,windows})),fairShare:race?.rules?.fairShare===true,assigned,
+    return {snapshot:current,availability:participants(key).map(({memberId,windows,maxDrive,maxActive,spotterOnly})=>
+      ({memberId,windows,maxDrive,maxActive,spotterOnly})),fairShare:race?.rules?.fairShare===true,assigned,
       actor:{teamId:actor.teamId,role:actor.role,memberId:actor.memberId},
       people:[...ids].map(id=>({id,name:roster.profile(id).displayName}))};
   }
@@ -245,5 +262,5 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     }
     return {error:'expired'};
   }
-  return {answer,dispatch,snapshot,recheck,telemetry,active,desktop};
+  return {accept:acceptor(dispatch),answer,dispatch,snapshot,recheck,telemetry,active,desktop};
 }

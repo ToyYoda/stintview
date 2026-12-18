@@ -13,6 +13,38 @@ test('lockedPast',()=>{
   const next=previewLive(s,a);
   if('error' in next)throw Error(next.error);
   expect(next.plan.stints[3]!.driverId).toBe('ben');
+  // The duration set by hand stays marked: strategy candidates keep it.
+  expect(next.plan.stints[3]!.minutes).toBe(9);
   expect(next.forecast.starts[4]).toBe(2340000);
   expect(s.plan.stints[3]!.driverId).toBe('a');
+});
+
+test('alternatives start on their own only in an open panel and back off after a failure',async()=>{
+  const {automatic,RETRY_MS}=await import('./EndurancePanel');
+  expect(automatic(true,false,undefined,1000)).toBe(true);
+  // Collapsed pit wall panel or a running computation: no automatic start.
+  expect(automatic(false,false,undefined,1000)).toBe(false);
+  expect(automatic(true,true,undefined,1000)).toBe(false);
+  // After a failure the next 10 s snapshots do not retry, only after the pause.
+  expect(automatic(true,false,1000,1000+10000)).toBe(false);
+  expect(automatic(true,false,1000,1000+RETRY_MS-1)).toBe(false);
+  expect(automatic(true,false,1000,1000+RETRY_MS)).toBe(true);
+});
+
+test('a declined or expired request keeps a recompute due until a comparison starts',async()=>{
+  const {watch}=await import('./EndurancePanel');
+  const ask={id:'q',memberId:'m',stintId:'3',role:'driver' as const,start:5000,expires:9000};
+  let w=watch({declined:[],pending:new Map(),stale:false},[ask],1000);
+  expect(w.stale).toBe(false);
+  // The decline arrives while the panel is collapsed: the mark stays over later snapshots.
+  w=watch(w,[{...ask,accepted:false}],2000);
+  expect(w.stale).toBe(true);
+  expect(w.declined).toEqual([{memberId:'m',stintId:'3',role:'driver',start:5000}]);
+  w=watch(w,[{...ask,accepted:false}],3000);
+  expect(w.stale).toBe(true);
+  // An expired request is also due; a granted one is not.
+  const e=watch(watch({declined:[],pending:new Map(),stale:false},[ask],1000),[ask],9000);
+  expect(e.stale).toBe(true);
+  const g=watch(watch({declined:[],pending:new Map(),stale:false},[ask],1000),[{...ask,accepted:true}],2000);
+  expect(g.stale).toBe(false);
 });
