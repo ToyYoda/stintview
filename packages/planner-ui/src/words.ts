@@ -1,4 +1,5 @@
 const labels={
+  lostDraft:['Entwurf verworfen. Anfrage abgelehnt oder abgelaufen. Bitte neu planen.','Draft discarded. Request declined or expired. Revise the plan.'],
   askEarly:['Frühere Übernahme anfragen','Request earlier handover'],
   pendingEarly:['Antwort ausstehend','Awaiting response'],
   agreeEarly:['Einmalig zusagen','Accept once'],declineEarly:['Ablehnen','Decline'],

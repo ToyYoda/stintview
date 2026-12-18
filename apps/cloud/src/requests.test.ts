@@ -1,3 +1,4 @@
+import {exception} from './requests';
 const {DatabaseSync}=process.getBuiltinModule('node:sqlite')!;
 import {test,expect} from 'vitest';
 import {commands} from './commands';
@@ -28,6 +29,14 @@ test.each(['pit','decline','accept','timeout'])('staleConsent %s',async mode=>{
   const rev=async()=>(await api.snapshot(key)).forecastRevision;
   const changes=[{id:'4',driverId:'a'},{id:'3',driverId:'ben'}];
   const before=await api.snapshot(key);
+  const shifted=structuredClone(before);
+  const next=structuredClone(before);
+  next.plan.stints[3]!.driverId='ben';
+  const need=()=>exception(shifted,next,'ben','3',[[800100,3600100]]);
+  shifted.forecast.stints![4]!.startMs=2200100;
+  expect(need()?.previous).toBe(2200100);
+  shifted.forecast.stints![4]!.startMs=1700100;
+  expect(need()).toBeUndefined();
   const forecastRevision=await rev();
   const ask=()=>api.dispatch(actor,{...cmd,commandId:'ask',action:{type:'ask',changes,forecastRevision}});
   const apply=()=>api.dispatch(actor,{...cmd,commandId:'apply',action:{type:'replan',changes,forecastRevision}});

@@ -1,4 +1,5 @@
-import React,{useEffect,useState} from 'react';
+import {earlyDuty} from '../../planner/src/endurance/exception';
+import React,{useEffect,useState,useRef} from 'react';
 import {fairShare} from '@stintview/planner';
 import {editableStints,previewLive} from '../../planner/src/endurance/replan';
 import type {Actor,Action,Command,LiveChange,Reply,Snapshot} from '../../protocol/src/cloud';
@@ -8,6 +9,7 @@ import type {Translate} from './words';
 
 export type LiveProps={
   snapshot:Snapshot; actor:Pick<Actor,'memberId'|'role'|'teamId'>;
+  availability?:{memberId:string;windows:readonly (readonly number[])[]}[];
   people:{id:string;name:string}[];assigned:string[];fairShare:boolean;t:Translate;
   send:(command:Command)=>Promise<Reply>;
 };
@@ -19,6 +21,9 @@ export function command(s:Snapshot,action:Action):Command{
 export const allowed=(p:LiveProps)=>p.actor.role==='chief'||p.assigned.includes(p.actor.memberId);
 const revision=(s:Snapshot)=>[s.version,s.inputRevision,s.forecastRevision].join('/');
 export function LivePlan(props:LiveProps){
+  return props.snapshot.race?<RacePlan {...props}/>:null;
+}
+function RacePlan(props:LiveProps){
   const {snapshot:s,actor,t,people,assigned,send}=props;
   const [basis,hold]=useState('');
   const [history,save]=useState<LiveChange[][]>([]);
@@ -29,8 +34,9 @@ export function LivePlan(props:LiveProps){
     return ()=>timers?.forEach(clearTimeout);
   },[s.requests,s.serverMs]);
   const requests=s.requests?.filter(r=>!expired.includes(r.id));
-  const r=s.race;
-  if(!r)return null;
+  const [lost,markLost]=useState(false);
+  const tracked=useRef<string[]>([]);
+  const r=s.race!;
   const changes=history.at(-1)??[];
   const dirty=changes.length>0;
   const stale=dirty&&basis!==revision(s);
@@ -60,12 +66,32 @@ export function LivePlan(props:LiveProps){
     if(!timed&&row.driverId===next.driverId&&row.spotterId===next.spotterId)return [];
     return [<p key={row.id}>#{i+1} · {label(s,i,timed)} → {label(view,i,timed)}</p>];
   });
-  const blocked=s.requests?.some(request=>{
+  const matching=s.requests?.filter(request=>{
     const i=view.plan.stints.findIndex(row=>row.id===request.stintId);
     return rows[i]?.startMs===request.start&&rows[i]?.endMs===request.end&&
-      view.plan.stints[i]?.[request.role==='driver'?'driverId':'spotterId']===request.memberId&&
-      (!request.accepted||expired.includes(request.id));
+      view.plan.stints[i]?.[request.role==='driver'?'driverId':'spotterId']===request.memberId;
+  })??[];
+  const blocked=matching.some(q=>!q.accepted||expired.includes(q.id));
+  const canAsk=dirty&&valid&&!stale&&rows.some((row,i)=>{
+    if(i<=r.index)return false;
+    const stint=view.plan.stints[i]!,prev=view.plan.stints[i-1]!;
+    if(stint.driverId===stint.spotterId)return false;
+    return [stint.driverId,stint.spotterId].some(member=>{
+      if(!member||[prev.driverId,prev.spotterId].includes(member)||
+        matching.some(q=>q.memberId===member&&q.stintId===row.id))return false;
+      const windows=props.availability?.find(p=>p.memberId===member)?.windows??[];
+      return earlyDuty(s,view,member,row.id,windows,{start:row.startMs,dueAt:row.startMs-1200000});
+    });
   });
+  useEffect(()=>{
+    const removed=tracked.current.some(id=>!s.requests?.some(q=>q.id===id));
+    const failed=matching.some(q=>q.accepted===false||expired.includes(q.id)||q.expires<=s.serverMs);
+    if(dirty&&!stale&&(failed||removed)){
+      save([]);
+      markLost(true);
+    }
+    tracked.current=dirty&&!stale?matching.map(q=>q.id):[];
+  },[dirty,stale,s.requests,s.serverMs,expired,changes]);
   const mine=view.plan.stints.findIndex((v,i)=>i>=r.index&&[v.driverId,v.spotterId].includes(actor.memberId));
   const arrival=rows[mine]?.startMs;
   const editable=allowed(props)&&s.live;
@@ -75,6 +101,7 @@ export function LivePlan(props:LiveProps){
     r.scored+remaining.reduce((n,f)=>n+f.laps,0)+Math.round(current.laps*Math.max(0,Math.min(1,
       (current.endMs-s.serverMs)/Math.max(1,current.endMs-current.startMs)))):undefined;
   function change(c:LiveChange){
+    markLost(false);
     hold(revision(s));
     const base=s.plan.stints.find(row=>row.id===c.id)!;
     const patch={...changes.find(d=>d.id===c.id),...c};
@@ -103,6 +130,7 @@ export function LivePlan(props:LiveProps){
           wait(true);
           try{await send(command(s,{type:'answer',requestId:request.id,accepted}))}finally{wait(false)}
         }}/>)}
+      {lost&&<p role='alert'>{t('lostDraft')}</p>}
       <Timeline t={t} people={people.filter(p=>assigned.includes(p.id)).map(p=>({...p,name:name(p.id)}))} plan={view.plan}
         lockedUntil={editable&&!stale&&valid?current?.startMs??Infinity:Infinity}
         forecast={{starts:view.forecast.starts,stopsCharged:r.index,stints:rows.map(f=>({...f,source:'live',fuelSource:'live',
@@ -124,10 +152,10 @@ export function LivePlan(props:LiveProps){
         {!valid&&<p role="alert">{t('error')}</p>}
         {stale&&<p role="alert">{t('conflict')} <button disabled={!valid} onClick={()=>hold(revision(s))}>{t('reviewLive')}</button></p>}
         <button onClick={()=>save(history.slice(0,-1))}>{t('undo')}</button>
-        <button disabled={stale||!valid||!editable||!diffs.length} onClick={async()=>{
+        {canAsk&&<button disabled={!editable||!diffs.length} onClick={async()=>{
           wait(true);
           try{await send(command(s,{...action,type:'ask'}))}finally{wait(false)}
-        }}>{t('askEarly')}</button>
+        }}>{t('askEarly')}</button>}
         <button onClick={()=>save([])}>{t('discard')}</button>
         <button disabled={blocked||stale||!valid||!editable||!diffs.length} onClick={async()=>{
           wait(true);

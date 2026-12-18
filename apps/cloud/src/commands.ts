@@ -232,7 +232,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     const assigned=participants(key).map(p=>p.memberId);
     const current=await snapshot(key);
     const ids=new Set([...assigned,actor.memberId,...current.events.map(e=>e.memberId)]);
-    return {snapshot:current,fairShare:race?.rules?.fairShare===true,assigned,
+    return {snapshot:current,availability:participants(key).map(({memberId,windows})=>({memberId,windows})),fairShare:race?.rules?.fairShare===true,assigned,
       actor:{teamId:actor.teamId,role:actor.role,memberId:actor.memberId},
       people:[...ids].map(id=>({id,name:roster.profile(id).displayName}))};
   }
