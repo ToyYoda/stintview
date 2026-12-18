@@ -1,6 +1,8 @@
 import type { Miniflare } from 'miniflare';
 
 export interface Env {
+  VAPID_PRIVATE?: string;
+  VAPID_PUBLIC?: string;
   DB: Awaited<ReturnType<Miniflare['getD1Database']>>;
   PILOT_TEAM_ID?: string;
   PILOT_OTHER_REQUESTS?: string;

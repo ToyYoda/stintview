@@ -18,7 +18,7 @@ test('retryDeletion', async ({ onTestFinished }) => {
     rmSync(dir, { recursive: true, maxRetries: 3 });
   });
   const DB = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity', '0002_members','0003_devices','0004_cleanup','0006_training']) {
+  for (const migration of ['0001_identity', '0002_members','0003_devices','0004_cleanup','0006_training','0007_push']) {
     const sql = readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8');
     for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
   }
@@ -43,6 +43,12 @@ test('retryDeletion', async ({ onTestFinished }) => {
     headers: { origin:env.ORIGIN, cookie:'__Host-session=session', 'x-csrf-token':'csrf' } }), env);
   const get = (path: string) => fetch(new Request(env.ORIGIN + '/api/v1/' + path,
     { headers: { cookie:'__Host-session=session' } }), env);
+  await DB.prepare("INSERT INTO sessions VALUES (?,'anna','other',100)").bind(await hash('tablet')).run();
+  const logout=await fetch(new Request(env.ORIGIN+'/api/v1/logout',{method:'POST',
+    headers:{origin:env.ORIGIN,cookie:'__Host-session=tablet','x-csrf-token':'other'},body:'{}'}),env);
+  expect(logout.status).toBe(204);
+  expect(logout.headers.get('set-cookie')).toContain('Max-Age=0');
+  expect(await DB.prepare("SELECT * FROM sessions WHERE csrf='other'").first()).toBeNull();
   const upload = (team:string,at:number) => fetch(new Request(env.ORIGIN+'/api/v1/teams/'+team+'/training',{
     method:'POST',headers:{Authorization:'Bearer secret'},
     body:JSON.stringify({track:1,car:2,pace:120,litresPerLap:null,samples:4,source:'ibt',at})
@@ -71,9 +77,18 @@ test('retryDeletion', async ({ onTestFinished }) => {
   expect(await DB.prepare('SELECT * FROM devices').first()).toBeTruthy();
   expect(await DB.prepare('SELECT * FROM former_members').first()).toBeTruthy();
   sync.mockClear().mockRejectedValueOnce(Error('offline'));
+
+  const subscribe=(endpoint:string)=>fetch(new Request(env.ORIGIN+'/api/v1/teams/b/push',{method:'POST',
+    headers:{origin:env.ORIGIN,cookie:'__Host-session=session','x-csrf-token':'csrf'},
+    body:JSON.stringify({endpoint,enabled:true})}),{...env,VAPID_PUBLIC:'stub',VAPID_PRIVATE:'stub'});
+  expect((await subscribe('https://localhost/push')).status).toBe(422);
+  expect((await subscribe('https://fcm.googleapis.com/test')).status).toBe(204);
+  expect(await DB.prepare('SELECT memberId FROM subscriptions').first()).toEqual({memberId:'two'});
   expect((await post('erase')).status).toBe(202);
+
   expect((await post('erase')).status).toBe(401);
   expect(await DB.prepare('SELECT * FROM training').first()).toBeNull();
+  expect(await DB.prepare('SELECT * FROM subscriptions').first()).toBeNull();
   expect(await DB.prepare('SELECT * FROM sessions').first()).toBeNull();
   expect(await DB.prepare('SELECT * FROM devices').first()).toBeNull();
   expect(await DB.prepare('SELECT * FROM former_members').first()).toBeNull();

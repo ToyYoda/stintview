@@ -25,7 +25,7 @@ test('mobileSignUp',async()=>{
       roster.registrations=[{...body,memberId:'m',windows:body.windows.map((w:string[])=>w.map(Date.parse))}];
       return new Response(null,{status:204});
     }
-    if(url.includes('/snapshot?'))return Response.json({key,plan:{stints:[]},version:0,inputRevision:0});
+    if(url.includes('/snapshot?'))return Response.json({key,events:[],forecast:{starts:[]},plan:{stints:[]},version:0,inputRevision:0});
     if(url.endsWith('/training'))return Response.json([]);
     return Response.json(url.endsWith('/catalog')?[race]:url.endsWith('/races')?[{race,key}]:roster);
   }));
@@ -119,7 +119,7 @@ test('two tabs keep a local draft on the original revision',async()=>{
   vi.stubGlobal('WebSocket',class{constructor(){sockets.push(this as unknown as WebSocket)}close(){}});
   const race={slotId:'s',eventId:'e',seriesId:'NEC',layout:'GP',classes:['GT'],startMs:0,durationSec:3600};
   const key={teamId:'a',carEntryId:'first',slotId:'s',eventId:'e'};
-  const snapshot={key,version:1,inputRevision:1,plan:{stints:[]}};
+  const snapshot={key,events:[],forecast:{starts:[]},version:1,inputRevision:1,plan:{stints:[]}};
   vi.stubGlobal('fetch',vi.fn(async (url:string)=>Response.json(url.endsWith('/catalog')?[race]:
     url.endsWith('/races')?[{race,key}]:url.includes('/snapshot?')?snapshot:url.endsWith('/training')?[]:
     {role:'chief',memberId:'c',members:[],registrations:[],profile:{displayName:'C',maxDrive:2,maxActive:3}})));

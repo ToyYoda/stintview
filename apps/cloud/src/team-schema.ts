@@ -9,6 +9,7 @@ export function teamSchema(sql:RaceSql) {
   sql.exec('CREATE TABLE IF NOT EXISTS former_names(memberId TEXT PRIMARY KEY,displayName TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS plans(entry TEXT PRIMARY KEY,payload TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS replies(entry TEXT,member TEXT,id TEXT,payload TEXT,PRIMARY KEY(entry,member,id))');
+  sql.exec('CREATE TABLE IF NOT EXISTS receipts(id TEXT,member TEXT,status TEXT,seen INTEGER DEFAULT 0,PRIMARY KEY(id,member))');
   sql.exec('CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,entry TEXT,member TEXT,payload TEXT NOT NULL)');
   sql.exec('CREATE INDEX IF NOT EXISTS notices_entry ON notices(entry)');
   sql.exec('CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,payload TEXT NOT NULL)');

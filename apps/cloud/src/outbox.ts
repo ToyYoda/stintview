@@ -1,25 +1,32 @@
+import {fresh} from './requests';
 import type {Snapshot} from '../../../packages/protocol/src/cloud';
 import {timeoutMs} from '../../../packages/planner/src/endurance/history';
 import type {TeamStorage} from './team-schema';
 import type {RaceSql} from './catalog';
 import {schedule,type Reminder} from './reminders';
 
-export type Notice=Reminder & {id:string;type:'arrival'|'shift'|'missing';sentAt:number};
+export type Notice=Reminder & {id:string;type:'arrival'|'shift'|'missing'|'early';sentAt:number};
 type Batch={at:number;version:number;forecastRevision:number};
 const keyOf=(r:Reminder)=>JSON.stringify([r.memberId,r.block]);
 
+export function acknowledge(sql:RaceSql,member:string,id:string){
+  if(!inbox(sql,member).some(n=>n.id===id))return false;
+  sql.exec('INSERT INTO receipts(id,member,seen) VALUES (?,?,1) ON CONFLICT(id,member) DO UPDATE SET seen=1',id,member);
+  return true;
+}
 export function inbox(sql:RaceSql,memberId:string){
-  return [...sql.exec("SELECT payload FROM notices WHERE member=? OR json_extract(payload,'$.type')='missing' ORDER BY rowid DESC",memberId)]
+  return [...sql.exec("SELECT json_set(payload,'$.delivery',coalesce(status,'queued'),'$.seen',coalesce(seen,0)) AS payload FROM notices n LEFT JOIN receipts r ON n.id=r.id AND r.member=? WHERE n.member=? OR json_extract(payload,'$.type')='missing' ORDER BY n.rowid DESC",memberId,memberId)]
     .map(row=>JSON.parse(row.payload) as Notice);
 }
 
 // One wake-up per entry. Derive the actual deliveries from the committed plan inside
 // the same transaction, including presence changes since the alarm was armed.
-export function queue(sql:RaceSql,entry:string,s:Snapshot,now:number,deliver=false){
+export function queue(sql:RaceSql,entry:string,s:Snapshot,now:number,deliver=false,posted:Notice[]=[]){
   const latest=new Map<string,Notice>();
   const missing=new Set<string>();
   for(const row of sql.exec('SELECT payload FROM notices WHERE entry=? ORDER BY rowid',entry)){
     const n=JSON.parse(row.payload) as Notice;
+    if(n.type==='early')continue;
     if(n.type==='missing')missing.add(keyOf(n));
     else{
       latest.set(keyOf(n),n);
@@ -33,6 +40,15 @@ export function queue(sql:RaceSql,entry:string,s:Snapshot,now:number,deliver=fal
   }
   let at=Infinity;
   const members=new Set([...sql.exec('SELECT memberId AS payload FROM registrations WHERE slotId=?',s.key.slotId)].map(row=>row.payload));
+  for(const r of s.requests??[]){
+    if(r.accepted!==undefined||!fresh({...s,serverMs:now},r)||!members.has(r.memberId))continue;
+    if([...sql.exec('SELECT id FROM notices WHERE id=?',r.id)].length)continue;
+    if(!deliver){at=Math.min(at,now);continue}
+    const n:Notice={key:s.key,id:r.id,type:'early',sentAt:now,block:r.stintId,memberId:r.memberId,
+      start:r.start,end:r.end,remindAt:now,dueAt:r.arrival,version:r.version,forecastRevision:r.forecastRevision};
+    sql.exec('INSERT INTO notices VALUES (?,?,?,?)',r.id,entry,r.memberId,JSON.stringify(n));
+    posted.push(n);
+  }
   for(const r of schedule(s,now)){
     if(!members.has(r.memberId))continue;
     const key=keyOf(r),last=latest.get(key);
@@ -44,6 +60,7 @@ export function queue(sql:RaceSql,entry:string,s:Snapshot,now:number,deliver=fal
       if(!deliver||time>now){at=Math.min(at,time);return}
       const id=JSON.stringify([entry,key,type,r.version,r.forecastRevision,r.start]);
       const notice:Notice={...r,id,type,sentAt:now};
+      posted.push(notice);
       sql.exec('INSERT OR IGNORE INTO notices VALUES (?,?,?,?)',id,entry,r.memberId,JSON.stringify(notice));
     }
     if(!last)post('arrival',r.remindAt);
@@ -63,15 +80,24 @@ export function outbox(storage:TeamStorage){
     return row?.payload==null?Infinity:Number(row.payload);
   }
   async function drain(nowMs:number){
+    const posted:Notice[]=[];
     storage.transactionSync(()=>{
       for(const row of [...sql.exec("SELECT id AS carEntryId,payload FROM outbox WHERE json_extract(payload,'$.at')<=CAST(? AS INTEGER)",String(nowMs))]){
         const entry=row.carEntryId,batch=JSON.parse(row.payload) as Batch;
         const plan=[...sql.exec('SELECT payload FROM plans WHERE entry=?',entry)][0];
         if(!plan){sql.exec('DELETE FROM outbox WHERE id=?',entry);continue}
         const s=JSON.parse(plan.payload) as Snapshot;
-        queue(sql,entry,s,nowMs,batch.version===s.version&&batch.forecastRevision===s.forecastRevision);
+        queue(sql,entry,s,nowMs,batch.version===s.version&&batch.forecastRevision===s.forecastRevision,posted);
       }
     });
+    return posted;
   }
-  return {next,drain};
+  function current(n:Notice,now:number){
+    const row=[...sql.exec('SELECT p.payload FROM plans p JOIN notices n ON n.entry=p.entry WHERE n.id=?',n.id)][0];
+    if(!row)return false;
+    const s=JSON.parse(row.payload) as Snapshot;
+    if(n.type==='early')return !!s.requests?.some(r=>r.id===n.id&&r.accepted===undefined&&fresh({...s,serverMs:now},r));
+    return s.version===n.version&&s.forecastRevision===n.forecastRevision&&schedule(s,now).some(r=>keyOf(r)===keyOf(n));
+  }
+  return {next,drain,current};
 }

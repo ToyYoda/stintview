@@ -1,4 +1,5 @@
-import {inbox,outbox} from './outbox';
+import {push} from './push';
+import {acknowledge,inbox,outbox} from './outbox';
 import { rosterRequest } from './entries';
 import {exportRecords,forgetRecords} from './privacy';
 import { decode, encode } from '@msgpack/msgpack';
@@ -167,6 +168,10 @@ export class TeamObject {
       return new Response(null,{status:101,webSocket:client} as ResponseInit);
     }
     const headers={'cache-control':'no-store'};
+    if(req.method==='POST'&&url.pathname.endsWith('/reminders')){
+      const id=(await req.json().catch(()=>null))?.id;
+      return new Response(null,{status:typeof id==='string'&&acknowledge(storage.sql,actor.memberId,id)?204:422});
+    }
     if(req.method==='GET'&&url.pathname.endsWith('/reminders'))
       return Response.json(inbox(storage.sql,actor.memberId),{headers});
     if(req.method==='GET'&&url.pathname.endsWith('/active'))
@@ -328,8 +333,15 @@ export class TeamObject {
       this.relay.expire(this.now());
       await this.persist();
     }
-    if(this.state.storage?.sql)await this.jobs().drain(this.now());
+    const sql=this.state.storage?.sql;
+    const due=sql?await this.jobs().drain(this.now()):[];
     await this.arm();
+    if(sql&&this.env)for(const notice of due){
+      await push(this.env).notify(notice,(member,status)=>{
+        sql.exec('INSERT INTO receipts(id,member,status) SELECT id,?,? FROM notices WHERE id=? ON CONFLICT(id,member) DO UPDATE SET status=excluded.status',
+          member,status,notice.id);
+      },()=>this.jobs().current(notice,this.now())).catch(()=>{/* Inbox remains available. */});
+    }
   }
 
   async webSocketClose(socket: Socket) {

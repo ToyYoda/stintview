@@ -1,3 +1,5 @@
+import {Inbox} from './Inbox';
+import {saveView,clearView} from './offline';
 import React,{useState,useEffect,useRef} from 'react';
 import {dispatch,watch,type Snapshot} from './sync';
 import {snapshot,loadCalendar,request,teamPath,type Published,type Race,type Roster} from './api';
@@ -12,7 +14,7 @@ type Data={training:Training[];checked:number;snapshots:Snapshot[];catalog:Publi
 const describe=(race:Published)=>new Date(race.startMs).toLocaleString(document.documentElement.lang||'de',
   {dateStyle:'medium',timeStyle:'long'})+' · '+race.seriesId+' · '+race.layout;
 
-export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Translate;admin?:boolean;onExpired:()=>void}){
+export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId:string;userId?:string;pushKey?:string;t:Translate;admin?:boolean;onExpired:()=>void}){
   const base=teamPath(teamId);
   const [data,setData]=useState<Data>();
   const [selected,select]=useState('');
@@ -34,11 +36,19 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
     const roster=await request<Roster>(base+'/roster');
     const training=await request<Training[]>(base+'/training');
     if(token!==generation.current)return;
+    if(userId){
+      const name=(id:string|null)=>roster.members.find(m=>m.memberId===id)?.displayName||id||'';
+      saveView(userId,snapshots.map((s,i)=>({
+        car:s.key.carEntryId,race:races[i]!.race.seriesId+' · '+races[i]!.race.layout,version:s.version,
+        stints:s.plan.stints.map((row,j)=>({start:s.forecast.starts[j]??row.from,driver:name(row.driverId),spotter:name(row.spotterId)}))
+      })));
+    }
     setData({training,catalog,races,roster,snapshots,checked:Date.now()});
     setOffline(!navigator.onLine);
   }
   function failed(error:unknown){
-    if(error instanceof Error&&error.message==='401')onExpired();
+    if(error instanceof Error&&error.message==='403'){clearView();setData(undefined);setMessage('error')}
+    else if(error instanceof Error&&error.message==='401')onExpired();
     else if(error instanceof Error&&error.message==='409'){
       setMessage('conflict');
       load().catch(stale);
@@ -100,7 +110,9 @@ export function Calendar({teamId,t,admin=false,onExpired}:{teamId:string;t:Trans
           </div>)}
       </>}
     </details>
-    <h1>{t('calendar')}</h1>
+    {userId&&<Inbox teamId={teamId} pushKey={pushKey} t={t} select={select} checked={data.checked}
+      names={new Map(roster.members.map(m=>[m.memberId,m.displayName]))}/>}
+    <h1 id="calendar">{t('calendar')}</h1>
     {!race?<p>{t('empty')}</p>:<>
       <label>{t('slot')}
         <select value={slotId} onChange={e=>{select(e.target.value);setMessage('')}}>

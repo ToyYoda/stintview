@@ -104,6 +104,7 @@ export function forgetRecords(sql:RaceSql,id:string,erase:boolean,recheck?:()=>v
   if(erase)sql.exec('DELETE FROM former_names WHERE memberId=?',id);
   else sql.exec('INSERT OR IGNORE INTO former_names VALUES (?,?)',id,roster.profile(id).displayName);
   roster.forget(id);
+  sql.exec('DELETE FROM receipts WHERE member=? OR id IN (SELECT id FROM notices WHERE member=?)',id,id);
   sql.exec('DELETE FROM notices WHERE member=?',id);
   recheck?.();
   sql.exec('DELETE FROM replies WHERE member=?',id);

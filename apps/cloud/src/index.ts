@@ -1,3 +1,4 @@
+import {allowed} from './push';
 import { training } from './training';
 import { desktopRoute, authenticate, identity, login, oauth, validWrite } from './auth';
 import { stream } from './pilot';
@@ -30,11 +31,35 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   }
   if (!user) return new Response(null, { status: 401 });
   if (get && pathname === '/api/v1/session') {
-    return Response.json({ csrf: user.csrf, admin: user.discordId === env.ADMIN_DISCORD_ID }, { headers: { 'cache-control': 'no-store' } });
+    return Response.json({ userId:user.userId,pushKey:env.VAPID_PRIVATE?env.VAPID_PUBLIC:undefined,csrf: user.csrf, admin: user.discordId === env.ADMIN_DISCORD_ID }, { headers: { 'cache-control': 'no-store' } });
   }
   if (!get && !validWrite(req, env, user)) return new Response(null, { status: 403 });
   if (/^\/api\/v1\/catalog(?:\/|$)/.test(pathname))
     return catalog(req,env,user.discordId === env.ADMIN_DISCORD_ID);
+  if(req.method==='POST'&&pathname==='/api/v1/logout'){
+    const endpoint=(await req.json().catch(()=>null))?.endpoint;
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM subscriptions WHERE subscription=? AND memberId IN (SELECT memberId FROM members WHERE userId=?)')
+        .bind(typeof endpoint==='string'?endpoint:'',user.userId),
+      env.DB.prepare('DELETE FROM sessions WHERE userId=? AND csrf=?').bind(user.userId,user.csrf)
+    ]);
+    return new Response(null,{status:204,headers:{'set-cookie':'__Host-session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0'}});
+  }
+  if(req.method==='POST'&&/^\/api\/v1\/teams\/[^/]+\/push$/.test(pathname)){
+    const actor=await authenticate(req,env);
+    if(!actor)return new Response(null,{status:403});
+    const body=await req.json().catch(()=>null);
+    if(!allowed(body?.endpoint)||typeof body.enabled!=='boolean'||body.enabled&&(!env.VAPID_PRIVATE||!env.VAPID_PUBLIC))
+      return new Response(null,{status:422});
+    const db=env.DB;
+    if(body.enabled)await db.batch([
+      db.prepare('DELETE FROM subscriptions WHERE subscription=? AND memberId IN (SELECT memberId FROM members WHERE userId<>?)')
+        .bind(body.endpoint,user.userId),
+      db.prepare('INSERT OR IGNORE INTO subscriptions VALUES (?,?)').bind(actor.memberId,body.endpoint)
+    ]);
+    else await db.prepare('DELETE FROM subscriptions WHERE memberId=? AND subscription=?').bind(actor.memberId,body.endpoint).run();
+    return new Response(null,{status:204});
+  }
   if (get && pathname === '/api/v1/teams') {
     const rows = await env.DB.prepare('SELECT teamId,name,role,memberId FROM teams JOIN members USING(teamId) WHERE userId=?')
       .bind(user.userId).all();

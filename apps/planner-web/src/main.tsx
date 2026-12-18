@@ -1,3 +1,6 @@
+import {Offline,subscription} from './Inbox';
+import {clearView,identify,readView,type View} from './offline';
+import {mobileWords} from './i18n';
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Calendar} from './Calendar';
@@ -5,6 +8,7 @@ import {request,type Session,type Team} from './api';
 import {words} from './i18n';
 import './app.css';
 
+if(import.meta.env.PROD&&'serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const fragment=new URLSearchParams(location.hash.slice(1));
 for(const key of ['invite','pair']){
   const value=fragment.get(key);
@@ -17,6 +21,10 @@ function App(){
   document.documentElement.lang=lang;
   const t=words(lang);
   const [session,setSession]=useState<Session|null>();
+  const [cached,show]=useState<View|null>(null);
+  function expire(){
+    clearView();show(null);setTeams([]);select('');setSession(null);edit('');setPreview('');
+  }
   const [teams,setTeams]=useState<Team[]>([]);
   const [selected,select]=useState('');
   const [pending,setPending]=useState(false);
@@ -33,15 +41,37 @@ function App(){
       await action();
       if(!silent)setStatus('ok');
     }catch(error){
-      if(error instanceof Error&&error.message==='401')setSession(null);
+      if(error instanceof Error&&error.message==='401')expire();
       else setStatus('error');
     }finally{setPending(false)}
   }
   async function load(){
-    setSession(await request<Session>('/session'));
-    setTeams(await request<Team[]>('/teams'));
+    try{
+      const account=await request<Session>('/session');
+      if(localStorage.getItem('planner-owner')!==account.userId)clearView();
+      const list=await request<Team[]>('/teams');
+      if(list.length)identify(account.userId);else clearView();
+      show(null);setSession(account);setTeams(list);
+    }catch(error){
+      if(error instanceof TypeError){
+        const view=readView();
+        if(view){show(view);return}
+      }
+      throw error;
+    }
   }
-  useEffect(()=>{perform(load,true)},[]);
+  useEffect(()=>{
+    perform(load,true);
+    const changed=(e:StorageEvent)=>{if(e.key==='planner-owner')location.reload()};
+    window.addEventListener('storage',changed);
+    return ()=>window.removeEventListener('storage',changed);
+  },[]);
+  useEffect(()=>{
+    if(!cached)return;
+    const retry=()=>perform(load,true);
+    window.addEventListener('online',retry);
+    return ()=>window.removeEventListener('online',retry);
+  },[cached]);
 
   return <>
     <header>
@@ -54,9 +84,16 @@ function App(){
       }}>{lang==='de'?'EN':'DE'}</button>
     </header>
     {status&&<p role={status==='error'?'alert':'status'}>{t(status)}</p>}
-    {session===undefined?pending&&<p>{t('loading')}</p>:session===null?
+    {cached?<Offline view={cached} t={t}/>:session===undefined?pending&&<p>{t('loading')}</p>:session===null?
       <section><a className="primary" href="/api/v1/auth/discord">{t('login')}</a></section>:
       <fieldset disabled={pending}>
+        <button onClick={()=>perform(async()=>{
+          const sub=await subscription().catch(()=>null);
+          await request('/logout',{endpoint:sub?.endpoint});
+          sessionStorage.removeItem('invite');sessionStorage.removeItem('pair');
+          expire();
+          await sub?.unsubscribe().catch(()=>{});
+        },true)}>{mobileWords('logout')}</button>
         {(['invite','pair'] as const).map(key=>sessionStorage.getItem(key)&&<section key={key}>
           <button className="primary" onClick={()=>perform(async()=>{
             await request(key==='invite'?'/join':'/devices/approve',{code:sessionStorage.getItem(key)});
@@ -93,7 +130,7 @@ function App(){
         </details>}
         <nav>{teams.map(team=><button key={team.teamId} aria-pressed={team.teamId===teamId}
           onClick={()=>select(team.teamId)}>{team.name}</button>)}</nav>
-        {teamId?<Calendar key={teamId+':'+revision} teamId={teamId} admin={session.admin} onExpired={()=>{setStatus(undefined);setSession(null)}} t={t}/>:<p>{t('waiting')}</p>}
+        {teamId?<Calendar userId={session.userId} pushKey={session.pushKey} key={teamId+':'+revision} teamId={teamId} admin={session.admin} onExpired={()=>{setStatus(undefined);expire()}} t={t}/>:<p>{t('waiting')}</p>}
       </fieldset>}
   </>;
 }
