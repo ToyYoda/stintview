@@ -1,6 +1,6 @@
 import React from 'react';
 import {EndurancePanel} from '@stintview/planner-ui';
-import type {Reply,Snapshot} from '../../../packages/protocol/src/cloud';
+import type {Explanation,Reply,Snapshot} from '../../../packages/protocol/src/cloud';
 import {replyOf,request,snapshot,teamPath,type Race,type Roster} from './api';
 import type {Translate} from './i18n';
 import type {Candidate,RaceInput} from '@stintview/planner';
@@ -22,6 +22,8 @@ export function LivePage({s,roster,entry,t,reload}:{s:Snapshot;roster:Roster;ent
       availability={roster.registrations.filter(p=>p.slotId===key.slotId&&p.carEntryId===key.carEntryId)}
       assigned={roster.registrations.filter(p=>p.slotId===key.slotId&&p.carEntryId===key.carEntryId).map(p=>p.memberId)}
       fairShare={entry.race.rules?.fairShare===true} alternatives={compare}
+      explain={candidates=>request<Explanation[]>(teamPath(key.teamId)+'/explain',
+        {candidates,locale:document.documentElement.lang==='en'?'en':'de'})}
       send={async cmd=>{
         try{return await request<Reply>(teamPath(key.teamId)+'/commands',cmd)}
         catch(e){

@@ -77,7 +77,13 @@ const labels={
   net:['Netto','Net'],stops:['Stopps','Stops'],breakEven:['Lohnt bis (s/Runde)','Pays off up to (s/lap)'],dropped:['Entfällt','Dropped'],
   conditional:['Bedingt · Zusage nötig','Conditional · agreement needed'],askConsent:['Zusage anfragen','Request agreement'],
   adopt:['Übernehmen','Adopt'],
-  consentRequired:['Zusage fehlt noch. Übernahme erst nach Zustimmung.','Agreement still missing. Adopt only after it is given.']
+  consentRequired:['Zusage fehlt noch. Übernahme erst nach Zustimmung.','Agreement still missing. Adopt only after it is given.'],
+  aiExplain:['KI-Erklärung anfordern','Request AI explanation'],
+  aiHint:['Nur Kennzahlen ohne Namen gehen an die KI. Zahlen und Aktionen bleiben aus der Berechnung.',
+    'Only figures without names go to the AI. Numbers and actions stay those of the calculation.'],
+  aiNone:['Keine KI-Erklärung verfügbar. Der Vergleich gilt unverändert.','No AI explanation available. The comparison stands as it is.'],
+  aiRank:['KI-Einschätzung · Platz','AI view · rank'],aiFactors:['entscheidend','key factors'],
+  aiConsent:['Zusagen nötig','Agreements needed'],aiConflict:['Konflikte','Conflicts']
 } as const;
 export const words=(lang:'de'|'en')=>(key:keyof typeof labels)=>labels[key][lang==='de'?0:1];
 export type Translate=ReturnType<typeof words>;

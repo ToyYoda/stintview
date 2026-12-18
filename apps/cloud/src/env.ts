@@ -14,6 +14,8 @@ export interface Env {
   now?: () => number;
   id?: () => string;
   discord?: (url: string, init: RequestInit) => Promise<Response>;
+  /** Optional Workers AI binding. Without it the comparison simply has no explanation. */
+  AI?: { run(model: string, input: { messages: { role: string; content: string }[]; max_tokens?: number }): Promise<unknown> };
 }
 
 export const time = (env: Env) => env.now?.() ?? Date.now();

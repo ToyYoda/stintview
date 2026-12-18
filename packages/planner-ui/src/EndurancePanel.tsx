@@ -5,7 +5,7 @@ import {allowed,clock,command,LivePlan,type LiveProps} from './LivePlan';
 import {alternatives} from '../../planner/src/endurance/strategy';
 import {strategyInput,type StrategyOptions} from '../../planner/src/endurance/replan';
 import type {Candidate} from '../../planner/src/endurance/types';
-import type {Action,RaceEvent,Reply} from '../../protocol/src/cloud';
+import type {Action,Explanation,RaceEvent,Reply} from '../../protocol/src/cloud';
 
 const pitLocations=new Map<string,string>();
 export function EndurancePanel(props:LiveProps){
@@ -26,6 +26,9 @@ export function EndurancePanel(props:LiveProps){
   // Alternatives from the last saved version. A new version or input revision discards them.
   const [found,setFound]=useState<{version:number;inputRevision:number;list:Candidate[]}>();
   const [computing,setComputing]=useState(false);
+  // An explanation belongs to exactly one candidate set and never changes it.
+  const [explained,setExplained]=useState<{list:Candidate[];result:Explanation[]}>();
+  const [explaining,setExplaining]=useState(false);
   const options=useRef<StrategyOptions>({});
   const basis=useRef<{end?:number;stops:number}>();
   const replan=useRef<HTMLDivElement>(null);
@@ -68,6 +71,13 @@ export function EndurancePanel(props:LiveProps){
     if(!b)basis.current={end,stops:r.stops.length};
     if(moved||b&&r.stops.length!==b.stops||!candidates&&!!r.conflicts?.length)void compare();
   },[s]);
+  async function explainFound(){
+    const list=found?.list;
+    if(!list||!props.explain||explaining)return;
+    setExplaining(true);
+    try{setExplained({list,result:await props.explain(list)})}catch{setExplained({list,result:[]})}
+    finally{setExplaining(false)}
+  }
   async function adopt(c:Candidate,ask:boolean){
     const result=await send(command(s,{type:'strategy',candidate:c,...ask?{ask}:{}}));
     // Adopted or outdated proposals disappear. A missing agreement keeps the comparison visible.
@@ -83,7 +93,9 @@ export function EndurancePanel(props:LiveProps){
       <div ref={replan}><LivePlan {...props} send={send}/></div>
       {s.live&&<Compare snapshot={s} t={t} clock={clock} name={name} candidates={candidates} busy={computing} can={allowed(props)}
         damage={r.stops.at(-1)?.reason==='repair'||!!sample?.repair} onCompute={o=>void compare(o)} onAccept={(c,ask)=>void adopt(c,ask)}
-        onManual={()=>replan.current?.scrollIntoView()}/>}
+        onManual={()=>replan.current?.scrollIntoView()}
+        explanations={candidates&&explained?.list===found?.list?explained?.result:undefined} explaining={explaining}
+        onExplain={props.explain&&(()=>void explainFound())}/>}
       {s.live&&allowed(props)&&<>
         {!inPit&&<form onSubmit={e=>{
           e.preventDefault();

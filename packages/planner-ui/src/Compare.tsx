@@ -2,7 +2,8 @@ import React,{useState} from 'react';
 import type {Candidate,Consent} from '../../planner/src/endurance/types';
 import {matches} from '../../planner/src/endurance/agreement';
 import type {StrategyOptions} from '../../planner/src/endurance/replan';
-import type {PlannedStint,Snapshot} from '../../protocol/src/cloud';
+import type {Explanation as Explained,PlannedStint,Snapshot} from '../../protocol/src/cloud';
+import {Explanation} from './Explanation';
 import type {Translate} from './words';
 
 // The server allows open roles and warnings, every other future conflict blocks the adoption.
@@ -20,9 +21,11 @@ export type CompareProps={
   onCompute:(options:StrategyOptions)=>void;
   onAccept:(candidate:Candidate,ask:boolean)=>void;
   onManual:()=>void;
+  /** Optional AI explanation of the shown candidates, requested by the user. [] means none is available. */
+  explanations?:readonly Explained[]; explaining?:boolean; onExplain?:()=>void;
 };
 
-export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCompute,onAccept,onManual}:CompareProps){
+export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCompute,onAccept,onManual,explanations,explaining,onExplain}:CompareProps){
   const [litres,setLitres]=useState('');
   const [loss,setLoss]=useState('');
   const [repair,setRepair]=useState('');
@@ -53,6 +56,8 @@ export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCo
       <button disabled={busy}>{busy?t('loading'):t('compare')}</button>
     </form>
     {list&&!list.length&&<p>{t('noAlternative')} <button onClick={onManual}>{t('replanManually')}</button></p>}
+    {onExplain&&!!list?.length&&!explanations?.length&&<p>
+      <button disabled={explaining} onClick={onExplain}>{explaining?t('loading'):t('aiExplain')}</button> {explanations?t('aiNone'):t('aiHint')}</p>}
     {list?.map((c,n)=>{
       const blocking=c.conflicts.filter(v=>!allowed.includes(v.code));
       const ready=!blocking.length&&c.consents.every(agreed);
@@ -66,6 +71,7 @@ export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCo
           return <p key={i}>#{i+1} · {before?clock(before.startMs)+' – '+clock(before.endMs)+' · '+duty(s.plan.stints[i]):'—'}
             {' → '}{after?clock(after.startMs)+' – '+clock(after.endMs)+' · '+duty(c.plan.stints[i]):t('dropped')}</p>;
         })}
+        {(e=>e&&<Explanation explanation={e} candidate={c} total={explanations!.length} t={t}/>)(explanations?.find(e=>e.candidateId===c.id))}
         {!!blocking.length&&<p role="alert">{t('liveIssues')} · {blocking.map(v=>[
           v.stintId&&'#'+(c.plan.stints.findIndex(x=>x.id===v.stintId)+1),v.memberId&&name(v.memberId),t(v.code)].filter(Boolean).join(' · ')).join(', ')}</p>}
         {!!c.consents.length&&<div>

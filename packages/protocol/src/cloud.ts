@@ -25,6 +25,9 @@ export type CloudStint = {id:string;driverId:string|null;spotterId:string|null;f
   Pick<PlannedStint,'laps'|'service'|'saving'>;
 /** The parts of a locally computed strategy candidate that the server checks again. */
 export type Proposal={version:number;inputRevision:number;plan:{stints:PlannedStint[]};times:{id:string;startMs:number;endMs:number}[]};
+/** Optional AI view of one candidate: rank and codes only, every number shown comes from the candidate. */
+export type ExplanationFactor='fuel'|'stint'|'finish'|'repair'|'driver'|'net'|'stops'|'rest'|'threshold'|'consent'|'conflict';
+export type Explanation={candidateId:string;rank:number;factors:ExplanationFactor[]};
 export type PlanSettings={
   track:number;car:number;usableLitres:number;reserve:number;manualMinutes:number;pitSeconds:number;
   registered?:string[];drivers:{memberId:string;pace?:number;litresPerLap?:number}[];

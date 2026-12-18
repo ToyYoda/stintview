@@ -2,7 +2,7 @@ import {earlyDuty} from '../../planner/src/endurance/exception';
 import React,{useEffect,useState,useRef} from 'react';
 import {fairShare} from '@stintview/planner';
 import {editableStints,previewLive} from '../../planner/src/endurance/replan';
-import type {Actor,Action,Command,LiveChange,Reply,Snapshot} from '../../protocol/src/cloud';
+import type {Actor,Action,Command,Explanation,LiveChange,Reply,Snapshot} from '../../protocol/src/cloud';
 import {RequestCard} from './RequestCard';
 import {Timeline} from './Timeline';
 import type {Translate} from './words';
@@ -15,6 +15,8 @@ export type LiveProps={
   send:(command:Command)=>Promise<Reply>;
   /** Computes alternatives off the main thread where available. */
   alternatives?:(input:RaceInput,version:number)=>Promise<Candidate[]>;
+  /** Optional AI explanation of one candidate set on request. Absent or failing: the comparison stays as is. */
+  explain?:(candidates:readonly Candidate[])=>Promise<Explanation[]>;
 };
 export const clock=(ms?:number)=>ms===undefined?'—':new Date(ms).toLocaleString(document.documentElement.lang||'de',
   {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});

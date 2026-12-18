@@ -6,6 +6,7 @@ import { uuid } from './env';
 import { devices } from './devices';
 import { CleanupPending, privacy } from './privacy';
 import { members, Forbidden, type MemberEnv } from './members';
+import { explanation } from './explain';
 export { TeamObject } from './team-object';
 export { authenticate } from './auth';
 
@@ -40,6 +41,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
       .bind(user.userId).all();
     return Response.json(rows.results,{headers:{'cache-control':'no-store'}});
   }
+  if (req.method === 'POST' && /^\/api\/v1\/teams\/[^/]+\/explain$/.test(pathname)) return explanation(req, env);
   const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/(?:races|roster|commands|snapshot|reminders|stream)$/.exec(pathname);
   if (raceRoute && (get || req.method === 'POST'))
     return env.TEAMS?.getByName(raceRoute[1]!).fetch(req) ?? new Response(null,{status:503});

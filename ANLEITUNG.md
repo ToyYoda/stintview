@@ -164,6 +164,8 @@ Im geschlossenen Planner wählst du dein Team und den gewünschten Starttermin. 
 
 **Strategie im geschlossenen Test.** Unter **Strategie** (Planner und Pitwall) wählst du **Alternativen berechnen**, optional mit Fuel Saving (l/Runde), Pace-Verlust und Reparaturzeit. Bei einer gekoppelten Session rechnet der Planner nach Konflikten, Stopps und größeren Zeitverschiebungen selbst. Jede Alternative zeigt Nettozeit, Stopps, Ruhe und alle folgenden Stints vorher und nachher. **Bedingt · Zusage nötig** heißt, dass jemand früher kommen müsste: Wähle **Zusage anfragen** und warte auf die Antwort. Erst danach ist **Übernehmen** möglich. Eine Ablehnung rechnet den Vergleich ohne diese Variante neu. Findet sich keine Alternative, führt **Manuell umplanen** zum Live-Plan. Nach jeder gespeicherten Änderung neu vergleichen.
 
+**KI-Erklärung.** Im Browser kann unter den berechneten Alternativen **KI-Erklärung anfordern** gewählt werden, sofern der Server die KI anbietet. Dabei gehen nur Kennzahlen ohne Namen hinaus. Die KI nennt je Alternative einen Platz und die entscheidenden Punkte; alle Zahlen kommen weiter aus der eigenen Berechnung. Ohne KI erscheint **Keine KI-Erklärung verfügbar** und der Vergleich bleibt vollständig nutzbar.
+
 Mit **Einchecken** meldest du deine Anwesenheit. Wähle **Spotterdienst übernehmen**, wenn du offiziell spottest. Übergib den Dienst ausdrücklich. **Auschecken** beendet die Anwesenheit auf allen Geräten. Tippe im Dienstprotokoll auf eine Stintnummer, um Soll und Ist zu vergleichen. Ohne Recorder kann die Teamleitung dort die Fahrerzeiten in UTC nachtragen.
 
 <!-- pilot:end -->
