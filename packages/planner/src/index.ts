@@ -11,3 +11,4 @@ export * from './endurance/solve.ts';
 export * from './endurance/draft.ts';
 export * from './endurance/live';
 export * from './endurance/history';
+export * from './endurance/strategy';
