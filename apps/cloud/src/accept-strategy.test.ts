@@ -102,12 +102,13 @@ test('freshAlternatives',async()=>{
   expect(swapped.review?.consents).toEqual([expect.objectContaining({memberId:'a',stintId:'s2',role:'driver'})]);
   expect(await api.accept(actor,command(drifted,'swapped'),swapped.proposal as never)).toMatchObject({error:'consent-required'});
 
-  // (a) The agreement counts: nothing proposes to undo it. A repair starts a's duty 90 s later, so the non-final s2
+  // (a) The agreement counts: nothing proposes to undo it. A repair starts a's duty 90 s later than agreed (still before a's own window), so the non-final s2
   // ends after the agreement but inside a's own window: adoptable on both sides.
-  const repaired=alternatives(strategyInput(drifted,people(),{repair:{source:'manual',seconds:90}})!,drifted.version);
+  const repaired=alternatives(strategyInput(drifted,people(),{repair:{source:'manual',seconds:120}})!,drifted.version);
   expect(repaired.some(c=>c.consents.length||c.reason==='stint')).toBe(false);
   const repair=repaired.find(c=>c.reason==='repair')!;
-  expect(repair).toMatchObject({conflicts:[],consents:[],plan:{stints:[{id:'s0'},{id:'s1',service:{repair:90}},{id:'s2',spotterId:'a'},{id:'s3'}]}});
+  expect(repair).toMatchObject({conflicts:[],consents:[],plan:{stints:[{id:'s0'},{id:'s1',service:{repair:120}},{id:'s2',spotterId:'a'},{id:'s3'}]}});
+  expect(repair.times[2]!.startMs-drifted.exceptions![0]!.start).toBe(90000);
   expect(repair.times[2]!.endMs).toBeGreaterThan(drifted.exceptions![0]!.end);
   expect(await api.accept(actor,command(drifted,'repair'),repair)).toMatchObject({version:4,
     exceptions:[{memberId:'a',stintId:'s2'}],race:{conflicts:[]}});
@@ -131,6 +132,20 @@ test('freshAlternatives',async()=>{
   expect(shorter.forecast.stints?.at(-1)?.endMs).toBe(21000100);
   expect(fuelSaving.conflicts).toEqual([{code:'unavailable',memberId:'ben',stintId:'s1'}]);
   expect(await api.accept(actor,command(saved,'fuel'),fuelSaving)).toMatchObject({error:'invalid'});
+
+  // Several minutes later a's own window covers the duty, so the agreement is no longer needed and no conflict remains.
+  // d takes over ben's spotting, so s1 may run longer: an unrelated replan that keeps the agreement.
+  entries(sql).save({memberId:'d',slotId:'s',carEntryId:'a',maxDrive:6,maxActive:6,spotterOnly:false,windows:[[-1200000,30000000]]});
+  const joined=await api.snapshot(key);
+  expect(joined.inputRevision).toBe(saved.inputRevision+1);
+  expect(await api.dispatch(actor,{...command(joined,'d'),action:{type:'replan',forecastRevision:joined.forecastRevision,
+    changes:[{id:'s1',spotterId:'d'}]}})).toMatchObject({version:6,race:{conflicts:[]}});
+  const crewed=await api.snapshot(key);
+  const longer=alternatives(strategyInput(crewed,people(),{repair:{source:'manual',seconds:330}})!,crewed.version)
+    .find(c=>c.reason==='repair')!;
+  expect(longer.times[2]!.startMs-crewed.exceptions![0]!.start).toBe(420000);
+  expect(longer).toMatchObject({conflicts:[],consents:[]});
+  expect(await api.accept(actor,command(crewed,'later'),longer)).toMatchObject({version:7,race:{conflicts:[]},exceptions:[]});
   db.close();
 });
 
@@ -153,6 +168,9 @@ test('one rule for agreements and consents',()=>{
   expect(agreed(g,{...g,end:16500000},windows,20000000)).toBe(false);
   expect(agreed(g,{...g,role:'driver'},windows,20000000)).toBe(false);
   expect(agreed(g,{...g,stintId:'s3'},windows,20000000)).toBe(false);
+  // A start several minutes later stays agreed while the end is covered; leaving every window it is not.
+  expect(agreed(g,{...g,start:g.start+300000,end:g.end+300000},windows,20000000)).toBe(true);
+  expect(agreed(g,{...g,start:g.start+300000,end:16300000},windows,20000000)).toBe(false);
   // (d) Requests and agreements match a displayed consent within 60 s.
   expect(matches(g,{...g,start:g.start+30000})).toBe(true);
   expect(matches(g,{...g,start:g.start-61000})).toBe(false);

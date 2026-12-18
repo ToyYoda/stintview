@@ -13,7 +13,8 @@ export function agreedInterval(g:Duty,finishMs:number):Interval {
 /** Whether a granted agreement covers a duty: same member, stint and role, a start at most DRIFT earlier,
  * and lead-in to end within the agreement and the member's own windows. Anything else needs a new agreement. */
 export function agreed(g:Duty,duty:Duty,windows:readonly (readonly number[])[],finishMs:number):boolean {
-  return matches(g,duty) && duty.start>=g.start-DRIFT &&
+  // Only an earlier start is limited. A later one stays agreed while lead-in and end are covered.
+  return g.memberId===duty.memberId && g.stintId===duty.stintId && g.role===duty.role && duty.start>=g.start-DRIFT &&
     covers([agreedInterval(g,finishMs),...windows.map(([a,b])=>[a!,b!] as Interval)],duty.start-PREP,duty.end);
 }
 /** Whether a request or agreement belongs to a displayed consent despite forecast drift. */
