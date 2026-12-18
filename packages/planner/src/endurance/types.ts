@@ -38,6 +38,8 @@ export interface Strategy {
   savingLitresPerLap?:number; savingLoss?:number;
   /** A crash warning alone is no damage: only a secured telemetry value or manual input counts. */
   repair?:{source:'secured'|'manual';seconds:number}|{source:'suspected'};
+  /** Declined earlier duties: asking again for the same or an even earlier start is pointless. */
+  declined?:Omit<Consent,'previous'|'end'>[];
 }
 export type StrategyReason='fuel'|'stint'|'finish'|'repair'|'driver';
 /** Earlier duty outside confirmed availability, conditional until the person agrees. */

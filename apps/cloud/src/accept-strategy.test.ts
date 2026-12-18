@@ -2,6 +2,7 @@ const {DatabaseSync}=process.getBuiltinModule('node:sqlite')!;
 import {test,expect} from 'vitest';
 import {commands} from './commands';
 import {adopt} from './accept-strategy';
+import {deviceCommand} from './team-object';
 import {entries} from './entries';
 import type {RaceSql} from './catalog';
 import type {Command,Snapshot} from '../../../packages/protocol/src/cloud';
@@ -52,8 +53,16 @@ test('freshAlternatives',async()=>{
   // The server checks the candidate itself.
   const forged={...conditional,plan:{stints:conditional.plan.stints.map((s,i)=>i?s:{...s,driverId:'c'})}};
   expect(await api.accept(actor,command(before,'forged'),forged)).toMatchObject({error:'invalid'});
-  const shifted={...conditional,times:conditional.times.map(t=>({...t,endMs:t.endMs+1000}))};
-  expect(await api.accept(actor,command(before,'shifted'),shifted)).toMatchObject({error:'conflict'});
+  // The version binds. Future starts may drift by up to a minute before the comparison is outdated.
+  const drift=(ms:number)=>({...conditional,times:conditional.times.map((t,i)=>i?{...t,startMs:t.startMs+ms,endMs:t.endMs+ms}:t)});
+  expect(await api.accept(actor,command(before,'drift'),drift(60000))).toMatchObject({error:'consent-required'});
+  expect(await api.accept(actor,command(before,'drift2'),drift(-60001))).toMatchObject({error:'conflict'});
+  // After a decline, the same or an even earlier start of a's duty is no longer offered as conditional.
+  const declined=[{memberId:'a',stintId:'s2',role:'spotter' as const,start:11970100}];
+  const without=alternatives(strategyInput(before,people(),{declined})!,before.version);
+  expect(without.some(c=>c.consents.some(x=>x.memberId==='a'))).toBe(false);
+  expect(without.find(c=>c.reason==='stint'&&c.plan.stints[1]?.laps===58)?.conflicts)
+    .toContainEqual({code:'unavailable',memberId:'a',stintId:'s2'});
 
   expect(await api.accept(actor,command(before,'ask',true),conditional)).toMatchObject({version:2,
     requests:[{memberId:'a',stintId:'s2',role:'spotter',previous:12170100,start:11970100}]});
@@ -68,12 +77,21 @@ test('freshAlternatives',async()=>{
   // The same command id repeats the reply without a second version.
   expect(await api.accept(actor,command(before,'take2'),conditional)).toEqual(taken);
 
+  // The agreement counts: nothing proposes to undo it, and a repair that starts a's duty 30 s later stays adoptable.
+  const repaired=alternatives(strategyInput(adopted,people(),{repair:{source:'manual',seconds:30}})!,adopted.version);
+  expect(repaired.some(c=>c.consents.length||c.reason==='stint')).toBe(false);
+  const repair=repaired.find(c=>c.reason==='repair')!;
+  expect(repair).toMatchObject({conflicts:[],consents:[],plan:{stints:[{id:'s0'},{id:'s1',service:{repair:30}},{id:'s2',spotterId:'a'}]}});
+  expect(await api.accept(actor,command(adopted,'repair'),repair)).toMatchObject({version:4,
+    exceptions:[{memberId:'a',stintId:'s2'}],race:{conflicts:[]}});
+  const repairedState=await api.snapshot(key);
+
   // Manual replanning writes the same state and makes every earlier proposal stale.
   const fuel={savingLitresPerLap:.6};
-  const old=alternatives(strategyInput(adopted,people(),fuel)!,adopted.version);
+  const old=alternatives(strategyInput(repairedState,people(),fuel)!,repairedState.version);
   expect(old.length).toBeGreaterThan(0);
-  expect(await api.dispatch(actor,{...command(adopted,'manual'),action:{type:'replan',forecastRevision:adopted.forecastRevision,
-    changes:[{id:'s1',driverId:'c',spotterId:'ben'}]}})).toMatchObject({version:4});
+  expect(await api.dispatch(actor,{...command(repairedState,'manual'),action:{type:'replan',forecastRevision:repairedState.forecastRevision,
+    changes:[{id:'s1',driverId:'c',spotterId:'ben'}]}})).toMatchObject({version:5});
   const saved=await api.snapshot(key);
   const stale=await api.accept(actor,command(saved,'old'),old[0]!) as {error:string};
   expect(stale.error).toBe("conflict");
@@ -86,9 +104,14 @@ test('freshAlternatives',async()=>{
   expect(shorter.forecast.stints?.at(-1)?.endMs).toBe(15000100);
   expect(fuelSaving.conflicts).toEqual([{code:'unavailable',memberId:'ben',stintId:'s1'}]);
   expect(await api.accept(actor,command(saved,'fuel'),fuelSaving)).toMatchObject({error:'invalid'});
-  // Boxing one lap later no longer needs a's early arrival.
-  const later=recomputed.find(c=>c.reason==='stint'&&!c.conflicts.length&&!c.consents.length)!;
-  expect(await api.accept(actor,command(saved,'later'),later)).toMatchObject({version:5,exceptions:[],
-    plan:{stints:[{id:'s0'},{id:'s1',laps:59},{id:'s2'}]}});
   db.close();
+});
+
+test('paired desktops send the same live commands, including strategies',()=>{
+  const key={teamId:'t',eventId:'e',slotId:'s',carEntryId:'a'};
+  const send=(type:string,k=key)=>deviceCommand(key,{key:k,commandId:'1',baseVersion:0,inputRevision:0,action:{type} as never});
+  expect(['strategy','ask','answer','replan'].map(type=>send(type))).toEqual([true,true,true,true]);
+  expect(send('assign')).toBe(false);
+  expect(send('strategy',{...key,carEntryId:'b'})).toBe(false);
+  expect(deviceCommand(undefined,{key,commandId:'1',baseVersion:0,inputRevision:0,action:{type:'strategy'}})).toBe(false);
 });

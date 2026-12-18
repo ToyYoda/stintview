@@ -30,6 +30,9 @@ export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCo
   const rows=s.forecast.stints??[];
   const hours=(n:number)=>(n/3600).toFixed(1)+' h';
   const request=(c:Consent)=>s.requests?.find(q=>q.memberId===c.memberId&&q.stintId===c.stintId&&q.role===c.role&&q.start===c.start);
+  // An agreement already recorded in the plan satisfies the same earlier duty.
+  const granted=(c:Consent)=>!!s.exceptions?.some(g=>g.memberId===c.memberId&&g.stintId===c.stintId&&g.role===c.role&&g.start===c.start);
+  const agreed=(c:Consent)=>granted(c)||request(c)?.accepted===true;
   // A declined agreement removes the candidate. No answer is no agreement.
   const list=candidates?.filter(c=>!c.consents.some(x=>request(x)?.accepted===false));
   const duty=(p:PlannedStint|undefined)=>!p?'':[name(p.driverId)+' / '+name(p.spotterId),
@@ -51,8 +54,8 @@ export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCo
     {list&&!list.length&&<p>{t('noAlternative')} <button onClick={onManual}>{t('replanManually')}</button></p>}
     {list?.map((c,n)=>{
       const blocking=c.conflicts.filter(v=>!allowed.includes(v.code));
-      const ready=!blocking.length&&c.consents.every(x=>request(x)?.accepted===true);
-      const open=c.consents.some(x=>!request(x));
+      const ready=!blocking.length&&c.consents.every(agreed);
+      const open=c.consents.some(x=>!request(x)&&!granted(x));
       const count=Math.max(rows.length,c.times.length);
       return <article key={n}>
         <strong>{n+1} · {t(reasons[c.reason])} · {t('net')} {c.netSeconds>0?'+':''}{Math.round(c.netSeconds*10)/10} s · {t('stops')} {c.stops} · {t('rest')} {hours(c.rest)}
@@ -69,7 +72,7 @@ export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCo
           {c.consents.map(x=>{
             const q=request(x);
             return <p key={x.memberId+x.stintId}>{name(x.memberId)} · {t('stint')} {c.plan.stints.findIndex(v=>v.id===x.stintId)+1} · {t(x.role)}
-              {' · '}{clock(x.previous)} → {clock(x.start)} – {clock(x.end)}{q&&' · '+t(q.accepted?'agreedEarly':'pendingEarly')}</p>;
+              {' · '}{clock(x.previous)} → {clock(x.start)} – {clock(x.end)}{(q||granted(x))&&' · '+t(agreed(x)?'agreedEarly':'pendingEarly')}</p>;
           })}
         </div>}
         {can&&<>

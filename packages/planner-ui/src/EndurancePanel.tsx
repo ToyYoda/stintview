@@ -29,11 +29,14 @@ export function EndurancePanel(props:LiveProps){
   const options=useRef<StrategyOptions>({});
   const basis=useRef<{end?:number;stops:number}>();
   const replan=useRef<HTMLDivElement>(null);
+  // Declined earlier duties stay excluded. Open requests are watched for an answer or expiry.
+  const declined=useRef<NonNullable<StrategyOptions['declined']>>([]);
+  const pending=useRef(new Map<string,number>());
   const candidates=found&&found.version===s.version&&found.inputRevision===s.inputRevision?found.list:undefined;
   const name=(id:string|null)=>id?people.find(p=>p.id===id)?.name||s.formerNames?.[id]||id:t('open');
   async function compare(o=options.current){
     const people=(props.availability??[]).map(p=>({...p,windows:p.windows.map(([a,b])=>[a!,b!] as [number,number])}));
-    const input=strategyInput(s,people,o,fairShare);
+    const input=strategyInput(s,people,{...o,declined:declined.current},fairShare);
     if(!input||!r||computing)return;
     options.current=o;
     basis.current={end:s.forecast.stints?.[r.index]?.endMs,stops:r.stops.length};
@@ -44,9 +47,22 @@ export function EndurancePanel(props:LiveProps){
     }catch{setError('error')}
     finally{setComputing(false)}
   }
-  // Coupled races compare on their own after a conflict, a stop or a shift of five minutes or more.
+  // A declined or outdated request recomputes an open comparison. Coupled races also compare on their own
+  // after a conflict, a stop or a shift of five minutes or more.
   useEffect(()=>{
-    if(!r?.binding||!s.live||computing)return;
+    const requests=s.requests??[];
+    let answered=false;
+    for(const q of requests)if(q.accepted===false&&!declined.current.some(d=>d.memberId===q.memberId&&d.stintId===q.stintId&&
+      d.role===q.role&&d.start===q.start)){
+      declined.current=[...declined.current,{memberId:q.memberId,stintId:q.stintId,role:q.role,start:q.start}];
+      answered=true;
+    }
+    for(const [id,expires] of pending.current)if(expires<=s.serverMs||!requests.some(q=>q.id===id&&q.accepted===undefined))
+      answered||=!requests.some(q=>q.id===id&&q.accepted===true);
+    pending.current=new Map(requests.filter(q=>q.accepted===undefined&&q.expires>s.serverMs).map(q=>[q.id,q.expires]));
+    if(computing||!s.live||!r)return;
+    if(answered&&found){void compare();return}
+    if(!r.binding)return;
     const end=s.forecast.stints?.[r.index]?.endMs,b=basis.current;
     const moved=!!b&&end!==undefined&&b.end!==undefined&&Math.abs(end-b.end)>=300000;
     if(!b)basis.current={end,stops:r.stops.length};

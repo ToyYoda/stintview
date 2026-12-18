@@ -1,4 +1,5 @@
 import {localChoices,type Interval,type EntryKey,type CatalogRow} from '@stintview/planner';
+import type {Reply,Snapshot} from '../../../packages/protocol/src/cloud';
 
 export type Session={csrf:string;admin:boolean};
 export type Team={teamId:string;name:string};
@@ -11,6 +12,15 @@ export type Roster={
   members:{memberId:string;displayName:string}[];registrations:Registration[];
 };
 
+export class HttpError extends Error{
+  constructor(readonly status:number,readonly body?:unknown){super(String(status))}
+}
+/** Commands answer refusals with a typed reply (403, 409, 422), so the panel can name the reason. */
+export function replyOf(e:unknown):Exclude<Reply,Snapshot>|undefined{
+  if(!(e instanceof HttpError)||![403,409,422].includes(e.status))return;
+  const body=e.body as {error?:unknown}|undefined;
+  return body&&typeof body==='object'&&typeof body.error==='string'?body as Exclude<Reply,Snapshot>:undefined;
+}
 export async function request<T=void>(path:string,body?:unknown):Promise<T>{
   const init:RequestInit={cache:'no-store'};
   if(body!==undefined){
@@ -20,7 +30,7 @@ export async function request<T=void>(path:string,body?:unknown):Promise<T>{
     init.body=JSON.stringify(body);
   }
   const res=await fetch('/api/v1'+path,init);
-  if(!res.ok)throw new Error(String(res.status));
+  if(!res.ok)throw new HttpError(res.status,await res.json().catch(()=>undefined));
   return res.status===204?undefined as T:res.json();
 }
 export const snapshot=(key:EntryKey)=>request<import('./sync').Snapshot>(

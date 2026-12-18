@@ -7,6 +7,8 @@ import {strategyInput} from '../../../packages/planner/src/endurance/replan';
 import {validate} from '../../../packages/planner/src/endurance/rules';
 
 const invalid={error:'invalid'} as const;
+/** Tolerated shift of a future stint start between comparison and adoption. */
+export const DRIFT=60000;
 const label=(v:unknown)=>typeof v==='string'&&v.length>0&&v.length<=256;
 const role=(v:unknown)=>v===null||label(v);
 const amount=(v:unknown,max:number)=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=max;
@@ -49,9 +51,11 @@ export function adopt(current:Snapshot,candidate:Proposal|undefined,people:RaceP
     throw e;
   }
   const times=f.stints.map(({id,startMs,endMs})=>({id,startMs,endMs}));
-  // The live forecast moved since the comparison: compare again before anything changes.
-  if(JSON.stringify(times)!==JSON.stringify(c.times.map(t=>({id:t?.id,startMs:t?.startMs,endMs:t?.endMs}))))
-    return {error:'conflict',current};
+  // The version binds. The forecast drifts every lap, so only a future start moved by more than a minute
+  // asks for a new comparison. The server keeps its own times.
+  const moved=(t:Proposal['times'][number]|undefined,i:number)=>!t||t.id!==times[i]!.id||
+    !(Math.abs(t.startMs-times[i]!.startMs)<=DRIFT);
+  if(c.times.length!==times.length||times.some((_,i)=>i>r.index&&moved(c.times[i],i)))return {error:'conflict',current};
   const stints:CloudStint[]=plan.stints.map((s,i)=>i<=r.index?saved[i]!:
     {id:s.id,driverId:s.driverId,spotterId:s.spotterId,from:times[i]!.startMs,to:times[i]!.endMs,...extras(s)});
   const basis=current.forecast.stints.map((row,i)=>i>r.index&&f.stints[i]?{...row,laps:f.stints[i]!.laps}:row);

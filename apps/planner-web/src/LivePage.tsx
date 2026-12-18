@@ -1,7 +1,7 @@
 import React from 'react';
 import {EndurancePanel} from '@stintview/planner-ui';
 import type {Reply,Snapshot} from '../../../packages/protocol/src/cloud';
-import {request,snapshot,teamPath,type Race,type Roster} from './api';
+import {replyOf,request,snapshot,teamPath,type Race,type Roster} from './api';
 import type {Translate} from './i18n';
 import type {Candidate,RaceInput} from '@stintview/planner';
 
@@ -25,6 +25,8 @@ export function LivePage({s,roster,entry,t,reload}:{s:Snapshot;roster:Roster;ent
       send={async cmd=>{
         try{return await request<Reply>(teamPath(key.teamId)+'/commands',cmd)}
         catch(e){
+          const typed=replyOf(e);
+          if(typed)return typed;
           if(e instanceof Error&&e.message==='409')return {error:'conflict',current:await snapshot(key)};
           throw e;
         }

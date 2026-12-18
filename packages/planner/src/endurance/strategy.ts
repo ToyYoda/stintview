@@ -64,6 +64,8 @@ function search(input:RaceInput,s:Strategy,version:number):Candidate[] {
     const prep=prev && (prev.driverId===memberId || prev.spotterId===memberId) && f.stints[n-1]?.endMs===start ? 0 : PREP;
     if (row[field]!==memberId || base.stints[old]?.[field]!==memberId || previous===undefined || start>=previous ||
       !covers(people.get(memberId)?.windows ?? [],previous-prep,end)) return;
+    // A declined request stays a conflict for that start and every earlier one.
+    if (s.declined?.some(d=>d.memberId===memberId && d.stintId===row.id && d.role===role && start<=d.start)) return;
     return {memberId,stintId:row.id,role,previous,start,end};
   };
   const assess=(plan:Plan)=>{
