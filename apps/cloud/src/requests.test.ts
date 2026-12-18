@@ -37,6 +37,8 @@ test.each(['pit','decline','accept','timeout'])('staleConsent %s',async mode=>{
   expect(need()?.previous).toBe(2200100);
   shifted.forecast.stints![4]!.startMs=1700100;
   expect(need()).toBeUndefined();
+  shifted.plan.stints[5]!.driverId='ben';
+  expect(need()).toBeUndefined();
   const forecastRevision=await rev();
   const ask=()=>api.dispatch(actor,{...cmd,commandId:'ask',action:{type:'ask',changes,forecastRevision}});
   const apply=()=>api.dispatch(actor,{...cmd,commandId:'apply',action:{type:'replan',changes,forecastRevision}});

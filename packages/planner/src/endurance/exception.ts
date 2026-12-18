@@ -7,9 +7,9 @@ export function earlyDuty(s:Snapshot,next:Snapshot,memberId:string,stintId:strin
   if(!block||block.start<=s.serverMs||windows.some(([a,b])=>a!<=block.dueAt&&b!>=f.endMs)||
     !windows.some(([a,b])=>a!>block.dueAt&&a!<=f.endMs&&b!>=f.endMs))return;
   const role=row.driverId===memberId?'driver':'spotter';
-  const previous=s.forecast.stints?.find((v,index)=>index>s.race!.index&&
-    s.plan.stints[index]?.[role==='driver'?'driverId':'spotterId']===memberId&&v.startMs>block.start);
-  if(!previous)return;
+  const previous=s.forecast.stints?.find((_,index)=>index>s.race!.index&&
+    s.plan.stints[index]?.[role==='driver'?'driverId':'spotterId']===memberId);
+  if(!previous||previous.startMs<=block.start)return;
   return {memberId,stintId,role,previous:previous.startMs,start:block.start,end:f.endMs,arrival:block.dueAt,
     version:s.version,inputRevision:s.inputRevision,forecastRevision:s.forecastRevision} as const;
 }
