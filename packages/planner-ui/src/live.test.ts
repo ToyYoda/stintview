@@ -30,3 +30,21 @@ test('alternatives start on their own only in an open panel and back off after a
   expect(automatic(true,false,1000,1000+RETRY_MS-1)).toBe(false);
   expect(automatic(true,false,1000,1000+RETRY_MS)).toBe(true);
 });
+
+test('a declined or expired request keeps a recompute due until a comparison starts',async()=>{
+  const {watch}=await import('./EndurancePanel');
+  const ask={id:'q',memberId:'m',stintId:'3',role:'driver' as const,start:5000,expires:9000};
+  let w=watch({declined:[],pending:new Map(),stale:false},[ask],1000);
+  expect(w.stale).toBe(false);
+  // The decline arrives while the panel is collapsed: the mark stays over later snapshots.
+  w=watch(w,[{...ask,accepted:false}],2000);
+  expect(w.stale).toBe(true);
+  expect(w.declined).toEqual([{memberId:'m',stintId:'3',role:'driver',start:5000}]);
+  w=watch(w,[{...ask,accepted:false}],3000);
+  expect(w.stale).toBe(true);
+  // An expired request is also due; a granted one is not.
+  const e=watch(watch({declined:[],pending:new Map(),stale:false},[ask],1000),[ask],9000);
+  expect(e.stale).toBe(true);
+  const g=watch(watch({declined:[],pending:new Map(),stale:false},[ask],1000),[{...ask,accepted:true}],2000);
+  expect(g.stale).toBe(false);
+});

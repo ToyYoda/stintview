@@ -5,7 +5,7 @@ import {allowed,clock,command,LivePlan,type LiveProps} from './LivePlan';
 import {alternatives} from '../../planner/src/endurance/strategy';
 import {strategyInput,type StrategyOptions} from '../../planner/src/endurance/replan';
 import type {Candidate} from '../../planner/src/endurance/types';
-import type {Action,Explanation,RaceEvent,Reply} from '../../protocol/src/cloud';
+import type {Action,Explanation,RaceEvent,Reply,Takeover} from '../../protocol/src/cloud';
 
 const pitLocations=new Map<string,string>();
 /** Pause after a failed comparison before a snapshot may start the next one on its own. */
@@ -14,6 +14,23 @@ export const RETRY_MS=60000;
  * and not again within RETRY_MS after a failure. A click on Compare always computes. */
 export function automatic(open:boolean,computing:boolean,failedAt:number|undefined,now:number){
   return open&&!computing&&(failedAt===undefined||now-failedAt>=RETRY_MS);
+}
+type Declined=NonNullable<StrategyOptions['declined']>;
+type Watched=Pick<Takeover,'id'|'memberId'|'stintId'|'role'|'start'|'expires'|'accepted'>;
+/** Declined earlier duties stay excluded; open requests are watched for an answer or expiry. A decline, an
+ * expiry or a withdrawn request marks the comparison stale. The mark stays until a comparison actually
+ * starts and succeeds, so an answer that arrives while the panel is collapsed or backing off is not lost. */
+export function watch(w:{declined:Declined;pending:Map<string,number>;stale:boolean},requests:Watched[],serverMs:number){
+  let {declined,stale}=w;
+  for(const q of requests)if(q.accepted===false&&!declined.some(d=>d.memberId===q.memberId&&d.stintId===q.stintId&&
+    d.role===q.role&&d.start===q.start)){
+    declined=[...declined,{memberId:q.memberId,stintId:q.stintId,role:q.role,start:q.start}];
+    stale=true;
+  }
+  for(const [id,expires] of w.pending)if(expires<=serverMs||!requests.some(q=>q.id===id&&q.accepted===undefined))
+    stale||=!requests.some(q=>q.id===id&&q.accepted===true);
+  const pending=new Map(requests.filter(q=>q.accepted===undefined&&q.expires>serverMs).map(q=>[q.id,q.expires]));
+  return {declined,pending,stale};
 }
 export function EndurancePanel(props:LiveProps){
   const {snapshot:s,t,actor,people,fairShare}=props;
@@ -39,17 +56,18 @@ export function EndurancePanel(props:LiveProps){
   const options=useRef<StrategyOptions>({});
   const basis=useRef<{end?:number;stops:number}>();
   const replan=useRef<HTMLDivElement>(null);
-  // Declined earlier duties stay excluded. Open requests are watched for an answer or expiry.
-  const declined=useRef<NonNullable<StrategyOptions['declined']>>([]);
-  const pending=useRef(new Map<string,number>());
+  const watched=useRef({declined:[] as Declined,pending:new Map<string,number>(),stale:false});
   const failedAt=useRef<number>();
   const open=props.open!==false;
   const candidates=found&&found.version===s.version&&found.inputRevision===s.inputRevision?found.list:undefined;
   const name=(id:string|null)=>id?people.find(p=>p.id===id)?.name||s.formerNames?.[id]||id:t('open');
   async function compare(o=options.current){
     const people=(props.availability??[]).map(p=>({...p,windows:p.windows.map(([a,b])=>[a!,b!] as [number,number])}));
-    const input=strategyInput(s,people,{...o,declined:declined.current},fairShare);
+    const input=strategyInput(s,people,{...o,declined:watched.current.declined},fairShare);
     if(!input||!r||computing)return;
+    // A failed comparison keeps the mark, so the next allowed snapshot tries again.
+    const stale=watched.current.stale;
+    watched.current.stale=false;
     options.current=o;
     basis.current={end:s.forecast.stints?.[r.index]?.endMs,stops:r.stops.length};
     setComputing(true);
@@ -57,24 +75,15 @@ export function EndurancePanel(props:LiveProps){
       const list=await (props.alternatives??((i,v)=>Promise.resolve(alternatives(i,v))))(input,s.version);
       setFound({version:s.version,inputRevision:s.inputRevision,list});
       failedAt.current=undefined;
-    }catch{setError('error');failedAt.current=Date.now()}
+    }catch{setError('error');failedAt.current=Date.now();watched.current.stale||=stale}
     finally{setComputing(false)}
   }
-  // A declined or outdated request recomputes an open comparison. Coupled races also compare on their own
-  // after a conflict, a stop or a shift of five minutes or more (see automatic).
+  // A declined or outdated request recomputes the comparison as soon as the panel may (see watch). Coupled
+  // races also compare on their own after a conflict, a stop or a shift of five minutes or more (see automatic).
   useEffect(()=>{
-    const requests=s.requests??[];
-    let answered=false;
-    for(const q of requests)if(q.accepted===false&&!declined.current.some(d=>d.memberId===q.memberId&&d.stintId===q.stintId&&
-      d.role===q.role&&d.start===q.start)){
-      declined.current=[...declined.current,{memberId:q.memberId,stintId:q.stintId,role:q.role,start:q.start}];
-      answered=true;
-    }
-    for(const [id,expires] of pending.current)if(expires<=s.serverMs||!requests.some(q=>q.id===id&&q.accepted===undefined))
-      answered||=!requests.some(q=>q.id===id&&q.accepted===true);
-    pending.current=new Map(requests.filter(q=>q.accepted===undefined&&q.expires>s.serverMs).map(q=>[q.id,q.expires]));
+    watched.current=watch(watched.current,s.requests??[],s.serverMs);
     if(!automatic(open,computing,failedAt.current,Date.now())||!s.live||!r)return;
-    if(answered&&found){void compare();return}
+    if(watched.current.stale&&found){void compare();return}
     if(!r.binding)return;
     const end=s.forecast.stints?.[r.index]?.endMs,b=basis.current;
     const moved=!!b&&end!==undefined&&b.end!==undefined&&Math.abs(end-b.end)>=300000;
