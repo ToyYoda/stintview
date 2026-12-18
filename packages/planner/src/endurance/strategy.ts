@@ -45,6 +45,8 @@ function search(input:RaceInput,s:Strategy,version:number,probe?:{plan:Plan;resu
   const from=base.stints.findIndex(t=>t.id!==input.current?.id && !Object.hasOwn(input.actual ?? {},t.id));
   if (from<0 || !covered(base,input)) return [];
   const people=new Map(input.participants.map(p=>[p.memberId,p]));
+  // A duration set by hand stays: no other laps, no saving and no fuel amount derived from laps.
+  const fixed=(t:Stint|undefined)=>!!t && Object.hasOwn(input.fixed ?? {},t.id);
   const finish=input.startMs+input.durationSeconds*1000;
   // A granted agreement satisfies only its own duty, with the same rule as the server.
   const role=(plan:Plan,v:Violation)=>plan.stints.find(t=>t.id===v.stintId)?.driverId===v.memberId ? 'driver' as const : 'spotter' as const;
@@ -125,7 +127,7 @@ function search(input:RaceInput,s:Strategy,version:number,probe?:{plan:Plan;resu
     if (sign(plan)===sign(base) || !covered(plan,input)) return;
     let r=assess(plan);
     if (r.fresh) r=recrew(r);
-    return {id:'',version,inputRevision:s.inputRevision,reason,plan:r.plan,
+    return {id:'',version,inputRevision:s.inputRevision,running:from-1,reason,plan:r.plan,
       netSeconds:basePenalty-penalty(r.plan,r.f),threshold:null,stops:future(r.f).length,
       times:r.f.stints.map(({id,startMs,endMs})=>({id,startMs,endMs})),
       rest:score(r.plan,input)[0] ?? 0,conflicts:r.conflicts,consents:r.consents,fresh:r.fresh,
@@ -151,7 +153,7 @@ function search(input:RaceInput,s:Strategy,version:number,probe?:{plan:Plan;resu
       let changed=false;
       rows=rows.map((t,n)=>{
         const row=f.stints[n];
-        if (!at.includes(n) || n<1 || !row?.litresPerLap) return t;
+        if (!at.includes(n) || n<1 || !row?.litresPerLap || fixed(t)) return t;
         const full={...service,...stints[n]!.service}.fuel;
         const need=Math.min(full,Math.ceil(row.laps*row.litresPerLap*10)/10);
         const fuel=k ? Math.max(t.service?.fuel ?? full,need) : need;
@@ -170,7 +172,11 @@ function search(input:RaceInput,s:Strategy,version:number,probe?:{plan:Plan;resu
     const total=f0.stints.slice(from).reduce((n,t)=>n+t.laps,0);
     for (let count=Math.max(1,Math.ceil(total/laps)); lpl && laps>0 && count<f0.stints.length-from; count++) {
       const saving={litresPerLap:lpl,...(loss===undefined ? {} : {loss})};
-      const stints=[...head,...base.stints.slice(from,from+count).map(({laps:_,...t})=>({...t,saving}))];
+      const stints=[...head,...base.stints.slice(from,from+count).map(t=>{
+        if (fixed(t)) return t;
+        const {laps:_,...rest}=t;
+        return {...rest,saving};
+      })];
       const c=evaluate('fuel',fill(stints,stints.map((_,n)=>n).slice(from)));
       if (!c || c.stops>=future(f0).length) continue;
       if (loss===undefined) {
@@ -190,7 +196,7 @@ function search(input:RaceInput,s:Strategy,version:number,probe?:{plan:Plan;resu
   // Box earlier or later only to resolve conflicts.
   attempt(()=>{
     const row=base.stints[from]!, f=f0.stints[from]!;
-    if (!before.length || from>=f0.stints.length-1) return;
+    if (!before.length || from>=f0.stints.length-1 || fixed(row)) return;
     for (const d of [-1,-2,1,2]) {
       const laps=f.laps+d;
       if (laps<1 || laps>tank(f.litresPerLap)) continue;
@@ -221,9 +227,11 @@ function search(input:RaceInput,s:Strategy,version:number,probe?:{plan:Plan;resu
       ...base.stints.slice(j+1)]),()=>true);
   });
 
-  // Candidates with new conflicts stay visible behind conflict-free ones.
+  // Candidates with new conflicts stay visible behind conflict-free ones. An unknown saving loss makes the net
+  // gain an upper bound only, so such candidates follow those with a known net effect.
+  const unknown=(c:Found)=>c.threshold===null ? 0 : 1;
   found.sort((a,b)=>a.fresh-b.fresh || hard(a.conflicts)-hard(b.conflicts) || a.consents.length-b.consents.length ||
-    b.netSeconds-a.netSeconds || b.rest-a.rest);
+    unknown(a)-unknown(b) || b.netSeconds-a.netSeconds || b.rest-a.rest);
   const seen=new Set<string>();
   const unique=found.filter(c=>!seen.has(sign(c.plan)) && !!seen.add(sign(c.plan)));
   const picked=unique.slice(0,3);

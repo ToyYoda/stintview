@@ -128,6 +128,8 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       if(action?.type!=='answer'&&(current.version!==baseVersion||current.inputRevision!==inputRevision))
         return {error:'conflict',current};
       let event:RaceEvent|undefined;
+      // A strategy that only asks for agreement is logged as 'ask' and keeps the version.
+      let asking=false;
       if(action?.type==='answer'){
         const request=current.requests?.find(r=>r.id===action.requestId);
         if(!request||request.accepted!==undefined||request.version!==baseVersion)return {error:'expired'};
@@ -159,6 +161,8 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       }else if(action?.type==='replan'||action?.type==='ask'||action?.type==='strategy'){
         const people=participants(key,members);
         const strategy=action.type==='strategy';
+        if(strategy&&(Object.keys(action).some(k=>!['type','candidate','ask'].includes(k))||
+           action.ask!==undefined&&typeof action.ask!=='boolean'))return invalid;
         const next=strategy?adopt(current,action.candidate,people,race.rules?.fairShare===true):
           previewLive(current,{...action,type:'replan'});
         if('error' in next)return next;
@@ -169,7 +173,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         input.actual=Object.fromEntries(rows.map(row=>[row.id,row]));
         const future=new Set(rows.slice(current.race!.index+1).map(row=>row.id));
         const activePlan={stints:next.plan.stints.slice(0,rows.length)};
-        const ask=action.type==='ask'||strategy&&action.ask===true;
+        const ask=asking=action.type==='ask'||strategy&&action.ask===true;
         let requested=false;
         next.exceptions=[];
         for(const v of validate(activePlan,input)){
@@ -206,7 +210,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         roster.save({...row,carEntryId:key.carEntryId});
         current.inputRevision=load(key)!.current.inputRevision;
       }else if(current.live||!action||!applyPlan(current,action,race,participants(key,members),training,duties(key)))return invalid;
-      persist(current,actor.memberId,action.type==='strategy'&&action.ask?'ask':action.type,event);
+      persist(current,actor.memberId,asking?'ask':action.type,event);
       sql.exec('INSERT INTO replies VALUES (?,?,?,?)',...params,JSON.stringify({digest,reply:guest?undefined:current}));
       committed=current;
       return current;
@@ -244,7 +248,8 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     const assigned=participants(key).map(p=>p.memberId);
     const current=await snapshot(key);
     const ids=new Set([...assigned,actor.memberId,...current.events.map(e=>e.memberId)]);
-    return {snapshot:current,availability:participants(key).map(({memberId,windows})=>({memberId,windows})),fairShare:race?.rules?.fairShare===true,assigned,
+    return {snapshot:current,availability:participants(key).map(({memberId,windows,maxDrive,maxActive,spotterOnly})=>
+      ({memberId,windows,maxDrive,maxActive,spotterOnly})),fairShare:race?.rules?.fairShare===true,assigned,
       actor:{teamId:actor.teamId,role:actor.role,memberId:actor.memberId},
       people:[...ids].map(id=>({id,name:roster.profile(id).displayName}))};
   }

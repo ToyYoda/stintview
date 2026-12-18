@@ -29,6 +29,8 @@ export interface RaceInput extends EstimateInput {
   inSeconds?:number; outSeconds?:number; fixedDuties?:ServiceBlock[];
   current?:{id:string;nowMs:number;remainingLaps:number;remainingLapSeconds:number};
   actual?:Record<string,{startMs:number;endMs:number;laps:number}>;
+  /** Future stints with a manually set duration: whole span in seconds, stop included. Laps and saving do not change it. */
+  fixed?:Record<string,number>;
   strategy?:Strategy;
 }
 /** Last saved future for alternatives. Actual and current stints stay fixed. */
@@ -50,6 +52,8 @@ export interface Consent {
 }
 export interface Candidate {
   id:string; version:number; inputRevision:number; reason:StrategyReason; plan:Plan;
+  /** Index of the running stint at computation. A stop since then makes the candidate outdated. */
+  running:number;
   /** Positive is faster: lane, service, in and out time of the rest of the race minus known pace loss. */
   netSeconds:number;
   /** Highest tolerable fuel-saving loss in seconds per lap while it is unknown, else null. */

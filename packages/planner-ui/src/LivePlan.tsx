@@ -10,9 +10,11 @@ import type {Candidate,RaceInput} from '../../planner/src/endurance/types';
 
 export type LiveProps={
   snapshot:Snapshot; actor:Pick<Actor,'memberId'|'role'|'teamId'>;
-  availability?:{memberId:string;windows:readonly (readonly number[])[]}[];
+  availability?:{memberId:string;windows:readonly (readonly number[])[];maxDrive?:number;maxActive?:number;spotterOnly?:boolean}[];
   people:{id:string;name:string}[];assigned:string[];fairShare:boolean;t:Translate;
   send:(command:Command)=>Promise<Reply>;
+  /** False while the panel is collapsed: no comparison starts on its own then. */
+  open?:boolean;
   /** Computes alternatives off the main thread where available. */
   alternatives?:(input:RaceInput,version:number)=>Promise<Candidate[]>;
   /** Optional AI explanation of one candidate set on request. Absent or failing: the comparison stays as is. */

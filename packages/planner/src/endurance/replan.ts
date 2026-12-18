@@ -32,6 +32,8 @@ export function previewLive(s:Snapshot,a:Replan):Reply{
     if(n!==undefined){
       if(!Number.isFinite(n)||n<1||n>1440)return invalid;
       row.to=row.from+Math.round(n*60000);
+      // Strategy candidates keep a duration set by hand (see strategyInput).
+      row.minutes=n;
       basis[i]!.laps=0;
     }
   }
@@ -57,8 +59,10 @@ export function strategyInput(s:Snapshot,people:RaceParticipant[],options:Strate
   const input=planningInput(race,people,s.training??[],s.settings);
   input.key=s.key;
   input.actual=Object.fromEntries(s.forecast.stints.slice(0,r.index+1).map(({id,startMs,endMs,laps})=>[id,{startMs,endMs,laps}]));
+  // Future stints with a duration set by hand keep it in every candidate.
+  input.fixed=Object.fromEntries(s.plan.stints.flatMap((t,i):[string,number][]=>i>r.index&&t.minutes!==undefined?[[t.id,Math.round(t.minutes*60000)/1000]]:[]));
   // Granted agreements count only for their own duty, as the server checks them.
   input.strategy={...options,inputRevision:s.inputRevision,agreements:s.exceptions??[],
-    plan:{stints:s.plan.stints.map(({from:_,to:__,...stint})=>stint)}};
+    plan:{stints:s.plan.stints.map(({from:_,to:__,minutes:___,...stint})=>stint)}};
   return input;
 }

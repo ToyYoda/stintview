@@ -63,7 +63,14 @@ export function forecast(plan:Plan,i:RaceInput):Forecast {
     let last = true;
     const origin = current?.nowMs ?? startMs;
     const left = (finish-origin)/1000;
-    if (e.pace && (laps || e.source !== 'manual')) {
+    // A duration set by hand keeps its span, stop included, whatever laps or saving say.
+    const fixed = current ? undefined : i.fixed?.[stint.id];
+    if (fixed !== undefined) {
+      if (!(fixed > 0 && Number.isFinite(fixed))) throw RangeError('fixed');
+      laps = 0;
+      seconds = Math.min(left,fixed);
+      last = seconds>=left;
+    } else if (e.pace && (laps || e.source !== 'manual')) {
       if (!Number.isSafeInteger(laps) || laps<1) throw RangeError('laps');
       const first = stopSeconds + (pit ? i.outSeconds ?? 0 : 0) + (current?.remainingLapSeconds ?? e.pace);
       // The first crossing strictly after expiry ends a timed race.

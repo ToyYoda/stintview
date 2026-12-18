@@ -74,7 +74,7 @@ const labels={
   damage:['Schaden gemeldet? Reparaturzeit eintragen, sobald sie feststeht.','Damage reported? Enter the repair time once it is known.'],
   reasonFuel:['Fuel Saving','Fuel saving'],reasonStint:['Stintlänge','Stint length'],reasonFinish:['Tankmenge bis Rennende','Fuel to the finish'],
   reasonRepair:['Reparatur','Repair'],reasonDriver:['Besetzung','Crew'],
-  net:['Netto','Net'],stops:['Stopps','Stops'],breakEven:['Lohnt bis (s/Runde)','Pays off up to (s/lap)'],dropped:['Entfällt','Dropped'],
+  net:['Netto','Net'],upTo:['bis zu','up to'],stops:['Stopps','Stops'],breakEven:['Lohnt bis (s/Runde)','Pays off up to (s/lap)'],dropped:['Entfällt','Dropped'],
   conditional:['Bedingt · Zusage nötig','Conditional · agreement needed'],askConsent:['Zusage anfragen','Request agreement'],
   adopt:['Übernehmen','Adopt'],
   consentRequired:['Zusage fehlt noch. Übernahme erst nach Zustimmung.','Agreement still missing. Adopt only after it is given.'],

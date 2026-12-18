@@ -9,7 +9,7 @@ import { fetch } from './index';
 
 const stint = (id: string, driverId: string | null, spotterId: string | null, laps = 30) => ({ id, driverId, spotterId, laps });
 const candidate = (id: string, reason: Candidate['reason'], extra: Partial<Candidate> = {}): Candidate => ({
-  id, version: 3, inputRevision: 2, reason, netSeconds: 12.34, threshold: null, stops: 2, rest: 7200,
+  id, version: 3, inputRevision: 2, running: 0, reason, netSeconds: 12.34, threshold: null, stops: 2, rest: 7200,
   plan: { stints: [stint('s0', 'Philipp', 'anna'), stint('s1', 'anna', 'Philipp'), stint('s2', 'Philipp', null)] },
   times: [{ id: 's0', startMs: 0, endMs: 3600000 }, { id: 's1', startMs: 3600000, endMs: 7200000 }, { id: 's2', startMs: 7200000, endMs: 10800000 }],
   conflicts: [], consents: [], ...extra,

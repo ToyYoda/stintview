@@ -176,3 +176,73 @@ test('one rule for agreements and consents',()=>{
   expect(matches(g,{...g,start:g.start-61000})).toBe(false);
   expect(matches(g,{...g,start:g.start+61000})).toBe(false);
 });
+
+test('strategy commands: strict ask, manual durations and stale candidates',async()=>{
+  const db=new DatabaseSync(':memory:');
+  const sql:RaceSql={exec:(query,...params)=>db.prepare(query).all(...params) as any};
+  const key={teamId:'t',eventId:'e',slotId:'s',carEntryId:'a'};
+  sql.exec('CREATE TABLE races(slotId TEXT,payload TEXT)');
+  sql.exec('CREATE TABLE entries(slotId TEXT,carEntryId TEXT)');
+  sql.exec('INSERT INTO races VALUES (?,?)','s',JSON.stringify({eventId:'e',startMs:100,durationSec:21000}));
+  sql.exec('INSERT INTO entries VALUES (?,?)','s','a');
+  for(const memberId of ['a','b','c'])entries(sql).save({memberId,slotId:'s',carEntryId:'a',maxDrive:4,
+    maxActive:5,spotterOnly:memberId==='c',windows:[[-1200000,30000000]]});
+  const people=()=>entries(sql).all();
+  let now=100;
+  const api=commands({sql,transactionSync:fn=>fn()},()=>now,()=>{});
+  const actor={teamId:'t',userId:'u',memberId:'c',role:'chief'} as const;
+  const {inputRevision}=await api.snapshot(key);
+  const drivers=['a','b','c'].map(memberId=>({memberId,pace:100,litresPerLap:1}));
+  const draft={settings:{track:0,car:0,usableLitres:60,reserve:0,manualMinutes:10,pitSeconds:70,drivers},
+    stints:[{id:'s0',driverId:'a',spotterId:'c'},{id:'s1',driverId:'b',spotterId:'c'},{id:'s2',driverId:'a',spotterId:'c'},{id:'s3',driverId:'b',spotterId:'c'}]};
+  const cmd={key,inputRevision,commandId:'save',baseVersion:0};
+  await api.dispatch(actor,{...cmd,action:{type:'save',draft}});
+  await api.dispatch(actor,{...cmd,commandId:'final',baseVersion:1,action:{type:'finalize',acceptWarnings:true}});
+  expect(await api.dispatch(actor,{...cmd,commandId:'live',baseVersion:2,action:{type:'bind',session:null}})).toMatchObject({live:true});
+
+  // A duration set by hand for s2.
+  const live=await api.snapshot(key);
+  expect(await api.dispatch(actor,{key,commandId:'minutes',baseVersion:live.version,inputRevision,
+    action:{type:'replan',forecastRevision:live.forecastRevision,changes:[{id:'s2',minutes:50}]}})).toMatchObject({version:3});
+  const manual=await api.snapshot(key);
+  expect(manual.plan.stints[2]).toMatchObject({minutes:50});
+  const span=(s:Snapshot)=>s.forecast.stints![2]!.endMs-s.forecast.stints![2]!.startMs;
+  expect(span(manual)).toBe(3000000);
+  const repair=alternatives(strategyInput(manual,people(),{repair:{source:'manual',seconds:60}})!,manual.version)
+    .find(c=>c.reason==='repair')!;
+  expect(repair).toMatchObject({running:0,plan:{stints:[{id:'s0'},{id:'s1',service:{repair:60}},{id:'s2'},{id:'s3'}]}});
+  expect(repair.times[2]!.endMs-repair.times[2]!.startMs).toBe(3000000);
+  const strategy=(s:Snapshot,commandId:string,action:object):Command=>
+    ({key,commandId,baseVersion:s.version,inputRevision:s.inputRevision,action:{type:'strategy',...action} as never});
+
+  // Only a boolean ask and no other fields: anything else neither adopts nor asks.
+  for(const [id,action] of [['one',{candidate:repair,ask:1}],['text',{candidate:repair,ask:'x'}],
+    ['extra',{candidate:repair,note:'x'}]] as const)
+    expect(await api.dispatch(actor,strategy(manual,id,action))).toEqual({error:'invalid'});
+  expect(await api.snapshot(key)).toMatchObject({version:3,plan:manual.plan});
+
+  // Candidates keep the manual duration, the server refuses laps or saving for it.
+  const lapped={...repair,plan:{stints:repair.plan.stints.map(t=>t.id==='s2'?{...t,laps:20}:t)}};
+  expect(await api.accept(actor,strategy(manual,'lapped',{}),lapped)).toEqual({error:'invalid'});
+  expect(await api.accept(actor,strategy(manual,'repair',{}),repair)).toMatchObject({version:4});
+  const adopted=await api.snapshot(key);
+  expect(adopted.plan.stints[1]).toMatchObject({service:{repair:60}});
+  expect(adopted.plan.stints[2]).toMatchObject({minutes:50});
+  expect(span(adopted)).toBe(3000000);
+  expect(adopted.forecast.stints?.map(f=>f.startMs)).toEqual(repair.times.map(t=>t.startMs));
+
+  // A stop since the computation makes a candidate for the now running stint outdated, not invalid.
+  const again=alternatives(strategyInput(adopted,people(),{repair:{source:'manual',seconds:30}})!,adopted.version)
+    .find(c=>c.reason==='repair')!;
+  expect(again.plan.stints[1]?.service).toEqual({repair:90});
+  now=3000000;
+  expect(await api.dispatch(actor,{key,commandId:'entry',baseVersion:adopted.version,inputRevision,
+    action:{type:'race',forecastRevision:adopted.forecastRevision,event:{type:'entry',at:0}}})).toMatchObject({version:4,race:{index:1}});
+  const stopped=await api.snapshot(key);
+  expect(await api.accept(actor,strategy(stopped,'stale',{}),again)).toMatchObject({error:'conflict'});
+  // A candidate that changes a stint it already saw running stays invalid.
+  const forged={...again,running:1,plan:{stints:again.plan.stints.map(t=>t.id==='s1'?{...t,driverId:'a'}:t)}};
+  expect(await api.accept(actor,strategy(stopped,'forged',{}),forged)).toEqual({error:'invalid'});
+  expect(await api.accept(actor,strategy(stopped,'future',{}),{...again,running:2})).toEqual({error:'invalid'});
+  db.close();
+});

@@ -64,10 +64,7 @@ export function applyPlan(current:Snapshot,action:Action,race:Parameters<typeof 
   for(const s of draft.stints){
     if(!s||typeof s.id!=='string'||!s.id||s.id.length>256||seen.has(s.id))return false;
     seen.add(s.id);
-    // Live gap filling keeps the laps, service and saving of an adopted strategy.
-    const {laps,service,saving}=current.live?current.plan.stints.find(old=>old.id===s.id)??{}:{};
-    stints.push({id:s.id,driverId:s.driverId,spotterId:s.spotterId,from:0,to:0,
-      ...laps===undefined?{}:{laps},...service?{service}:{},...saving?{saving}:{}});
+    stints.push({id:s.id,driverId:s.driverId,spotterId:s.spotterId,from:0,to:0});
   }
   const plan={stints};
   const f=forecast(plan,input);

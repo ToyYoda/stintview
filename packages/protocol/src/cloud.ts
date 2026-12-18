@@ -21,10 +21,11 @@ export type EntryKey = {teamId:string;eventId:string;slotId:string;carEntryId:st
 /** Laps, stop service and fuel saving are stored only after an adopted strategy. */
 export type PlannedStint={id:string;driverId:string|null;spotterId:string|null;laps?:number;
   service?:{fuel?:number;tyres?:number;repair?:number};saving?:{litresPerLap:number;loss?:number}};
-export type CloudStint = {id:string;driverId:string|null;spotterId:string|null;from:number;to:number}&
+/** minutes: duration set by hand in the live plan. Strategy candidates keep it unchanged. */
+export type CloudStint = {id:string;driverId:string|null;spotterId:string|null;from:number;to:number;minutes?:number}&
   Pick<PlannedStint,'laps'|'service'|'saving'>;
 /** The parts of a locally computed strategy candidate that the server checks again. */
-export type Proposal={version:number;inputRevision:number;plan:{stints:PlannedStint[]};times:{id:string;startMs:number;endMs:number}[]};
+export type Proposal={version:number;inputRevision:number;running?:number;plan:{stints:PlannedStint[]};times:{id:string;startMs:number;endMs:number}[]};
 /** Optional AI view of one candidate: rank and codes only, every number shown comes from the candidate. */
 export type ExplanationFactor='fuel'|'stint'|'finish'|'repair'|'driver'|'net'|'stops'|'rest'|'threshold'|'consent'|'conflict';
 export type Explanation={candidateId:string;rank:number;factors:ExplanationFactor[]};

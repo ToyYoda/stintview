@@ -52,6 +52,9 @@ test('confirmed car, source lease and pit edge gate actual events',async()=>{
   cmd.inputRevision=bind.inputRevision;
   expect(await api.dispatch(actor,bind)).toMatchObject({live:true,version:2});
   expect(await api.desktop(actor)).toMatchObject({snapshot:{key,live:true},assigned:expect.arrayContaining(['m','s'])});
+  // The pit wall computes alternatives with the same member limits as the server.
+  expect((await api.desktop(actor))?.availability?.sort((x,y)=>x.memberId.localeCompare(y.memberId))).toEqual(['m','s'].map(memberId=>({memberId,
+    windows:[[-1200000,3600100]],maxDrive:2,maxActive:3,spotterOnly:false})));
   frame(2,true,2);
   expect((await api.snapshot(key)).race?.stops).toHaveLength(0);
   frame(3,true);

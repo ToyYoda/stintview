@@ -36,7 +36,16 @@ export function adopt(current:Snapshot,candidate:Proposal|undefined,people:RaceP
   const rows=c.plan.stints,saved=current.plan.stints;
   if(rows.length<=r.index||rows.length>saved.length||!rows.every(shape)||rows.some((s,i)=>s.id!==saved[i]!.id))return invalid;
   const same=(a:PlannedStint,b:PlannedStint)=>JSON.stringify([a.driverId,a.spotterId,extras(a)])===JSON.stringify([b.driverId,b.spotterId,extras(b)]);
-  if(rows.slice(0,r.index+1).some((s,i)=>!same(s,saved[i]!)))return invalid;
+  // A candidate changes only stints after the one running at its computation. If a stop has started
+  // one of those since then, the candidate is outdated, not invalid.
+  const running=c.running===undefined?r.index:c.running;
+  if(!Number.isSafeInteger(running)||running<0||running>r.index)return invalid;
+  const changed=rows.slice(0,r.index+1).map((s,i)=>!same(s,saved[i]!));
+  if(changed.slice(0,running+1).some(Boolean))return invalid;
+  if(changed.some(Boolean))return {error:'conflict',current};
+  // A duration set by hand stays: its laps and saving may not change.
+  const kept=(a:PlannedStint,b:PlannedStint)=>JSON.stringify([a.laps,a.saving])===JSON.stringify([b.laps,b.saving]);
+  if(rows.some((s,i)=>i>r.index&&saved[i]!.minutes!==undefined&&!kept(s,saved[i]!)))return invalid;
   const ids=new Set(people.map(p=>p.memberId));
   if(rows.some(s=>[s.driverId,s.spotterId].some(id=>id!==null&&!ids.has(id))))return invalid;
   const input=strategyInput(current,people,{},fairShare);
@@ -56,8 +65,13 @@ export function adopt(current:Snapshot,candidate:Proposal|undefined,people:RaceP
   const moved=(t:Proposal['times'][number]|undefined,i:number)=>!t||t.id!==times[i]!.id||
     !(Math.abs(t.startMs-times[i]!.startMs)<=DRIFT);
   if(c.times.length!==times.length||times.some((_,i)=>i>r.index&&moved(c.times[i],i)))return {error:'conflict',current};
-  const stints:CloudStint[]=plan.stints.map((s,i)=>i<=r.index?saved[i]!:
-    {id:s.id,driverId:s.driverId,spotterId:s.spotterId,from:times[i]!.startMs,to:times[i]!.endMs,...extras(s)});
+  const stints:CloudStint[]=plan.stints.map((s,i)=>{
+    if(i<=r.index)return saved[i]!;
+    const minutes=saved[i]!.minutes,from=times[i]!.startMs;
+    // A manual duration keeps its full span; the projection cuts it at the finish.
+    return {id:s.id,driverId:s.driverId,spotterId:s.spotterId,from,
+      to:minutes===undefined?times[i]!.endMs:from+Math.round(minutes*60000),...minutes===undefined?{}:{minutes},...extras(s)};
+  });
   const basis=current.forecast.stints.map((row,i)=>i>r.index&&f.stints[i]?{...row,laps:f.stints[i]!.laps}:row);
   const {plan:next,forecast:projected,...race}=projectRace({...r,plan:{stints},forecast:{...current.forecast,stints:basis}});
   return {...current,plan:next,forecast:projected,race,forecastRevision:current.forecastRevision+1};

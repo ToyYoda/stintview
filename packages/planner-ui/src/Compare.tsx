@@ -64,7 +64,8 @@ export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCo
       const open=c.consents.some(x=>!request(x)&&!granted(x));
       const count=Math.max(rows.length,c.times.length);
       return <article key={n}>
-        <strong>{n+1} · {t(reasons[c.reason])} · {t('net')} {c.netSeconds>0?'+':''}{Math.round(c.netSeconds*10)/10} s · {t('stops')} {c.stops} · {t('rest')} {hours(c.rest)}
+        {/* An unknown saving loss leaves only an upper bound and the tolerable loss per lap. */}
+        <strong>{n+1} · {t(reasons[c.reason])} · {t('net')} {c.threshold!==null&&t('upTo')+' '}{c.netSeconds>0?'+':''}{Math.round(c.netSeconds*10)/10} s · {t('stops')} {c.stops} · {t('rest')} {hours(c.rest)}
           {c.threshold!==null&&<> · {t('breakEven')} {c.threshold.toFixed(2)}</>}</strong>
         {Array.from({length:count},(_,i)=>i).filter(i=>i>r.index).map(i=>{
           const before=rows[i],after=c.times[i];

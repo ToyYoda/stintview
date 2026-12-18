@@ -136,3 +136,52 @@ test('shifted duties get a new crew instead of disappearing',()=>{
   expect([repair.plan.stints[2]?.driverId,repair.plan.stints[2]?.spotterId]).not.toContain('c');
   expect(repair.conflicts).toEqual([]);
 });
+
+test('one alternative, or the best three of more',()=>{
+  // Only the reported repair varies the plan: exactly one candidate.
+  const one=alternatives(race(pair,{repair:{source:'secured',seconds:30}}),1);
+  expect(one).toMatchObject([{id:'repair-1',reason:'repair',plan:{stints:[pair[0],{...pair[1],service:{repair:30}}]}}]);
+
+  // a leaves at 5900 s: boxing one or two laps earlier, a smaller last fill and the repair make four.
+  const stints=[{id:'s1',driverId:'a',spotterId:'b'},{id:'s2',driverId:'b',spotterId:'c'}];
+  const input=race(stints,{repair:{source:'secured',seconds:30}});
+  input.service!.fuel=60;
+  input.participants=[{memberId:'a',windows:[[-1200000,5900000]]},{memberId:'b',windows:always},{memberId:'c',windows:always}];
+  const {repair:_,...withoutRepair}=input.strategy!;
+  expect(alternatives({...input,strategy:withoutRepair},2).map(c=>c.reason)).toEqual(['stint','stint','finish']);
+  // Conflict-free candidates come first; the reported repair keeps the last place instead of the finish fill.
+  const three=alternatives(input,2);
+  expect(three.map(c=>[c.id,c.plan.stints[0]?.laps])).toEqual([['stint-1',59],['stint-2',58],['repair-3',undefined]]);
+  expect(three.some(c=>c.reason==='finish')).toBe(false);
+});
+
+test('an unknown saving loss ranks behind a known net effect',()=>{
+  const input=race(pair,{savingLitresPerLap:.6});
+  input.service!.fuel=60;
+  // Saving away the stop (70 s lane, 30 s fuel) gains up to 100 s, the smaller last fill certainly 10 s.
+  const options=alternatives(input,1);
+  expect(options.map(c=>[c.reason,c.netSeconds])).toEqual([['finish',10],['fuel',100]]);
+  expect(options[1]!.threshold).toBeCloseTo(1);
+  // With a known loss the net effect counts as usual.
+  expect(alternatives(race(pair,{savingLitresPerLap:.6,savingLoss:.1}),1)[0]).toMatchObject({reason:'fuel',threshold:null});
+});
+
+test('a duration set by hand stays in every candidate',()=>{
+  const stints=[{id:'s0',driverId:'c',spotterId:'a'},{id:'s1',driverId:'a',spotterId:'b'},{id:'s2',driverId:'b',spotterId:'a'}];
+  const input=race(stints,{savingLitresPerLap:.6,repair:{source:'manual',seconds:20}});
+  input.durationSeconds=13000;
+  input.service!.fuel=60;
+  input.actual={s0:{startMs:0,endMs:3000000,laps:30}};
+  // Without the manual duration, fuel saving would change s1.
+  expect(alternatives(input,1).some(c=>c.plan.stints[1]?.saving)).toBe(true);
+  input.fixed={s1:4000};
+  const options=alternatives(input,1);
+  expect(options.length).toBeGreaterThan(0);
+  for (const c of options) {
+    expect(c.running).toBe(0);
+    const s1=c.plan.stints[1]!;
+    expect([s1.laps,s1.saving]).toEqual([undefined,undefined]);
+    expect(c.times[1]).toEqual({id:'s1',startMs:3000000,endMs:7000000});
+  }
+  expect(options.find(c=>c.reason==='repair')?.plan.stints[1]?.service).toEqual({repair:20});
+});

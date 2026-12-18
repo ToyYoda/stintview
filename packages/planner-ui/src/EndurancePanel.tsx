@@ -8,6 +8,13 @@ import type {Candidate} from '../../planner/src/endurance/types';
 import type {Action,Explanation,RaceEvent,Reply} from '../../protocol/src/cloud';
 
 const pitLocations=new Map<string,string>();
+/** Pause after a failed comparison before a snapshot may start the next one on its own. */
+export const RETRY_MS=60000;
+/** Whether a new snapshot may start a comparison by itself: only in an open panel, never twice at once,
+ * and not again within RETRY_MS after a failure. A click on Compare always computes. */
+export function automatic(open:boolean,computing:boolean,failedAt:number|undefined,now:number){
+  return open&&!computing&&(failedAt===undefined||now-failedAt>=RETRY_MS);
+}
 export function EndurancePanel(props:LiveProps){
   const {snapshot:s,t,actor,people,fairShare}=props;
   const [error,setError]=useState<'conflict'|'error'|'consentRequired'>();
@@ -35,6 +42,8 @@ export function EndurancePanel(props:LiveProps){
   // Declined earlier duties stay excluded. Open requests are watched for an answer or expiry.
   const declined=useRef<NonNullable<StrategyOptions['declined']>>([]);
   const pending=useRef(new Map<string,number>());
+  const failedAt=useRef<number>();
+  const open=props.open!==false;
   const candidates=found&&found.version===s.version&&found.inputRevision===s.inputRevision?found.list:undefined;
   const name=(id:string|null)=>id?people.find(p=>p.id===id)?.name||s.formerNames?.[id]||id:t('open');
   async function compare(o=options.current){
@@ -47,11 +56,12 @@ export function EndurancePanel(props:LiveProps){
     try{
       const list=await (props.alternatives??((i,v)=>Promise.resolve(alternatives(i,v))))(input,s.version);
       setFound({version:s.version,inputRevision:s.inputRevision,list});
-    }catch{setError('error')}
+      failedAt.current=undefined;
+    }catch{setError('error');failedAt.current=Date.now()}
     finally{setComputing(false)}
   }
   // A declined or outdated request recomputes an open comparison. Coupled races also compare on their own
-  // after a conflict, a stop or a shift of five minutes or more.
+  // after a conflict, a stop or a shift of five minutes or more (see automatic).
   useEffect(()=>{
     const requests=s.requests??[];
     let answered=false;
@@ -63,14 +73,14 @@ export function EndurancePanel(props:LiveProps){
     for(const [id,expires] of pending.current)if(expires<=s.serverMs||!requests.some(q=>q.id===id&&q.accepted===undefined))
       answered||=!requests.some(q=>q.id===id&&q.accepted===true);
     pending.current=new Map(requests.filter(q=>q.accepted===undefined&&q.expires>s.serverMs).map(q=>[q.id,q.expires]));
-    if(computing||!s.live||!r)return;
+    if(!automatic(open,computing,failedAt.current,Date.now())||!s.live||!r)return;
     if(answered&&found){void compare();return}
     if(!r.binding)return;
     const end=s.forecast.stints?.[r.index]?.endMs,b=basis.current;
     const moved=!!b&&end!==undefined&&b.end!==undefined&&Math.abs(end-b.end)>=300000;
     if(!b)basis.current={end,stops:r.stops.length};
     if(moved||b&&r.stops.length!==b.stops||!candidates&&!!r.conflicts?.length)void compare();
-  },[s]);
+  },[s,open]);
   async function explainFound(){
     const list=found?.list;
     if(!list||!props.explain||explaining)return;
