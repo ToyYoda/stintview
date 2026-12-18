@@ -9,6 +9,7 @@ import {planningInput,type Training} from '../../../packages/planner/src/enduran
 import {validate} from '../../../packages/planner/src/endurance/rules';
 import type {ServiceBlock} from '../../../packages/planner/src/endurance/availability';
 import {hash} from './auth';
+import {agreed} from '../../../packages/planner/src/endurance/agreement';
 import {acceptor,adopt} from './accept-strategy';
 import {entries} from './entries';
 import {dutyEvent} from './presence';
@@ -17,8 +18,6 @@ import type {TeamStorage} from './team-schema';
 const label=(v:unknown):v is string=>typeof v==='string' && v.length>0 && v.length<=256;
 const id=(k:EntryKey)=>JSON.stringify([k.teamId,k.eventId,k.slotId,k.carEntryId]);
 const invalid={error:'invalid'} as const;
-// An agreed earlier arrival also covers a later start of the same duty within the agreed end.
-const within=(g:{start:number;end:number},start:number,end:number)=>start>=g.start&&end<=g.end;
 
 export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapshot)=>void,
   verified:()=>{sample:RaceSample;actor:Actor}|undefined=()=>undefined) {
@@ -70,8 +69,14 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       const people=participants(current.key);
       current.race.conflicts=current.forecast.stints?.flatMap((f,i)=>{
         const stint=current.plan.stints[i]!;
-        return [stint.driverId,stint.spotterId].some(id=>!current.exceptions?.some(g=>g.memberId===id&&g.stintId===stint.id&&within(g,f.startMs,Math.min(f.endMs,current.race!.finishMs)))&&!people.find(p=>p.memberId===id)
-          ?.windows.some(([a,b])=>a<=f.startMs&&b>=Math.min(f.endMs,current.race!.finishMs)))?[stint.id]:[];
+        const finish=current.race!.finishMs;
+        return (['driver','spotter'] as const).some(role=>{
+          const id=stint[role==='driver'?'driverId':'spotterId'];
+          if(!id)return true; // an open role stays a live conflict
+          const windows=people.find(p=>p.memberId===id)?.windows??[];
+          const duty={memberId:id,stintId:stint.id,role,start:f.startMs,end:Math.min(f.endMs,finish)};
+          return !current.exceptions?.some(g=>agreed(g,duty,windows,finish))&&!windows.some(([a,b])=>a<=f.startMs&&b>=duty.end);
+        })?[stint.id]:[];
       })??[];
     }
     current.updatedMs=current.serverMs;
@@ -170,9 +175,10 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         for(const v of validate(activePlan,input)){
           if(!v.stintId||!future.has(v.stintId)||['open-driver','open-spotter'].includes(v.code))continue;
           if(v.code!=='unavailable'||!v.memberId)return invalid;
-          const granted=current.exceptions?.find(g=>g.memberId===v.memberId&&g.stintId===v.stintId&&
-            rows.some((row,i)=>row.id===g.stintId&&within(g,row.startMs,row.endMs)&&
-              activePlan.stints[i]![g.role==='driver'?'driverId':'spotterId']===g.memberId));
+          const i=rows.findIndex(row=>row.id===v.stintId),row=rows[i]!;
+          const duty={memberId:v.memberId,stintId:v.stintId,start:row.startMs,end:row.endMs,
+            role:activePlan.stints[i]!.driverId===v.memberId?'driver' as const:'spotter' as const};
+          const granted=current.exceptions?.find(g=>agreed(g,duty,people.find(p=>p.memberId===v.memberId)?.windows??[],current.race!.finishMs));
           if(granted){next.exceptions.push(granted);continue}
           const need=exception(current,next,v.memberId,v.stintId,people.find(p=>p.memberId===v.memberId)?.windows??[]);
           if(!need)return invalid;

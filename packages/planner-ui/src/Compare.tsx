@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
 import type {Candidate,Consent} from '../../planner/src/endurance/types';
+import {matches} from '../../planner/src/endurance/agreement';
 import type {StrategyOptions} from '../../planner/src/endurance/replan';
 import type {PlannedStint,Snapshot} from '../../protocol/src/cloud';
 import type {Translate} from './words';
@@ -29,9 +30,9 @@ export function Compare({snapshot:s,t,clock,name,candidates,busy,can,damage,onCo
   if(!r)return null;
   const rows=s.forecast.stints??[];
   const hours=(n:number)=>(n/3600).toFixed(1)+' h';
-  const request=(c:Consent)=>s.requests?.find(q=>q.memberId===c.memberId&&q.stintId===c.stintId&&q.role===c.role&&q.start===c.start);
-  // An agreement already recorded in the plan satisfies the same earlier duty.
-  const granted=(c:Consent)=>!!s.exceptions?.some(g=>g.memberId===c.memberId&&g.stintId===c.stintId&&g.role===c.role&&g.start===c.start);
+  // Requests and agreements use the server's forecast: match them with the shared drift tolerance.
+  const request=(c:Consent)=>s.requests?.find(q=>matches(q,c));
+  const granted=(c:Consent)=>!!s.exceptions?.some(g=>matches(g,c));
   const agreed=(c:Consent)=>granted(c)||request(c)?.accepted===true;
   // A declined agreement removes the candidate. No answer is no agreement.
   const list=candidates?.filter(c=>!c.consents.some(x=>request(x)?.accepted===false));

@@ -40,6 +40,8 @@ export interface Strategy {
   repair?:{source:'secured'|'manual';seconds:number}|{source:'suspected'};
   /** Declined earlier duties: asking again for the same or an even earlier start is pointless. */
   declined?:Omit<Consent,'previous'|'end'>[];
+  /** Granted earlier duties. They cover only the same member, stint and role (see agreement.ts). */
+  agreements?:Omit<Consent,'previous'>[];
 }
 export type StrategyReason='fuel'|'stint'|'finish'|'repair'|'driver';
 /** Earlier duty outside confirmed availability, conditional until the person agrees. */

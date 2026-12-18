@@ -6,7 +6,9 @@ import {deviceCommand} from './team-object';
 import {entries} from './entries';
 import type {RaceSql} from './catalog';
 import type {Command,Snapshot} from '../../../packages/protocol/src/cloud';
-import {alternatives} from '../../../packages/planner/src/endurance/strategy';
+import {alternatives,review} from '../../../packages/planner/src/endurance/strategy';
+import {forecast} from '../../../packages/planner/src/endurance/forecast';
+import {agreed,matches} from '../../../packages/planner/src/endurance/agreement';
 import {strategyInput} from '../../../packages/planner/src/endurance/replan';
 
 test('freshAlternatives',async()=>{
@@ -15,11 +17,12 @@ test('freshAlternatives',async()=>{
   const key={teamId:'t',eventId:'e',slotId:'s',carEntryId:'a'};
   sql.exec('CREATE TABLE races(slotId TEXT,payload TEXT)');
   sql.exec('CREATE TABLE entries(slotId TEXT,carEntryId TEXT)');
-  sql.exec('INSERT INTO races VALUES (?,?)','s',JSON.stringify({eventId:'e',startMs:100,durationSec:15000}));
+  sql.exec('INSERT INTO races VALUES (?,?)','s',JSON.stringify({eventId:'e',startMs:100,durationSec:21000}));
   sql.exec('INSERT INTO entries VALUES (?,?)','s','a');
-  // ben drives the second stint until 12070100. a spots the last one and arrives from 10870100 at the earliest.
-  const windows:Record<string,[number,number][]>={a:[[-1200000,6200100],[10870100,20000000]],
-    ben:[[-1200000,12070100]],c:[[-1200000,20000000]]};
+  // ben drives the second stint until 12070100. a spots the third one, arrives from 10870100 at the earliest
+  // and then drives the last one.
+  const windows:Record<string,[number,number][]>={a:[[-1200000,6200100],[10870100,22000000]],
+    ben:[[-1200000,12070100]],c:[[-1200000,30000000]]};
   for(const memberId of ['a','ben','c'])entries(sql).save({memberId,slotId:'s',carEntryId:'a',maxDrive:6,
     maxActive:6,spotterOnly:false,windows:windows[memberId]!});
   const people=()=>entries(sql).all();
@@ -29,7 +32,7 @@ test('freshAlternatives',async()=>{
   const {inputRevision}=await api.snapshot(key);
   const drivers=['a','ben','c'].map(memberId=>({memberId,pace:100,litresPerLap:1}));
   const draft={settings:{track:0,car:0,usableLitres:60,reserve:0,manualMinutes:10,pitSeconds:70,drivers},
-    stints:[{id:'s0',driverId:'a',spotterId:'ben'},{id:'s1',driverId:'ben',spotterId:'c'},{id:'s2',driverId:'c',spotterId:'a'}]};
+    stints:[{id:'s0',driverId:'a',spotterId:'ben'},{id:'s1',driverId:'ben',spotterId:'c'},{id:'s2',driverId:'c',spotterId:'a'},{id:'s3',driverId:'a',spotterId:'c'}]};
   const cmd={key,inputRevision,commandId:'save',baseVersion:0};
   expect(await api.dispatch(actor,{...cmd,action:{type:'save',draft}})).toMatchObject({version:1});
   expect(await api.dispatch(actor,{...cmd,commandId:'final',baseVersion:1,action:{type:'finalize',acceptWarnings:true}})).toMatchObject({version:2});
@@ -72,21 +75,45 @@ test('freshAlternatives',async()=>{
   expect(taken).toMatchObject({version:3,requests:[],exceptions:[{memberId:'a',stintId:'s2'}],race:{conflicts:[]}});
   const adopted=await api.snapshot(key);
   expect(adopted.plan.stints.map(s=>[s.id,s.driverId,s.spotterId,s.laps])).toEqual(
-    [['s0','a','ben',undefined],['s1','ben','c',58],['s2','c','a',undefined]]);
+    [['s0','a','ben',undefined],['s1','ben','c',58],['s2','c','a',undefined],['s3','a','c',undefined]]);
   expect(adopted.forecast.stints?.map(f=>f.startMs)).toEqual(conditional.times.map(t=>t.startMs));
   // The same command id repeats the reply without a second version.
   expect(await api.accept(actor,command(before,'take2'),conditional)).toEqual(taken);
 
-  // The agreement counts: nothing proposes to undo it, and a repair that starts a's duty 30 s later stays adoptable.
-  const repaired=alternatives(strategyInput(adopted,people(),{repair:{source:'manual',seconds:30}})!,adopted.version);
+  // (c) The forecast drifts 30 s earlier: the stored agreement stays valid, without a live conflict.
+  now=6020100;
+  expect(await api.dispatch(actor,{...command(adopted,'pit'),action:{type:'race',forecastRevision:adopted.forecastRevision,
+    event:{type:'announce',at:0,position:0,pit:.5,pace:100,lap:1}}})).toMatchObject({version:3,race:{conflicts:[]},
+    exceptions:[{memberId:'a',stintId:'s2',start:11970100}]});
+  const drifted=await api.snapshot(key);
+  expect(drifted.forecast.stints?.[2]?.startMs).toBe(11940100);
+
+  // (b) Outside the agreement it needs a new one on both sides: two minutes earlier, or the other role.
+  const probe=(edit:(t:{id:string})=>object)=>{
+    const input=strategyInput(drifted,people())!;
+    const plan={stints:input.strategy!.plan.stints.map(t=>({...t,...edit(t)}))};
+    const times=forecast(plan,input).stints.map(({id,startMs,endMs})=>({id,startMs,endMs}));
+    return {review:review(input,plan),proposal:{version:drifted.version,inputRevision:drifted.inputRevision,plan,times}};
+  };
+  const earlier=probe(t=>t.id==='s1'?{laps:57}:{});
+  expect(earlier.review).toMatchObject({conflicts:[],consents:[{memberId:'a',stintId:'s2',role:'spotter',start:11840100}]});
+  expect(await api.accept(actor,command(drifted,'earlier'),earlier.proposal as never)).toMatchObject({error:'consent-required'});
+  const swapped=probe(t=>t.id==='s2'?{driverId:'a',spotterId:'c'}:{});
+  expect(swapped.review?.consents).toEqual([expect.objectContaining({memberId:'a',stintId:'s2',role:'driver'})]);
+  expect(await api.accept(actor,command(drifted,'swapped'),swapped.proposal as never)).toMatchObject({error:'consent-required'});
+
+  // (a) The agreement counts: nothing proposes to undo it. A repair starts a's duty 90 s later, so the non-final s2
+  // ends after the agreement but inside a's own window: adoptable on both sides.
+  const repaired=alternatives(strategyInput(drifted,people(),{repair:{source:'manual',seconds:90}})!,drifted.version);
   expect(repaired.some(c=>c.consents.length||c.reason==='stint')).toBe(false);
   const repair=repaired.find(c=>c.reason==='repair')!;
-  expect(repair).toMatchObject({conflicts:[],consents:[],plan:{stints:[{id:'s0'},{id:'s1',service:{repair:30}},{id:'s2',spotterId:'a'}]}});
-  expect(await api.accept(actor,command(adopted,'repair'),repair)).toMatchObject({version:4,
+  expect(repair).toMatchObject({conflicts:[],consents:[],plan:{stints:[{id:'s0'},{id:'s1',service:{repair:90}},{id:'s2',spotterId:'a'},{id:'s3'}]}});
+  expect(repair.times[2]!.endMs).toBeGreaterThan(drifted.exceptions![0]!.end);
+  expect(await api.accept(actor,command(drifted,'repair'),repair)).toMatchObject({version:4,
     exceptions:[{memberId:'a',stintId:'s2'}],race:{conflicts:[]}});
   const repairedState=await api.snapshot(key);
 
-  // Manual replanning writes the same state and makes every earlier proposal stale.
+  // Manual replanning writes the same state and makes every earlier proposal stale. It still works with the agreement.
   const fuel={savingLitresPerLap:.6};
   const old=alternatives(strategyInput(repairedState,people(),fuel)!,repairedState.version);
   expect(old.length).toBeGreaterThan(0);
@@ -100,8 +127,8 @@ test('freshAlternatives',async()=>{
   // Fuel saving removes the last stop. The server can forecast that plan, but ben cannot spot until the finish.
   const fuelSaving=recomputed.find(c=>c.reason==='fuel')!;
   const shorter=adopt(saved,fuelSaving,people(),false) as Snapshot;
-  expect(shorter.plan.stints.map(s=>s.id)).toEqual(['s0','s1']);
-  expect(shorter.forecast.stints?.at(-1)?.endMs).toBe(15000100);
+  expect(shorter.plan.stints.map(s=>s.id)).toEqual(['s0','s1','s2']);
+  expect(shorter.forecast.stints?.at(-1)?.endMs).toBe(21000100);
   expect(fuelSaving.conflicts).toEqual([{code:'unavailable',memberId:'ben',stintId:'s1'}]);
   expect(await api.accept(actor,command(saved,'fuel'),fuelSaving)).toMatchObject({error:'invalid'});
   db.close();
@@ -114,4 +141,20 @@ test('paired desktops send the same live commands, including strategies',()=>{
   expect(send('assign')).toBe(false);
   expect(send('strategy',{...key,carEntryId:'b'})).toBe(false);
   expect(deviceCommand(undefined,{key,commandId:'1',baseVersion:0,inputRevision:0,action:{type:'strategy'}})).toBe(false);
+});
+
+test('one rule for agreements and consents',()=>{
+  const g={memberId:'a',stintId:'s2',role:'spotter' as const,start:12000000,end:15000000};
+  const windows=[[13000000,16000000]];
+  // A later end is fine inside the member's own window, a start may be up to 60 s earlier.
+  expect(agreed(g,{...g,start:12030000,end:15600000},windows,20000000)).toBe(true);
+  expect(agreed(g,{...g,start:g.start-60000},windows,20000000)).toBe(true);
+  expect(agreed(g,{...g,start:g.start-60001},windows,20000000)).toBe(false);
+  expect(agreed(g,{...g,end:16500000},windows,20000000)).toBe(false);
+  expect(agreed(g,{...g,role:'driver'},windows,20000000)).toBe(false);
+  expect(agreed(g,{...g,stintId:'s3'},windows,20000000)).toBe(false);
+  // (d) Requests and agreements match a displayed consent within 60 s.
+  expect(matches(g,{...g,start:g.start+30000})).toBe(true);
+  expect(matches(g,{...g,start:g.start-61000})).toBe(false);
+  expect(matches(g,{...g,start:g.start+61000})).toBe(false);
 });

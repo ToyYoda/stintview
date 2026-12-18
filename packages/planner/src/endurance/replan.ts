@@ -48,21 +48,17 @@ export function previewLive(s:Snapshot,a:Replan):Reply{
 }
 
 export type StrategyOptions=Pick<Strategy,'savingLitresPerLap'|'savingLoss'|'repair'|'declined'>;
-const PREP=20*60000;
 /** Live input for alternatives. Browser and server build it from the same snapshot.
  * Past stints and the running stint stay fixed at their live times. */
 export function strategyInput(s:Snapshot,people:RaceParticipant[],options:StrategyOptions={},fairShare=false):RaceInput|undefined{
   const r=s.race,first=s.plan.stints[0];
   if(!s.live||!r||r.finished||!s.settings||!first||!s.forecast.stints)return;
   const race={startMs:first.from,durationSec:(r.finishMs-first.from)/1000,rules:{fairShare}};
-  // A granted earlier duty counts as availability from its arrival. Up to the finish it also covers the final crossing.
-  const agreed=(memberId:string)=>(s.exceptions??[]).filter(g=>g.memberId===memberId).map(g=>
-    [g.start-PREP,g.end>=r.finishMs?Number.MAX_SAFE_INTEGER:g.end] as [number,number]);
-  const input=planningInput(race,people.map(p=>agreed(p.memberId).length?{...p,windows:[...p.windows??[],...agreed(p.memberId)]}:p),
-    s.training??[],s.settings);
+  const input=planningInput(race,people,s.training??[],s.settings);
   input.key=s.key;
   input.actual=Object.fromEntries(s.forecast.stints.slice(0,r.index+1).map(({id,startMs,endMs,laps})=>[id,{startMs,endMs,laps}]));
-  input.strategy={...options,inputRevision:s.inputRevision,
+  // Granted agreements count only for their own duty, as the server checks them.
+  input.strategy={...options,inputRevision:s.inputRevision,agreements:s.exceptions??[],
     plan:{stints:s.plan.stints.map(({from:_,to:__,...stint})=>stint)}};
   return input;
 }
