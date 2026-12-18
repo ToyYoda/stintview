@@ -42,7 +42,7 @@ const labels={
   'max-active':['Zu lange aktiv','Active duty limit exceeded'],'same-role':['Doppelbelegung','Double assignment'],
   'open-driver':['Fahrer fehlt','Driver missing'],'open-spotter':['Spotter fehlt','Spotter missing'],
   unavailable:['Nicht verfügbar (inkl. 20 min Vorbereitung)','Unavailable (including 20 min preparation)'],
-  ineligible:['Nicht zugelassen','Ineligible'],gaps:['Offene Rollen ergänzen','Fill open roles'],
+  ineligible:['Nicht zugelassen','Ineligible'],tank:['Tank reicht nicht für die Runden','Laps exceed the tank'],gaps:['Offene Rollen ergänzen','Fill open roles'],
   settingsHint:['Für Trainingswerte beide iRacing-IDs eintragen. Eigene Angaben haben Vorrang.','Enter both iRacing IDs for practice data. Manual values take priority.'],
   live:['Live','Live'],
   offline:['Offline · Letzter Abruf vor','Offline · Last fetched'],

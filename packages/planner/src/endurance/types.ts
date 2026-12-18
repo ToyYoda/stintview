@@ -13,6 +13,8 @@ export interface RaceParticipant extends Values {
 export interface Stint {
   id:string; driverId:string|null; spotterId:string|null; laps?:number;
   from?:number; to?:number; service?:Partial<StopRequest>;
+  /** Fuel saving for this stint: target litres per lap and seconds lost per lap (unknown counts as 0). */
+  saving?:{litresPerLap:number; loss?:number};
 }
 export interface Plan { stints:Stint[] }
 export interface RaceInput extends EstimateInput {
@@ -67,7 +69,7 @@ export interface ForecastStint extends Estimate {
 export interface Forecast { starts:number[]; stints:ForecastStint[]; stopsCharged:number }
 export interface Violation {
   code:'fair-share'|'unknown-laps'|'unchecked'|'overlap'|'max-drive'|'max-active'|
-    'same-role'|'open-driver'|'open-spotter'|'unavailable'|'ineligible';
+    'same-role'|'open-driver'|'open-spotter'|'unavailable'|'ineligible'|'tank';
   memberId?:string; stintId?:string;
 }
 export interface ShareReport {

@@ -1,5 +1,7 @@
 import { expect,test } from 'vitest';
 import { alternatives,savingThreshold } from './strategy';
+import { forecast } from './forecast';
+import { validate } from './rules';
 import type { RaceInput,Stint } from './types';
 
 const always=[[-1200000,90000000]] as [number,number][];
@@ -20,7 +22,8 @@ test('netGain',()=>{
     .filter(c=>c.reason==='fuel');
   // 0.9 s over 100 laps outweighs the single 70 s stop that disappears.
   expect(fuel(.9)).toEqual([]);
-  expect(fuel(.5)[0]).toMatchObject({netSeconds:20,threshold:null,stops:0,version:7,inputRevision:4});
+  expect(fuel(.5)[0]).toMatchObject({netSeconds:20,threshold:null,stops:0,version:7,inputRevision:4,
+    plan:{stints:[{...pair[0],saving:{litresPerLap:.6,loss:.5}}]}});
   expect(fuel()[0]).toMatchObject({netSeconds:70,stops:0});
   expect(fuel()[0]!.threshold).toBeCloseTo(.70);
   // A lighter tank that keeps the stop earns nothing.
@@ -77,4 +80,56 @@ test('earlier handover stays conditional until consent',()=>{
   expect(early?.conflicts).toEqual([]);
   expect(early?.consents).toEqual([{memberId:'c',stintId:'s2',role:'spotter',previous:6000000,start:5800000,
     end:early!.times[1]!.endMs}]);
+});
+
+test('saving stints carry their consumption, fuel and slower pace',()=>{
+  const stints=[{id:'s0',driverId:'c',spotterId:'a'},...pair];
+  const input=race(stints,{savingLitresPerLap:.6});
+  input.durationSeconds=12500;
+  input.service!.fuel=60;
+  input.actual={s0:{startMs:0,endMs:3000000,laps:30}};
+  const fuel=alternatives(input,1).find(c=>c.reason==='fuel')!;
+  // 95 laps at 0.6 l take in 57 l instead of the configured 60 l.
+  expect(fuel.plan.stints).toEqual([stints[0],{...pair[0],saving:{litresPerLap:.6},service:{fuel:57}}]);
+  expect(fuel.netSeconds).toBe(101.5);
+  expect(fuel.threshold).toBeCloseTo(101.5/95);
+  // The stored plan reproduces the candidate's times and fits the tank.
+  expect(forecast(fuel.plan,input).stints.map(({id,startMs,endMs})=>({id,startMs,endMs}))).toEqual(fuel.times);
+  expect(validate(fuel.plan,input).map(v=>v.code)).not.toContain('tank');
+  const {saving:_,...plain}=fuel.plan.stints[1]!;
+  expect(validate({stints:[stints[0]!,{...plain,laps:95}]},input)).toContainEqual({code:'tank',stintId:'s1'});
+  // A known loss slows the saving stint in the stored plan as well.
+  const slow=alternatives({...input,strategy:{...input.strategy!,savingLoss:.2}},1).find(c=>c.reason==='fuel')!;
+  expect(forecast(slow.plan,input).stints.map(({id,startMs,endMs})=>({id,startMs,endMs}))).toEqual(slow.times);
+  const laps=forecast(slow.plan,input).stints[1]!.laps;
+  expect(slow.netSeconds).toBeCloseTo(200-70-Number(slow.plan.stints[1]!.service?.fuel)/2-.2*laps);
+});
+
+test('a later end past the window is a conflict, not a consent',()=>{
+  const stints=[{id:'s1',driverId:'a',spotterId:'b'},{id:'s2',driverId:'b',spotterId:'c'}];
+  const input=race(stints);
+  // b laps in 103 s, so boxing two laps earlier lets the final crossing slip to 10093 s.
+  input.participants=[
+    {memberId:'a',windows:[[-1200000,5800000]]},
+    {memberId:'b',pace:103,windows:always},
+    {memberId:'c',windows:[[4800000,10090000]]}];
+  const early=alternatives(input,2).find(c=>c.reason==='stint');
+  expect(early?.plan.stints[0]?.laps).toBe(58);
+  expect(early?.times[1]).toEqual({id:'s2',startMs:5800000,endMs:10093000});
+  expect(early?.consents).toEqual([]);
+  expect(early?.conflicts).toEqual([{code:'unavailable',memberId:'c',stintId:'s2'}]);
+});
+
+test('shifted duties get a new crew instead of disappearing',()=>{
+  const stints=[{id:'s1',driverId:'a',spotterId:'b'},{id:'s2',driverId:'b',spotterId:'d'},{id:'s3',driverId:'c',spotterId:'a'}];
+  const input=race(stints,{repair:{source:'secured',seconds:30}});
+  input.durationSeconds=14000;
+  input.participants=[...'abd'].map(memberId=>({memberId,windows:always}));
+  // c can drive the planned last stint to 14040 s, but not the 30 s later one.
+  input.participants.push({memberId:'c',windows:[[-1200000,14050000]]});
+  const repair=alternatives(input,3).find(c=>c.reason==='repair')!;
+  expect(repair.plan.stints.slice(0,2)).toEqual([stints[0],{...stints[1],service:{repair:30}}]);
+  expect(repair.plan.stints[2]?.id).toBe('s3');
+  expect([repair.plan.stints[2]?.driverId,repair.plan.stints[2]?.spotterId]).not.toContain('c');
+  expect(repair.conflicts).toEqual([]);
 });
