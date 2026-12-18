@@ -96,8 +96,11 @@ test('saving stints carry their consumption, fuel and slower pace',()=>{
   // The stored plan reproduces the candidate's times and fits the tank.
   expect(forecast(fuel.plan,input).stints.map(({id,startMs,endMs})=>({id,startMs,endMs}))).toEqual(fuel.times);
   expect(validate(fuel.plan,input).map(v=>v.code)).not.toContain('tank');
+  // Only saving stints are checked: explicit laps of a normal stint stay as valid as before.
   const {saving:_,...plain}=fuel.plan.stints[1]!;
-  expect(validate({stints:[stints[0]!,{...plain,laps:95}]},input)).toContainEqual({code:'tank',stintId:'s1'});
+  expect(validate({stints:[stints[0]!,{...plain,laps:95}]},input).map(v=>v.code)).not.toContain('tank');
+  expect(validate({stints:[stints[0]!,{...fuel.plan.stints[1]!,laps:101},pair[1]!]},{...input,durationSeconds:20000}))
+    .toContainEqual({code:'tank',stintId:'s1'});
   // A known loss slows the saving stint in the stored plan as well.
   const slow=alternatives({...input,strategy:{...input.strategy!,savingLoss:.2}},1).find(c=>c.reason==='fuel')!;
   expect(forecast(slow.plan,input).stints.map(({id,startMs,endMs})=>({id,startMs,endMs}))).toEqual(slow.times);
