@@ -6,12 +6,15 @@ import type {Actor,Action,Command,LiveChange,Reply,Snapshot} from '../../protoco
 import {RequestCard} from './RequestCard';
 import {Timeline} from './Timeline';
 import type {Translate} from './words';
+import type {Candidate,RaceInput} from '../../planner/src/endurance/types';
 
 export type LiveProps={
   snapshot:Snapshot; actor:Pick<Actor,'memberId'|'role'|'teamId'>;
   availability?:{memberId:string;windows:readonly (readonly number[])[]}[];
   people:{id:string;name:string}[];assigned:string[];fairShare:boolean;t:Translate;
   send:(command:Command)=>Promise<Reply>;
+  /** Computes alternatives off the main thread where available. */
+  alternatives?:(input:RaceInput,version:number)=>Promise<Candidate[]>;
 };
 export const clock=(ms?:number)=>ms===undefined?'—':new Date(ms).toLocaleString(document.documentElement.lang||'de',
   {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});

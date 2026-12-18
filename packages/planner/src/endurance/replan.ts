@@ -1,5 +1,7 @@
 import type {Replan,Snapshot,Reply} from '../../../protocol/src/cloud';
 import {projectRace} from './live';
+import {planningInput} from './draft';
+import type {RaceInput,RaceParticipant,Strategy} from './types';
 
 export function editableStints(s:Snapshot){
   return s.live&&s.race&&!s.race.finished?s.forecast.starts.flatMap((_,i)=>i>s.race!.index?[i+1]:[]):[];
@@ -43,4 +45,19 @@ export function previewLive(s:Snapshot,a:Replan):Reply{
     row.from=start;
   }
   return {...s,plan,forecast,race,forecastRevision:s.forecastRevision+1};
+}
+
+export type StrategyOptions=Pick<Strategy,'savingLitresPerLap'|'savingLoss'|'repair'>;
+/** Live input for alternatives. Browser and server build it from the same snapshot.
+ * Past stints and the running stint stay fixed at their live times. */
+export function strategyInput(s:Snapshot,people:RaceParticipant[],options:StrategyOptions={},fairShare=false):RaceInput|undefined{
+  const r=s.race,first=s.plan.stints[0];
+  if(!s.live||!r||r.finished||!s.settings||!first||!s.forecast.stints)return;
+  const race={startMs:first.from,durationSec:(r.finishMs-first.from)/1000,rules:{fairShare}};
+  const input=planningInput(race,people,s.training??[],s.settings);
+  input.key=s.key;
+  input.actual=Object.fromEntries(s.forecast.stints.slice(0,r.index+1).map(({id,startMs,endMs,laps})=>[id,{startMs,endMs,laps}]));
+  input.strategy={...options,inputRevision:s.inputRevision,
+    plan:{stints:s.plan.stints.map(({from:_,to:__,...stint})=>stint)}};
+  return input;
 }

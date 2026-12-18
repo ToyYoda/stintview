@@ -65,7 +65,19 @@ const labels={
   save:['Anmeldung speichern','Save registration'],invalid:['Datum, Uhrzeit und Reihenfolge prüfen.','Check dates, times and order.'],
   roster:['Teilnehmer','Participants'],assign:['Zuordnen','Assign'],open:['Offen','Unassigned'],
   loading:['Wird geladen …','Loading …'],waiting:['Noch kein Team. Öffne deinen Einladungslink.','No team yet. Open your invitation link.'],
-  offset:['UTC-Versatz','UTC offset'],cancel:['Abbrechen','Cancel'],saved:['Gespeichert','Saved']
+  offset:['UTC-Versatz','UTC offset'],cancel:['Abbrechen','Cancel'],saved:['Gespeichert','Saved'],
+  strategy:['Strategie','Strategy'],alternatives:['Alternativen','alternatives'],compare:['Alternativen berechnen','Compare alternatives'],
+  noAlternative:['Keine umsetzbare Alternative. Plane direkt manuell um.','No feasible alternative. Replan manually.'],
+  replanManually:['Manuell umplanen','Replan manually'],
+  savingLitres:['Fuel Saving (l/Runde)','Fuel saving (L/lap)'],savingLoss:['Pace-Verlust (s/Runde)','Pace loss (s/lap)'],
+  repairSeconds:['Reparatur (s)','Repair (s)'],
+  damage:['Schaden gemeldet? Reparaturzeit eintragen, sobald sie feststeht.','Damage reported? Enter the repair time once it is known.'],
+  reasonFuel:['Fuel Saving','Fuel saving'],reasonStint:['Stintlänge','Stint length'],reasonFinish:['Tankmenge bis Rennende','Fuel to the finish'],
+  reasonRepair:['Reparatur','Repair'],reasonDriver:['Besetzung','Crew'],
+  net:['Netto','Net'],stops:['Stopps','Stops'],breakEven:['Lohnt bis (s/Runde)','Pays off up to (s/lap)'],dropped:['Entfällt','Dropped'],
+  conditional:['Bedingt · Zusage nötig','Conditional · agreement needed'],askConsent:['Zusage anfragen','Request agreement'],
+  adopt:['Übernehmen','Adopt'],
+  consentRequired:['Zusage fehlt noch. Übernahme erst nach Zustimmung.','Agreement still missing. Adopt only after it is given.']
 } as const;
 export const words=(lang:'de'|'en')=>(key:keyof typeof labels)=>labels[key][lang==='de'?0:1];
 export type Translate=ReturnType<typeof words>;

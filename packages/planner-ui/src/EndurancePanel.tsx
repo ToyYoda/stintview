@@ -1,16 +1,20 @@
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {History} from './History';
+import {Compare} from './Compare';
 import {allowed,clock,command,LivePlan,type LiveProps} from './LivePlan';
+import {alternatives} from '../../planner/src/endurance/strategy';
+import {strategyInput,type StrategyOptions} from '../../planner/src/endurance/replan';
+import type {Candidate} from '../../planner/src/endurance/types';
 import type {Action,RaceEvent,Reply} from '../../protocol/src/cloud';
 
 const pitLocations=new Map<string,string>();
 export function EndurancePanel(props:LiveProps){
   const {snapshot:s,t,actor,people,fairShare}=props;
-  const [error,setError]=useState<'conflict'|'error'>();
+  const [error,setError]=useState<'conflict'|'error'|'consentRequired'>();
   const send:LiveProps['send']=async cmd=>{
     let result:Reply;
     try{result=await props.send(cmd)}catch{result={error:'invalid'}}
-    setError('error' in result?result.error==='conflict'?'conflict':'error':undefined);
+    setError('error' in result?result.error==='conflict'?'conflict':result.error==='consent-required'?'consentRequired':'error':undefined);
     return result;
   };
   const submit=async(a:Action)=>!('error' in await send(command(s,a)));
@@ -19,6 +23,40 @@ export function EndurancePanel(props:LiveProps){
   const id=JSON.stringify(s.key);
   const sample=r?.binding?.session.sessionId===s.sample?.session.sessionId&&r?.binding?.session.carIdx===s.sample?.session.carIdx?s.sample:undefined;
   const inPit=r?.stops.at(-1)?.exit===undefined&&!!r?.stops.length;
+  // Alternatives from the last saved version. A new version or input revision discards them.
+  const [found,setFound]=useState<{version:number;inputRevision:number;list:Candidate[]}>();
+  const [computing,setComputing]=useState(false);
+  const options=useRef<StrategyOptions>({});
+  const basis=useRef<{end?:number;stops:number}>();
+  const replan=useRef<HTMLDivElement>(null);
+  const candidates=found&&found.version===s.version&&found.inputRevision===s.inputRevision?found.list:undefined;
+  const name=(id:string|null)=>id?people.find(p=>p.id===id)?.name||s.formerNames?.[id]||id:t('open');
+  async function compare(o=options.current){
+    const people=(props.availability??[]).map(p=>({...p,windows:p.windows.map(([a,b])=>[a!,b!] as [number,number])}));
+    const input=strategyInput(s,people,o,fairShare);
+    if(!input||!r||computing)return;
+    options.current=o;
+    basis.current={end:s.forecast.stints?.[r.index]?.endMs,stops:r.stops.length};
+    setComputing(true);
+    try{
+      const list=await (props.alternatives??((i,v)=>Promise.resolve(alternatives(i,v))))(input,s.version);
+      setFound({version:s.version,inputRevision:s.inputRevision,list});
+    }catch{setError('error')}
+    finally{setComputing(false)}
+  }
+  // Coupled races compare on their own after a conflict, a stop or a shift of five minutes or more.
+  useEffect(()=>{
+    if(!r?.binding||!s.live||computing)return;
+    const end=s.forecast.stints?.[r.index]?.endMs,b=basis.current;
+    const moved=!!b&&end!==undefined&&b.end!==undefined&&Math.abs(end-b.end)>=300000;
+    if(!b)basis.current={end,stops:r.stops.length};
+    if(moved||b&&r.stops.length!==b.stops||!candidates&&!!r.conflicts?.length)void compare();
+  },[s]);
+  async function adopt(c:Candidate,ask:boolean){
+    const result=await send(command(s,{type:'strategy',candidate:c,...ask?{ask}:{}}));
+    // Adopted or outdated proposals disappear. A missing agreement keeps the comparison visible.
+    if('error' in result?result.error==='conflict':!ask)setFound(undefined);
+  }
   return <section className="sv-live">
     {error&&<p role="alert">{t(error)}</p>}
     {!r&&allowed(props)&&s.canActivate&&<>
@@ -26,7 +64,10 @@ export function EndurancePanel(props:LiveProps){
       {s.detected&&<button onClick={()=>submit({type:'bind',session:s.detected!})}>{t('bindRace')} · {s.detected.sessionId} · #{s.detected.carIdx}</button>}
     </>}
     {r&&<>
-      <LivePlan {...props} send={send}/>
+      <div ref={replan}><LivePlan {...props} send={send}/></div>
+      {s.live&&<Compare snapshot={s} t={t} clock={clock} name={name} candidates={candidates} busy={computing} can={allowed(props)}
+        damage={r.stops.at(-1)?.reason==='repair'||!!sample?.repair} onCompute={o=>void compare(o)} onAccept={(c,ask)=>void adopt(c,ask)}
+        onManual={()=>replan.current?.scrollIntoView()}/>}
       {s.live&&allowed(props)&&<>
         {!inPit&&<form onSubmit={e=>{
           e.preventDefault();

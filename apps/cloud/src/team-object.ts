@@ -191,7 +191,7 @@ export class TeamObject {
       .bind(actor.teamId).all<import('../../../packages/planner/src/endurance/draft').Training>();
     const reply=await api.dispatch(actor,cmd,new Set(results.map(m=>m.memberId)),stats.results);
     if(!('error' in reply))await this.arm();
-    const status='error' in reply?({conflict:409,expired:422,invalid:422,forbidden:403})[reply.error]:200;
+    const status='error' in reply?({conflict:409,expired:422,invalid:422,'consent-required':422,forbidden:403})[reply.error]:200;
     return Response.json(reply,{status,headers});
   }
 

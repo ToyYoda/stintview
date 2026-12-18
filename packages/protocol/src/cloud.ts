@@ -18,7 +18,13 @@ export type CloudControl =
   | ({ t: 'lease'; resync?: true } & Pick<CloudFrame, 'sourceId' | 'sessionId' | 'epoch' | 'seq'>);
 
 export type EntryKey = {teamId:string;eventId:string;slotId:string;carEntryId:string};
-export type CloudStint = {id:string;driverId:string|null;spotterId:string|null;from:number;to:number};
+/** Laps, stop service and fuel saving are stored only after an adopted strategy. */
+export type PlannedStint={id:string;driverId:string|null;spotterId:string|null;laps?:number;
+  service?:{fuel?:number;tyres?:number;repair?:number};saving?:{litresPerLap:number;loss?:number}};
+export type CloudStint = {id:string;driverId:string|null;spotterId:string|null;from:number;to:number}&
+  Pick<PlannedStint,'laps'|'service'|'saving'>;
+/** The parts of a locally computed strategy candidate that the server checks again. */
+export type Proposal={version:number;inputRevision:number;plan:{stints:PlannedStint[]};times:{id:string;startMs:number;endMs:number}[]};
 export type PlanSettings={
   track:number;car:number;usableLitres:number;reserve:number;manualMinutes:number;pitSeconds:number;
   registered?:string[];drivers:{memberId:string;pace?:number;litresPerLap?:number}[];
@@ -54,7 +60,8 @@ export type Takeover={
 export type Action = {type:'ask';forecastRevision:number;changes:LiveChange[]}
   | {type:'answer';requestId:string;accepted:boolean} | Replan | DutyAction | {type:'save';draft:Draft} | {type:'assign';memberId:string}
   | {type:'bind';session:SessionRef|null} | {type:'race';event:RaceEvent;forecastRevision:number}
-  | {type:'finalize';acceptWarnings:boolean} | {type:'undo'|'reopen'|'withdraw'};
+  | {type:'finalize';acceptWarnings:boolean} | {type:'undo'|'reopen'|'withdraw'}
+  | {type:'strategy';candidate?:Proposal;ask?:boolean};
 export type Command = {key:EntryKey;commandId:string;baseVersion:number;inputRevision:number;action:Action};
 export type Snapshot = {
   key:EntryKey;version:number;inputRevision:number;forecastRevision:number;seq:number;
@@ -68,4 +75,4 @@ export type Snapshot = {
   formerNames?:Record<string,string>;
   events:{seq:number;memberId:string;at:number;type:Action['type'];race?:RaceEvent}[];
 };
-export type Reply = Snapshot | {error:'conflict';current:Snapshot} | {error:'invalid'|'forbidden'|'expired'};
+export type Reply = Snapshot | {error:'conflict';current:Snapshot} | {error:'invalid'|'forbidden'|'expired'|'consent-required'};

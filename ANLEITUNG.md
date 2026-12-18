@@ -162,6 +162,8 @@ Im geschlossenen Planner wählst du dein Team und den gewünschten Starttermin. 
 
 **Rennbetrieb im geschlossenen Test.** Öffne den finalisierten Plan und prüfe mit **Aktualisieren**, welche Session der Recorder erkannt hat. Vergleiche Session und Auto, bevor du **Session koppeln** wählst. Ohne Recorder kannst du **Manuell starten**. Für eine Boxenansage gib Position und Einfahrt als Anteil der Runde an, etwa 0,6 für 60 Prozent, sowie die Rundenzeit in Sekunden. Wähle **Nächste Runde** oder **Übernächste Runde**. Die Prognose verschiebt die Folgestints. Bei manueller Erfassung markierst du **Boxeneinfahrt** und **Boxenausfahrt** zum tatsächlichen Zeitpunkt.
 
+**Strategie im geschlossenen Test.** Unter **Strategie** wählst du **Alternativen berechnen**, optional mit Fuel Saving (l/Runde), Pace-Verlust und Reparaturzeit. Bei einer gekoppelten Session rechnet der Planner nach Konflikten, Stopps und größeren Zeitverschiebungen selbst. Jede Alternative zeigt Nettozeit, Stopps, Ruhe und alle folgenden Stints vorher und nachher. **Bedingt · Zusage nötig** heißt, dass jemand früher kommen müsste: Wähle **Zusage anfragen** und warte auf die Antwort. Erst danach ist **Übernehmen** möglich. Findet sich keine Alternative, führt **Manuell umplanen** zum Live-Plan. Nach jeder gespeicherten Änderung neu vergleichen.
+
 Mit **Einchecken** meldest du deine Anwesenheit. Wähle **Spotterdienst übernehmen**, wenn du offiziell spottest. Übergib den Dienst ausdrücklich. **Auschecken** beendet die Anwesenheit auf allen Geräten. Tippe im Dienstprotokoll auf eine Stintnummer, um Soll und Ist zu vergleichen. Ohne Recorder kann die Teamleitung dort die Fahrerzeiten in UTC nachtragen.
 
 <!-- pilot:end -->
