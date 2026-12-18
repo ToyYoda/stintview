@@ -1,0 +1,72 @@
+.pw {
+  height:100%; display:grid; overflow:auto; background:#030405; color:#f7f9ff;
+  grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-content:start;
+  padding:1vmin 1.3vmin 1.3vmin; gap:1.2vmin;
+  font:700 clamp(13px,1.16vw,19px)/1.15 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums;
+  --gold:#ffda36; --soft:#abb4c1;
+}
+.pw,.pw * { box-sizing:border-box }
+.pw header,.pw-trackhead,.pw-trackfoot,.pw-weather div,.pw-fuel div,.pw-history div {
+  display:flex; align-items:center; justify-content:space-between;
+}
+.pw header { grid-column:1/-1; justify-content:start; gap:1.4em; white-space:nowrap; overflow:hidden }
+.pw header em { font:900 italic 1.75em 'Barlow Condensed'; text-transform:uppercase }
+.pw header em b,.pw-own,.pw-trackfoot b,.pw-alert {color:var(--gold)}
+.pw header strong {font-size:1.36em; overflow:hidden; text-overflow:ellipsis}
+.pw header span,.pw header small,.pw-head,.pw-scroll p { color:var(--soft) }
+.pw header small {margin-left:auto}
+.pw fieldset {margin:0; border:1px solid #838991; border-radius:.6em; min-width:0; min-height:0; padding:.65em; position:relative}
+.pw legend,.pw-head,.pw-times div,.pw-gear { text-transform:uppercase; letter-spacing:.055em; font-size:.8em }
+.pw legend {padding:0 .7em; margin:auto; font-weight:800}
+.pw .pw-board {grid-column:1/-1; height:45vh; min-height:300px; padding:.25em}
+.pw .standings table {font-size:.94em}
+.pw .standings td {padding:.42em .55em}
+.pw .standings th {position:sticky; top:0; background:#221f21; padding:.7em; color:white; font-size:.85em}
+.pw .standings tr:nth-child(even) {background:#15171c}
+.pw .standings tr.pw-own {background:#30290c; box-shadow:inset .2em 0 var(--gold)}
+.pw>section {grid-column:1/-1; min-width:0; background:#171719; border-left:4px solid #d10f09; padding:1em; font-weight:500}
+.pw>section :is(button,input,select) {color:white; background:#303036; padding:.45em; border:1px solid #777; font:inherit}
+.pw>section button:enabled:hover {background:#bc170f}
+.pw>section button:disabled {opacity:.55}
+.pw legend {color:#ffefeb; border-left:4px solid #d10f09}
+.pw-turns {position:absolute; bottom:2.3em; display:flex; justify-content:space-between; left:1em; right:1em; font-size:.9em}
+.pw-turns b {display:block; color:var(--gold)}
+.pw-license {position:absolute; bottom:1em; left:50%; transform:translateX(-50%); font-size:.72em; color:var(--soft)}
+.pw-track:has(.pw-turns) .pw-circuit {height:70%}
+.pw-scroll {position:absolute; inset:.25em; overflow:auto; scrollbar-width:thin; scrollbar-color:#565c65 transparent}
+.pw-track,.pw aside {height:clamp(390px,49vh,610px)}
+.pw-class,.pw-history div,.pw-scroll p {padding:.55em}
+.pw-trackhead,.pw-trackfoot {position:absolute; left:.85em; right:.85em; font-size:1.15em}
+.pw-trackfoot {bottom:.7em}
+.pw-trackhead strong {max-width:65%}
+.pw-circuit {position:absolute; left:0; top:7%; width:100%; height:86%}
+.pw aside {display:grid; min-height:0; grid-template-rows:auto auto auto; gap:1.1vmin}
+.pw aside fieldset {display:flex; flex-direction:column; justify-content:space-evenly; padding:.2em .85em .5em}
+.pw-times div {text-align:right; color:var(--soft)}
+.pw-times strong,.pw-fuel strong,.pw-speed strong,.pw-gear strong {display:block; font-size:min(3vw,4.6vh); letter-spacing:-.045em; line-height:1.03; color:white}
+.pw-times div:nth-of-type(2) strong,.pw-controls div:first-child {color:#41eb98}
+.pw-times div:last-child strong {color:#ee57ff}
+.pw-fuel strong {text-align:right; font-size:min(3vw,4vh)}
+.pw-bar,.pw-controls span {background:#24272f; height:.5em; overflow:hidden}
+.pw i {display:block; background:currentColor; height:100%}
+.pw-bar {color:var(--gold)}
+.pw-fuel div,.pw-weather div {font-size:.92em}
+.pw-weather b,.pw-fuel b {font-size:1.2em}
+.pw-telemetry {height:clamp(150px,19vh,230px);grid-column:1/-1}
+.pw-stream {display:grid; grid-template-columns:10% 7% 1fr 25%; align-items:center; text-align:center; gap:1em; position:absolute; inset:.5em 1em 1em}
+.pw-stream svg {width:100%; height:100%; min-height:0}
+.pw-speed strong,.pw-gear strong {font-size:min(5vw,10vh)}
+.pw-gear strong {color:var(--gold)}
+.pw-controls div {display:grid; grid-template-columns:31% 1fr 24%; text-align:right; align-items:center; gap:.6em; padding:.5em 0}
+.pw-controls b {text-align:left}
+.pw-messages {position:absolute; top:7%; left:50%; transform:translateX(-50%); pointer-events:none}
+@media (max-width:780px) {
+  .pw {grid-template-columns:100%}
+  .pw header span,.pw header small {display:none}
+  .pw-stream {grid-template-columns:11% 8% 1fr 32%; gap:.5em}
+  .pw-controls div {font-size:.85em}
+}
+.pw>section summary {cursor:pointer; line-height:1.55}
+.pw>section summary>* {display:inline-block; margin-right:1.6em}
+.pw>section summary b {color:var(--gold)}
+.pw>section summary:hover strong {text-decoration:underline}

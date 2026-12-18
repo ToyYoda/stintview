@@ -373,3 +373,12 @@ Anhang: screenshot.png, recorder.log
 - **VR-Panels** sind nicht anklickbar (nur Tastenkürzel).
 - **SmartScreen-Warnung** bei der Installation (Programm noch nicht signiert).
 - **Zertifikat geändert:** Richtet H den Team-Server neu ein, ohne den Ordner `%APPDATA%\StintView\server` mitzunehmen, melden alle „anderes Zertifikat“ und müssen neu beitreten – so gewollt.
+
+## Pitwall (A31)
+
+Lokaler Richtungsvergleich am 18.12.2026 mit Brands Hatch Grand Prix, TrackID 145, 782 Frames. Im nutzbaren Abschnitt mit 420 Frames über 6,983 s ergaben GPS-Differenzen 192,56 m Ost und 64,18 m Nord. Integration von Geschwindigkeit und YawNorth mit positiven Sinuswerten nach Osten ergibt 193,13 m Ost und 63,78 m Nord. Die alte Darstellung war horizontal gespiegelt. Keine komplette Runde im Ausschnitt. Vollständige Lernfahrt mit mindestens zwei sauberen Runden und Gegnerdaten live weiter offen.
+
+- Ohne Fahrer und Daten aus Anzeigen öffnen, erneut über Tray öffnen. Nur ein Fenster, Wartehinweis. Auf zweiten Monitor ziehen, F11 und Esc, Hoch- und Querformat testen.
+- Klassement, Karte und Telemetrie gleichzeitig sichtbar. Bei großer Starterzahl muss das eigene Auto beim Positionswechsel in den sichtbaren Bereich gelangen. Klassenposition, Pedale, Sprit und Fahrername vor und nach Fahrerwechsel mit Overlays vergleichen. Bei Start/Ziel auf Karte und Ring den Übergang von 99 % auf 0 % prüfen.
+- Monitor-Overlay ausschalten, VR wählen, Sprache wechseln. Pitwall bleibt aktiv. Bei altem Recorder ohne Kartenpositionen keine erfundenen Gegner. Schließen und erneut öffnen.
+- Ohne Cache zunächst Ring, nach zwei passenden Runden Karte. Dreher, Reset, Offtrack und Gelb prüfen. Bei Rückstau eine Kartenmeldung verwerfen und erneute Übertragung nach 60 s prüfen. Fenster neu öffnen und Layout wechseln. Keine Übernahme eines fremden Kurses.

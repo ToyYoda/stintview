@@ -86,5 +86,6 @@ contextBridge.exposeInMainWorld('stintview', {
   pitImport: (choose) => ipcRenderer.invoke('app:pit-import', choose),
   // Stint planner: lap times from the .ibt archive; open the page (resolves { error })
   lapImport: (choose) => ipcRenderer.invoke('app:lap-import', choose),
+  openPitWall: () => ipcRenderer.invoke('app:pitwall'),
   openPlanner: () => ipcRenderer.invoke('app:planner-open'),
 });

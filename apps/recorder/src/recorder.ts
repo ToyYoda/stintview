@@ -1,6 +1,7 @@
+import { Course } from './course.ts';
 import type { LapRecord } from '@stintview/planner';
 import {
-  WHEELS, type ClientMessage, type Fuel, type FuelLap, type SessionInfo, type Triple, type Tyres, type Weather, type Wheel,
+  WHEELS, YELLOW_FLAGS, type ClientMessage, type Fuel, type FuelLap, type SessionInfo, type Triple, type Tyres, type Weather, type Wheel,
 } from '@stintview/protocol';
 import { FuelTracker, InputBatcher, TyreTracker, WeatherTracker } from '@stintview/telemetry';
 import type { Frame } from './irsdk/layout.ts';
@@ -21,6 +22,7 @@ const LEAVE_DEBOUNCE = 3;
  * Only emits telemetry while the local user is in the car.
  */
 export class Recorder {
+  private course = new Course();
   private meta: SessionMeta | null = null;
   private driving = false;
   private offTrackSince: number | null = null;
@@ -49,6 +51,7 @@ export class Recorder {
   onSessionInfo(yaml: string) {
     const prev = this.meta;
     this.meta = parseSession(yaml);
+    if (prev && (prev.trackId !== this.meta.trackId || prev.trackName !== this.meta.trackName)) this.course = new Course();
     if (prev && (prev.track !== this.meta.track || prev.car !== this.meta.car)) this.resetTrackers();
     if (this.driving) this.emit(this.sessionMsg());
   }
@@ -83,8 +86,16 @@ export class Recorder {
       sessionTime: t, lap: f.num('Lap'), lapDistPct: f.num('LapDistPct'),
       fuelLevel: f.num('FuelLevel'), onPitRoad: f.bool('OnPitRoad'),
     };
+    if (f.has('YawNorth')) {
+      const clean = !fuelSample.onPitRoad && f.num('Speed') > 3 && f.bool('IsOnTrack') &&
+        !(f.num('SessionFlags') & YELLOW_FLAGS) &&
+        (!f.has('PlayerTrackSurface') || f.num('PlayerTrackSurface') === 3);
+      this.course.add(fuelSample.lapDistPct, f.num('YawNorth'), clean);
+      if (this.course.shouldPublish(t)) this.emit(this.sessionMsg());
+    }
     const done = this.fuel.feed({
       ...fuelSample,
+      yellow: !!(f.num('SessionFlags') & YELLOW_FLAGS),
       lapsCompleted: f.has('LapCompleted') ? f.num('LapCompleted') : undefined,
       sessionState: f.has('SessionState') ? f.num('SessionState') : undefined,
     });
@@ -108,6 +119,9 @@ export class Recorder {
       const timeRemain = f.has('SessionTimeRemain') ? f.num('SessionTimeRemain') : -1;
       const lapsRemain = f.has('SessionLapsRemainEx') ? f.num('SessionLapsRemainEx') : -1;
       this.emit({
+        currentLapTime: f.has('LapCurrentLapTime') ? f.num('LapCurrentLapTime') : undefined,
+        lastLapTime: f.has('LapLastLapTime') ? f.num('LapLastLapTime') : undefined,
+        bestLapTime: f.has('LapBestLapTime') ? f.num('LapBestLapTime') : undefined,
         t: 'status', ...fuelSample, odometer, flags: f.num('SessionFlags') >>> 0,
         race: raceSample(this.meta,f),
         timeRemain: timeRemain >= 0 && timeRemain < 100_000 ? timeRemain : null,
@@ -201,7 +215,7 @@ export class Recorder {
     const m = this.meta;
     const idx = Math.max(0, this.lastSessionNum);
     return {
-      t: 'session',
+      t: 'session', trackId: m?.trackId, layoutName: m?.trackName, headings: this.course.headings,
       track: m?.track ?? '', car: m?.car ?? '', driverName: m?.driverName ?? '', teamName: m?.teamName ?? '',
       sessionType: m?.sessionTypes[idx] ?? '',
       carIdx: m?.carIdx ?? -1, carNumber: m?.carNumber ?? -1, sessionId: m?.sessionId ?? '',

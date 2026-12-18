@@ -51,6 +51,47 @@ let settings = loadSettings();
 setLanguage(settings.language);
 let tray = null;
 let setupWin = null;
+let pitWall = null;
+
+function syncPitWall() {
+  if (!pitWall || pitWall.isDestroyed()) return;
+  pitWall.webContents.send('language', settings.language);
+  pitWall.webContents.send('panel-config', panelConfig(cur()));
+}
+
+function openPitWall() {
+  if (pitWall) {
+    if (pitWall.isMinimized()) pitWall.restore();
+    pitWall.show();
+    return;
+  }
+  const { screen } = require('electron');
+  const { restore } = require('./pitwall-bounds.cjs');
+  const win = pitWall = new BrowserWindow({
+    ...restore(settings.pitWallBounds, screen.getAllDisplays(), screen.getPrimaryDisplay()),
+    minWidth: 480, minHeight: 480,
+    icon: ICON, backgroundColor: '#090c11', autoHideMenuBar: true,
+    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
+  });
+  win.setMenu(null);
+  win.webContents.on('did-finish-load', syncPitWall);
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.isAutoRepeat) return;
+    if (input.key === 'F11' || (input.key === 'Escape' && win.isFullScreen())) {
+      event.preventDefault();
+      win.setFullScreen(!win.isFullScreen());
+    }
+  });
+  win.on('close', () => {
+    const bounds = win.getNormalBounds();
+    settings.pitWallBounds = { ...bounds, display: screen.getDisplayMatching(bounds).id, fullscreen: win.isFullScreen() };
+    saveSettings(settings);
+  });
+  win.on('closed', () => { pitWall = null; });
+  loadRoute(win, '/pitwall');
+}
+
+ipcMain.handle('app:pitwall', openPitWall);
 let quitting = false;
 
 /** What the tray and the setup window show. */
@@ -439,6 +480,7 @@ function patchProfiles(patch) {
 function applySettings() {
   if (settings.server) startRelay(); else stopRelay();
   setLanguage(settings.language);
+  syncPitWall();
   setOverlayLanguage(settings.language);
   setVrLanguage(settings.language);
   const profile = cur();
@@ -577,6 +619,7 @@ function buildMenu() {
     { type: 'separator' },
     { label: t('menu.settings'), click: () => openSetup() },
     // Stint planner hidden until it works (11.10.2026), like its tab in the StintView window.
+    { label: t('menu.pitwall'), click: openPitWall },
     ...(PLANNER_SHOWN ? [{ label: t('menu.planner'), enabled: Boolean(loadConfig()), click: openPlannerFromMenu }] : []),
     { label: t('menu.hotkeys'), click: () => openSetup('/setup/keys') },
     { label: t('menu.autostart'), type: 'checkbox', checked: settings.autostart, enabled: app.isPackaged, click: (i) => updateSettings({ autostart: i.checked }) },

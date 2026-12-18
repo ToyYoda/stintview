@@ -973,7 +973,10 @@ export class StandingsTracker {
       lap: lapNow >= 0 ? lapNow : null, lapsTotal: session?.laps ?? null,
       timeRemain: remain >= 0 && remain < 100_000 ? remain : null,
     };
-    const decorateClasses = (cs: ClassStandings[]) => cs.map((c) => ({ ...c, rows: this.decorate(f, c.rows) }));
+    const fractions = new Map(cars.map(c => [c.carIdx, f.num('CarIdxLapDistPct', c.carIdx)]));
+    const decorateClasses = (cs: ClassStandings[]) => cs.map(c => ({
+      ...c, rows: this.decorate(f, c.rows).map(row => ({ ...row, lapDistPct: fractions.get(row.carIdx) })),
+    }));
     if (best) {
       const rows = this.decorate(f, computeBestStandings(best, teamIdx, this.info, 3, 3, tyreLaps));
       const projection = bestProjection(best, teamIdx, this.info, projectedLap(f)) ?? undefined;

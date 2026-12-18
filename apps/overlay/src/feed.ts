@@ -199,6 +199,7 @@ declare global {
       installUpdate(): Promise<void>;
       pitImport(choose: boolean): Promise<AppState>;
       lapImport?(choose: boolean): Promise<AppState>;
+      openPitWall(): Promise<void>;
       openPlanner?(): Promise<{ error: string | null }>;
       sendMessage?(what: string | { text: string; color: MessageColor }): Promise<boolean>;
       getRadio?(): Promise<RadioState>;

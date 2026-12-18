@@ -62,6 +62,14 @@ StintView hat zwei getrennte Einstellungen für die Anzeigen – eine zum **Fahr
 - **Einstellen:** im Reiter **Anzeigen** bei **Bearbeiten** die Konfiguration wählen (der grüne Punkt zeigt die gerade aktive). Alles darunter – Ausgabe, Verschieben, Hintergrund, Panels – gilt für diese. **Anzeigen verschieben** zeigt dabei die gewählte, auch wenn gerade die andere aktiv ist.
 - Beim ersten Start übernimmt StintView deine bisherigen Einstellungen in beide.
 
+### Pitwall am zweiten Monitor
+
+Unter **Anzeigen → Pitwall öffnen** oder im Tray die Pitwall starten, auf den zweiten Bildschirm ziehen und mit **F11** ins Vollbild wechseln. **Esc** beendet das Vollbild. Die Pitwall folgt dem aktuellen Fahrer wie die Overlays. Sie funktioniert auch neben VR oder bei ausgeblendeten Anzeigen.
+
+Klassement, Streckenkarte, Zeiten, Sprit, Wetter und Telemetrie sind gleichzeitig sichtbar. Gelb markiert euer Auto. Der Außenring zeigt den Rundenfortschritt ab Start/Ziel im Uhrzeigersinn. Die innere Karte zeigt den angenäherten Kurs. StintView lernt die Form aus mindestens zwei passenden, weitgehend vollständigen Runden und speichert sie pro Layout auf diesem PC. Bis genug Daten vorliegen, bleibt der Ring sichtbar. Gegner benötigen Live-Daten eines aktualisierten Recorders. Die Reichweite bezieht sich auf die letzten bis zu fünf Runden ohne Boxenstopp oder erkannte Gelbphase.
+
+Beim Schließen merkt sich die Pitwall Fensterposition und Vollbild. Fehlt der Monitor, öffnet sie sich im Fenster auf dem Hauptbildschirm. Unter **Anzeigen** kannst du Sichtbarkeit und Reihenfolge der Pitwall-Spalten separat einstellen.
+
 ### Overlay am Monitor
 
 Schalter **Anzeigen einblenden** an und bei **Ausgabe** „Monitor“ wählen (Standard). In iRacing unter Grafikoptionen **randloses Fenster (Borderless)** einstellen – im Exklusiv-Vollbild ist das Overlay unsichtbar. Mit **mehreren Monitoren** (z. B. Triple-Screens) lassen sich die Anzeigen auf jeden davon ziehen.
@@ -152,6 +160,12 @@ Im StintView-Fenster unter **Anzeigen**: **Hintergrund** regelt für alle Panels
 
 ## Endurance Planner im geschlossenen Test
 
+**Auf dem Handy.** Öffne den geschlossenen Planner und wähle im Browser die Installation oder das Hinzufügen zum Startbildschirm, falls verfügbar. Melde dich auf einem eigenen Gerät an. Im **Postfach** führt **Zum Einsatzplan** zum betreffenden Termin. Über **Push für dieses Team aktivieren** kannst du Hinweise erlauben. Die Benachrichtigung enthält keine Namen oder Rennzeiten. Auch ohne Push stehen Nachrichten im Postfach. **An Push-Dienst übergeben** bestätigt keine Zustellung auf dem Gerät.
+
+Der Planner erinnert dich 30 Minuten vor deinem ersten Dienst im Block. Checke dich spätestens 20 Minuten vorher ein. Bei einem direkten Wechsel zwischen Fahren und Spotten reicht ein Check-in. Ohne Netz kannst du den zuletzt geladenen Plan samt Versionsnummer lesen. Prüfe nach der Wiederverbindung die aktuellen Zeiten. **Abmelden** entfernt die lokale Planansicht.
+
+**Frühere Übernahme.** Wenn der neue Dienst vor deiner Verfügbarkeit beginnt, prüfe die angefragte Rolle, den neuen Beginn und die Ankunftszeit. **Einmalig zusagen** gilt nur für diesen Einsatz. Das Team übernimmt die Änderung anschließend separat. Mit **Ablehnen** bleibt deine ursprüngliche Verfügbarkeit bestehen. Die Anfrage läuft spätestens nach fünf Minuten oder mit Beginn des Einsatzes ab.
+
 **Endurance Planner · Entwicklungsvorschau.** Der [Rundgang](docs/PLANNER.md) funktioniert lokal mit Beispieldaten. Für den geschlossenen Cloud-Test öffnest du den Einladungslink deines Teams, wählst „Mit Discord anmelden“ und bestätigst „Team beitreten“. Gib den Link nur im privaten Teamkanal weiter. Die bisherige lokale Einrichtung bleibt verfügbar.
 
 Im **lokalen Test** findest du im Reiter „Team“ den Bereich „Cloud“. Klicke auf „Gerät im Browser koppeln“, bestätige deinen eigenen Rechner im Browser und wähle innerhalb von zwei Minuten „Kopplung abschließen“. Lade die Teams und aktiviere dein Cloud-Team ausdrücklich. Zum Trennen erst „Lokale Einstellungen verwenden“, danach „Gerät abmelden“. Die öffentliche Demo bietet keine Kopplung an.
@@ -159,12 +173,6 @@ Im **lokalen Test** findest du im Reiter „Team“ den Bereich „Cloud“. Kli
 Im geschlossenen Planner wählst du dein Team und den gewünschten Starttermin. Unter **Meine Verfügbarkeit** kannst du mit **Zeitfenster hinzufügen** mehrere Zeiträume eintragen. Prüfe bei Nachtfahrten das Enddatum. Mit **Entfernen** löschst du einzelne Fenster. Speicherst du ohne Fenster, bist du für diesen Termin nicht verfügbar. Die Grenze für aktive Stints zählt Fahren und Spotten zusammen.
 
 **Stintplan im geschlossenen Test.** Prüfe zuerst Tankinhalt, Reserve, Rundenzeit, Verbrauch und Boxenverlust. Markiere alle tatsächlich gemeldeten Fahrer mit **Bei iRacing gemeldet**. Wähle **Neu generieren**. Du kannst einen Fahrer oder Spotter innerhalb der Stintspalte auf eine andere Person ziehen. Auf dem Handy tippst du die gewünschte Zelle und dann die Rolle an. Prüfe offene Rollen, Ruhezeiten und Pflichtrunden. **Verwerfen** entfernt deine ungespeicherten Änderungen. Mit **Plan speichern** teilst du den Entwurf. **Plan finalisieren** sperrt ihn bis **Bearbeitung öffnen**. Wenn du nicht mehr teilnehmen kannst, löscht **Meine Teilnahme absagen** nach Bestätigung deine Zeitfenster für diesen Start. Das Team muss die Besetzung erneut prüfen.
-
-**Auf dem Handy.** Öffne den geschlossenen Planner und wähle im Browser die Installation oder das Hinzufügen zum Startbildschirm, falls verfügbar. Melde dich auf einem eigenen Gerät an. Im **Postfach** führt **Zum Einsatzplan** zum betreffenden Termin. Über **Push für dieses Team aktivieren** kannst du Hinweise erlauben. Die Benachrichtigung enthält keine Namen oder Rennzeiten. Auch ohne Push stehen Nachrichten im Postfach. **An Push-Dienst übergeben** bestätigt keine Zustellung auf dem Gerät.
-
-Der Planner erinnert dich 30 Minuten vor deinem ersten Dienst im Block. Checke dich spätestens 20 Minuten vorher ein. Bei einem direkten Wechsel zwischen Fahren und Spotten reicht ein Check-in. Ohne Netz kannst du den zuletzt geladenen Plan samt Versionsnummer lesen. Prüfe nach der Wiederverbindung die aktuellen Zeiten. **Abmelden** entfernt die lokale Planansicht.
-
-**Frühere Übernahme.** Wenn der neue Dienst vor deiner Verfügbarkeit beginnt, prüfe die angefragte Rolle, den neuen Beginn und die Ankunftszeit. **Einmalig zusagen** gilt nur für diesen Einsatz. Das Team übernimmt die Änderung anschließend separat. Mit **Ablehnen** bleibt deine ursprüngliche Verfügbarkeit bestehen. Die Anfrage läuft spätestens nach fünf Minuten oder mit Beginn des Einsatzes ab.
 
 **Rennbetrieb im geschlossenen Test.** Öffne den finalisierten Plan und prüfe mit **Aktualisieren**, welche Session der Recorder erkannt hat. Vergleiche Session und Auto, bevor du **Session koppeln** wählst. Ohne Recorder kannst du **Manuell starten**. Für eine Boxenansage gib Position und Einfahrt als Anteil der Runde an, etwa 0,6 für 60 Prozent, sowie die Rundenzeit in Sekunden. Wähle **Nächste Runde** oder **Übernächste Runde**. Die Prognose verschiebt die Folgestints. Bei manueller Erfassung markierst du **Boxeneinfahrt** und **Boxenausfahrt** zum tatsächlichen Zeitpunkt.
 

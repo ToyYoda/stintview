@@ -1,3 +1,4 @@
+import { usePitwallColumns } from '../endurance/PitwallColumns';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MESSAGE_COLORS, MESSAGE_MAX_LENGTH, type MessageColor } from '@stintview/protocol';
 import type { AppState, ClassesColumn, ColumnOptions, HotkeyGroup, PanelSetting, DuelOptions, Profile, ProfileId, RadioState, RelativeColumn, StandingsOptions, VideoOptions } from '../feed.ts';
@@ -224,6 +225,7 @@ function initialTab(configured: boolean): Tab {
 }
 
 function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): void }) {
+  const [pitwall,savePitwall] = usePitwallColumns();
   const { team, settings, status } = state;
   const set = async (patch: Partial<AppState['settings']>) => onState(await api().updateSettings(patch));
   const serverDot = status.server === 'connected' || status.server === 'standby' ? 'ok' : status.server === 'error' ? 'bad' : 'warn';
@@ -284,6 +286,10 @@ function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): 
       {tab === 'displays' && (
       <section className="card">
         <h2>{t('set.displays')}</h2>
+        <button className="btn ghost" onClick={() => api().openPitWall()}>{t('pw.open')}</button>
+        <details><summary>{t('pw.title')} · {t('set.columns')}</summary>
+          <ColumnList all={STANDINGS_COLUMNS} options={pitwall} onChange={savePitwall}/>
+        </details>
         <Toggle checked={settings.overlay} onChange={(v) => set({ overlay: v })} label={t('set.show')} hint={t('set.showHint')} />
         <Toggle checked={settings.onlyWithIracing} disabled={!settings.overlay} onChange={(v) => set({ onlyWithIracing: v })}
           label={t('set.onlyWithIracing')} hint={t('set.onlyWithIracingHint')} />

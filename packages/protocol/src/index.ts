@@ -74,6 +74,9 @@ export interface Inputs {
 
 /** Slowly changing car state, ~2 Hz. */
 export interface Status {
+  currentLapTime?: number;
+  lastLapTime?: number;
+  bestLapTime?: number;
   t: 'status';
   sessionTime: number;
   lap: number;
@@ -97,6 +100,8 @@ export interface Status {
 export const YELLOW_FLAGS = 0x0008 /* yellow */ | 0x0100 /* yellowWaving */ | 0x4000 /* caution */ | 0x8000; /* cautionWaving */
 
 export interface FuelLap {
+  /** Yellow or caution observed during this lap. Absent on older recorders. */
+  yellow?: boolean;
   lap: number;
   used: number;
   lapTime: number;
@@ -129,6 +134,11 @@ export interface Tyres {
 }
 
 export interface SessionInfo {
+  /** Track display name including the layout when provided by the recorder. */
+  layoutName?: string;
+  trackId?: number;
+  /** 360 equal-distance yaw samples in milliradians from the driving recorder. */
+  headings?: number[];
   t: 'session';
   track: string;
   car: string;
@@ -205,6 +215,8 @@ export interface Hazard {
 }
 
 export interface StandingRow {
+  /** Live fraction of the lap in class standings, absent for cars outside the world. */
+  lapDistPct?: number;
   /** Running order on track (within the team car's class). */
   pos: number;
   carIdx: number;
