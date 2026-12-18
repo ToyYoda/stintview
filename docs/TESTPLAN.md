@@ -2,6 +2,19 @@
 
 ## A32 · Abnahme vor dem Pilotbetrieb
 
+Stand Teilplan 6 am 18.12.2026 auf `1946f75` mit lokalen Arbeitskopie-Änderungen. `pnpm test` 301 bestanden, `pnpm -r typecheck`, `node site/build.mjs` und `pnpm --filter @stintview/planner-web build` erfolgreich. Push-Dienst simuliert. Kontowechsel, Entzug einer von zwei Mitgliedschaften, verspätete Antwort nach geänderter Prognose und Sprache nach Neustart des Service Workers geprüft. Der separate Teilplan 7 ist nicht Teil dieses Testlaufs.
+
+| Bereich | Lokale Prüfung ab Repository-Wurzel | Ergebnis und verbleibende Prüfung |
+| --- | --- | --- |
+| 1 · Zugriff | `pnpm exec vitest run apps/cloud/src apps/overlay/electron/cloud-auth.test.mjs` | Lokale Anmeldung mit Testantworten, Gerätebindung und Widerruf geprüft. Echte Discord-Konfiguration offen. |
+| 2 · Cloud-Verbindung | `pnpm exec vitest run apps/overlay/electron/cloud-link.test.mjs apps/cloud/src/live.test.ts` | Simulierter Ausfall beim Fahrerwechsel mit isoliertem STINTVIEW_HOME. Verbindungsstatus wechselt, lokale Meldungen laufen weiter, alte Quelle verworfen, neuer Stand ohne vorherige Boxeneinfahrt. Kein 24-h-Test auf Cloudflare. |
+| 3 · Kalender | `pnpm exec vitest run apps/cloud/src/catalog.test.ts apps/planner-web/src/calendar.test.ts packages/planner/src/endurance/availability.test.ts` | Import, Korrekturen, Zeitfenster und Fahrzeugzuordnung lokal geprüft. Vollständiger offizieller Kalender fehlt. |
+| 4 · Stintplan | `pnpm exec vitest run packages/planner/src/endurance packages/planner-ui` | Vergleich mit vollständiger Suche im kleinen Fall, synthetisches 24-h-Rennen, Regeln und Bearbeitung geprüft. Keine Garantie für ein Optimum bei Zeitlimit. |
+| 5 · Rennbetrieb | `pnpm exec vitest run apps/cloud/src/live.test.ts apps/overlay/src/endurance apps/recorder/src/course` | Simulation mit abgegrenztem Testprofil, manuelle Boxenereignisse und Dienstprotokoll. Simulatorbetrieb, vollständige Kartenrunde und echte Spa-Kalibrierung offen. |
+| 6 · Mobilbetrieb | `pnpm exec vitest run apps/cloud/src/reminders.test.ts apps/cloud/src/requests.test.ts apps/cloud/src/push.test.ts apps/planner-web` | 360-px-Test in isoliertem Electron-Profil mit lokaler D1, sechs Testkonten und aktiviertem Service Worker. Offline neu geladen, Version 8 mit Diensten sichtbar, keine API-Antwort im statischen Cache. Nach Wiederverbindung drei ungelesene Nachrichten, nach Lesebestätigung zwei. Nach Abmeldung kein lokaler Plan. Echte Handyinstallation und Push-Zustellung offen. |
+
+**Erinnerung und Ankunft.** Einen Block aus zwei Fahrstints und einem direkt anschließenden Spotterdienst anlegen. Einmal 30 Minuten vor dem ersten Dienst erinnern. Bei fehlendem Check-in 20 Minuten vor Beginn das Team informieren. Mit Vorstart-Check-in wiederholen. Einen Neustart vor Fälligkeit simulieren. Anschließend den Start um drei und dann nochmals um drei Minuten verschieben. Gegenüber der letzten Meldung sind es sechs Minuten, daher genau eine neue Änderungsmeldung erwarten.
+
 **Live-Boxenstopps**
 
 Für den Dienstverlauf zwei Geräte desselben Teammitglieds am selben Auto einchecken. Anwesenheit nur einmal zählen. Ein weiteres Mitglied übernimmt ausdrücklich als Spotter. Den Fahrerwechsel aus einer bestätigten Quelle testen. Verbindung trennen und nach drei Minuten prüfen, dass die unsichere Anwesenheit beim letzten Kontakt endet. Der offizielle Dienst darf durch den Verbindungsabbruch nicht auf eine andere Person wechseln. Nachtrag und Export am Rennende mit unvollständiger Rundenzuordnung prüfen.

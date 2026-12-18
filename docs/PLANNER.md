@@ -22,6 +22,12 @@ Die HTML-Datei lokal speichern und im Browser öffnen. Die Bilder sind eingebett
 
 ## Entwicklung
 
+### Postfach und optionale Push-Hinweise
+
+Für den geschlossenen Test die D1-Migration für Push-Abonnements auf der separaten Testdatenbank anwenden. Ohne Schlüssel bleibt das Postfach nutzbar. Für Web Push benötigt der Worker ein zusammengehöriges P-256-Schlüsselpaar. `VAPID_PRIVATE` ausschließlich als serverseitiges Secret im JWK-JSON-Format hinterlegen. `VAPID_PUBLIC` enthält den unkomprimierten öffentlichen Schlüssel als Base64url. `ORIGIN` muss zur Umgebung passen. Keine privaten Schlüssel in den Browser-Build oder ins Repository übernehmen.
+
+Eine Nachricht wird zuerst gespeichert. Bei erteilter Einwilligung geht anschließend ein leerer Push an den unterstützten Browserdienst. Der Service Worker zeigt einen neutralen Hinweis an und öffnet das Postfach. Bei einer abgelaufenen Subscription mit HTTP 410 wird das Abonnement entfernt. Im Browser werden die statische App und eine reduzierte Planansicht für das zuletzt angemeldete Konto getrennt gespeichert. Die öffentliche Vorschau hat weiterhin keinen Kontozugang.
+
 ### Pitwall im Rennen
 
 Bei gekoppelten Rennen öffnet ein Klick auf die Live-Zeile den Stintplan. Vergleiche die aktuellen und geplanten Dienste, bevor du Änderungen übernimmst. Wenn zwischenzeitlich ein Stopp erfasst wurde, prüfe die neu berechneten Zeiten noch einmal. Im lokalen Demo-Modus zeigen `--linked` und `--practice` den Unterschied zwischen einem verknüpften Rennen und einer Trainingssitzung. Der isolierte Test mit Spa verwendet eine vereinfachte [Kursgeometrie von Tomislav Bacinger](https://github.com/bacinger/f1-circuits) unter MIT-Lizenz. Kurvenangaben in der Demo sind Näherungen. Für echte iRacing-Layouts fehlt die bestätigte Kalibrierung.
