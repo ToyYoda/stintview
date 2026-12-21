@@ -9,6 +9,8 @@ RUN pnpm --filter @stintview/planner-web build && cd apps/cloud && node selfhost
 FROM node:22-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/data BACKUP_DIR=/backup
+# workerd checks outgoing TLS (Discord, Web Push) against the system certificate store, which the slim image lacks.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN npm init -y >/dev/null && npm install --omit=dev --no-audit --no-fund miniflare@4.20260730.0 && mkdir -p /data /backup && chown node:node /data /backup
 COPY --from=build /out ./
 USER node
