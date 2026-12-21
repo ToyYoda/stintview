@@ -33,7 +33,7 @@ test('pilot WebSocket via Worker and SQLite TeamObject, device revocation', asyn
     durableObjects:{TEAMS:{className:'TeamObject',useSQLite:true}}});
   onTestFinished(async () => {await mf.dispose();rmSync(dir,{recursive:true,maxRetries:3})});
   const db = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup']) {
+  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup','0008_names']) {
     const sql = readFileSync(new URL('../migrations/' + migration + '.sql',import.meta.url),'utf8');
     for (const statement of sql.split(';').filter(s=>s.trim())) await db.prepare(statement).run();
   }

@@ -102,9 +102,15 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
   if(!data)return <p>{message||t('loading')}</p>;
   const {catalog,races,roster}=data;
   const chief=roster.role==='chief';
-  const slots=new Map(catalog.map(r=>[r.slotId,r]));
+  const slots=new Map<string,Published>();
   for(const entry of races)slots.set(entry.key.slotId,entry.race);
-  const slotId=selected||races[0]?.key.slotId||catalog[0]?.slotId;
+  const slotId=selected&&slots.has(selected)?selected:races[0]?.key.slotId;
+  const upcoming=catalog.filter(r=>r.startMs+r.durationSec*1000>now);
+  const grouped=new Map<string,Published[]>();
+  for(const r of upcoming)grouped.set(r.eventId,[...grouped.get(r.eventId)??[],r]);
+  const events=[...grouped.values()];
+  const when=(ms:number)=>new Date(ms).toLocaleString(document.documentElement.lang||'de',
+    {weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
   const race=slotId&&slots.get(slotId);
   const cars=races.filter(r=>r.key.slotId===slotId);
   const entry=cars[0];
@@ -138,6 +144,20 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
     </details>
     {userId&&<Inbox teamId={teamId} pushKey={pushKey} t={t} select={select} checked={mail}
       names={new Map(roster.members.map(m=>[m.memberId,m.displayName]))}/>}
+    <details open={!races.length}>
+      <summary>{t('races')} · {events.length}</summary>
+      {!events.length&&<p>{t('noRaces')}</p>}
+      {events.map(starts=><section key={starts[0]!.eventId}>
+        <h2>{starts[0]!.seriesId} · {starts[0]!.layout}</h2>
+        {starts[0]!.durationSec/3600} h · {starts[0]!.classes.join(' / ')} · {starts[0]!.season}
+        {starts.map(r=><div className="start" key={r.slotId}>
+          <span>{when(r.startMs)}</span>
+          {slots.has(r.slotId)?<><b>{t('inPlan')}</b><button onClick={()=>{select(r.slotId);setMessage('');
+            document.getElementById('calendar')?.scrollIntoView()}}>{t('show')}</button></>:
+            chief&&<button className="primary" onClick={()=>run(async()=>{await request(base+'/races',{slotId:r.slotId});select(r.slotId)})}>{t('copy')}</button>}
+        </div>)}
+      </section>)}
+    </details>
     <h1 id="calendar">{t('calendar')}</h1>
     {!race?<p>{t('empty')}</p>:<>
       <label>{t('slot')}
@@ -150,7 +170,7 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
         <h2>{race.seriesId} · {race.layout}</h2>
         {describe(race)} · {race.durationSec/3600} h · {race.classes.join(' / ')}
         {entry?.correction&&<details><summary>{t('changed')}</summary><pre>{JSON.stringify(entry.correction,null,2)}</pre></details>}
-        {chief&&(!entry?<button className="primary" onClick={()=>run(()=>request(base+'/races',{slotId}))}>{t('copy')}</button>:
+        {chief&&entry&&(
           <form className="row" onSubmit={e=>{
             e.preventDefault();
             const carEntryId=new FormData(e.currentTarget).get('car');

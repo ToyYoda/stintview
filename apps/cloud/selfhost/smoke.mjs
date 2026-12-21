@@ -1,7 +1,8 @@
 // End-to-end check of the self-hosted server with synthetic accounts. No outside connection.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import http from 'node:http';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import os from 'node:os';
@@ -14,10 +15,15 @@ const tmp = mkdtempSync(path.join(os.tmpdir(), 'stintview-smoke-'));
 const port = 19880, base = `http://127.0.0.1:${port}`, origin = `http://localhost:${port}`;
 const data = path.join(tmp, 'data'), backups = path.join(tmp, 'backup');
 let child, log = '';
+// The shared race list, served locally instead of from GitHub.
+const races = readFileSync(new URL('../catalog/iracing.json', import.meta.url));
+const list = http.createServer((_, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(races));
+await new Promise(done => list.listen(0, '127.0.0.1', done));
+const catalogUrl = `http://127.0.0.1:${list.address().port}/iracing.json`;
 async function start() {
   log = '';
   child = spawn(process.execPath, ['server.mjs'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: String(port), HOST: '127.0.0.1',
-    ORIGIN: origin, ADMIN_DISCORD_ID: '100', DISCORD_CLIENT_ID: 'test', DISCORD_CLIENT_SECRET: 'test', DATA_DIR: data, BACKUP_DIR: backups } });
+    ORIGIN: origin, ADMIN_DISCORD_ID: '100', DISCORD_CLIENT_ID: 'test', DISCORD_CLIENT_SECRET: 'test', DATA_DIR: data, BACKUP_DIR: backups, CATALOG_URL: catalogUrl } });
   child.stdout.on('data', x => log += x); child.stderr.on('data', x => log += x);
   for (let i = 0; !log.includes('READY'); i++) { if (i > 300 || child.exitCode !== null) throw Error(log); await new Promise(r => setTimeout(r, 100)); }
 }
@@ -50,6 +56,8 @@ try {
   await start();
   const { teamId } = await (await call('teams', { name: 'Smoke' })).json();
   assert.ok(teamId);
+  // The race list arrives by itself at start, without anybody importing it.
+  for (let i = 0; !(await (await call('catalog')).json()).length; i++) { assert.ok(i < 50, 'race list published'); await new Promise(r => setTimeout(r, 100)); }
   const connect = protocol => raw(`GET /api/v1/teams/${teamId}/stream?planner=1 HTTP/1.1\r\nHost: x\r\nOrigin: ${protocol}\r\nCookie: __Host-session=t\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`);
   assert.match(await connect(origin), /^HTTP\/1\.1 101/);
   assert.doesNotMatch(await connect('https://evil.example'), /^HTTP\/1\.1 101/);
@@ -69,4 +77,4 @@ try {
   await stop();
   console.log('SMOKE OK');
 } catch (error) { console.error(log); throw error; }
-finally { if (child?.exitCode === null) child.kill(); try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} }
+finally { list.close(); if (child?.exitCode === null) child.kill(); try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} }

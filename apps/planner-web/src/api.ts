@@ -1,7 +1,7 @@
 import {localChoices,type Interval,type EntryKey,type CatalogRow} from '@stintview/planner';
 import type {Reply,Snapshot} from '../../../packages/protocol/src/cloud';
 
-export type Session={userId:string;pushKey?:string;csrf:string;admin:boolean};
+export type Session={userId:string;name?:string|null;pushKey?:string;csrf:string;admin:boolean};
 export type Team={teamId:string;name:string};
 export type Published=CatalogRow & {slotId:string;eventId:string};
 export type Race={key:EntryKey;race:Published;correction:Published|null};

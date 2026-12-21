@@ -1,0 +1,836 @@
+[
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w1",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Autodromo Nazionale Monza · Grand Prix",
+  "startMs": 1797670800000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w1",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Autodromo Nazionale Monza · Grand Prix",
+  "startMs": 1797706800000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w1",
+  "slot": "sat-07",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Circuit Paul Ricard · Grand Prix",
+  "startMs": 1798268400000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w2",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Road America · Full Course",
+  "startMs": 1798275600000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w1",
+  "slot": "sat-18",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Circuit Paul Ricard · Grand Prix",
+  "startMs": 1798308000000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w2",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Road America · Full Course",
+  "startMs": 1798311600000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w1",
+  "slot": "sun-14",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Circuit Paul Ricard · Grand Prix",
+  "startMs": 1798380000000,
+  "officialDay": 0,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w3",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Circuit Paul Ricard · Grand Prix",
+  "startMs": 1798880400000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w3",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Circuit Paul Ricard · Grand Prix",
+  "startMs": 1798916400000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w2",
+  "slot": "sat-07",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Canadian Tire Motorsports Park",
+  "startMs": 1799478000000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w4",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Watkins Glen International · Boot",
+  "startMs": 1799485200000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w2",
+  "slot": "sat-18",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Canadian Tire Motorsports Park",
+  "startMs": 1799517600000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w4",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Watkins Glen International · Boot",
+  "startMs": 1799521200000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w2",
+  "slot": "sun-14",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Canadian Tire Motorsports Park",
+  "startMs": 1799589600000,
+  "officialDay": 0,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w5",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Nürburgring Grand-Prix-Strecke · Grand Prix",
+  "startMs": 1800090000000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w5",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Nürburgring Grand-Prix-Strecke · Grand Prix",
+  "startMs": 1800126000000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w3",
+  "slot": "sat-07",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "MotorLand Aragón · Outer",
+  "startMs": 1800687600000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w6",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Daytona International Speedway · Road Course",
+  "startMs": 1800694800000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w3",
+  "slot": "sat-18",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "MotorLand Aragón · Outer",
+  "startMs": 1800727200000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w6",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Daytona International Speedway · Road Course",
+  "startMs": 1800730800000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w3",
+  "slot": "sun-14",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "MotorLand Aragón · Outer",
+  "startMs": 1800799200000,
+  "officialDay": 0,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w7",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Silverstone Circuit · Grand Prix",
+  "startMs": 1801299600000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w7",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Silverstone Circuit · Grand Prix",
+  "startMs": 1801335600000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w4",
+  "slot": "sat-07",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Autodromo Internazionale Enzo e Dino Ferrari · Grand Prix",
+  "startMs": 1801897200000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w8",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Circuit de Spa-Francorchamps · Grand Prix Pits",
+  "startMs": 1801904400000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w4",
+  "slot": "sat-18",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Autodromo Internazionale Enzo e Dino Ferrari · Grand Prix",
+  "startMs": 1801936800000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w8",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Circuit de Spa-Francorchamps · Grand Prix Pits",
+  "startMs": 1801940400000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w4",
+  "slot": "sun-14",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Autodromo Internazionale Enzo e Dino Ferrari · Grand Prix",
+  "startMs": 1802008800000,
+  "officialDay": 0,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w9",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "St. Petersburg Grand Prix · Grand Prix",
+  "startMs": 1802509200000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w9",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "St. Petersburg Grand Prix · Grand Prix",
+  "startMs": 1802545200000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w5",
+  "slot": "sat-07",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Autódromo José Carlos Pace · Grand Prix",
+  "startMs": 1803106800000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w10",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Red Bull Ring · Grand Prix",
+  "startMs": 1803114000000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w5",
+  "slot": "sat-18",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Autódromo José Carlos Pace · Grand Prix",
+  "startMs": 1803146400000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w10",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Red Bull Ring · Grand Prix",
+  "startMs": 1803150000000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w5",
+  "slot": "sun-14",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Autódromo José Carlos Pace · Grand Prix",
+  "startMs": 1803218400000,
+  "officialDay": 0,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w11",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Mount Panorama Circuit",
+  "startMs": 1803718800000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w11",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Mount Panorama Circuit",
+  "startMs": 1803754800000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w6",
+  "slot": "sat-07",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Circuit de Spa-Francorchamps · Grand Prix Pits",
+  "startMs": 1804316400000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w12",
+  "slot": "sat-09",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Circuit des 24 Heures du Mans · 24 Heures du Mans",
+  "startMs": 1804323600000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w6",
+  "slot": "sat-18",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Circuit de Spa-Francorchamps · Grand Prix Pits",
+  "startMs": 1804356000000,
+  "officialDay": 6,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "gt-endurance-2027s1-w12",
+  "slot": "sat-19",
+  "season": "2027 S1",
+  "seriesId": "GT Endurance Series by Simucube",
+  "layout": "Circuit des 24 Heures du Mans · 24 Heures du Mans",
+  "startMs": 1804359600000,
+  "officialDay": 6,
+  "durationSec": 10800,
+  "classes": [
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 1,
+   "maxDrivers": 16
+  }
+ },
+ {
+  "source": "IRACING",
+  "id": "global-endurance-tour-2027s1-w6",
+  "slot": "sun-14",
+  "season": "2027 S1",
+  "seriesId": "Global Endurance Tour",
+  "layout": "Circuit de Spa-Francorchamps · Grand Prix Pits",
+  "startMs": 1804428000000,
+  "officialDay": 0,
+  "durationSec": 21600,
+  "classes": [
+   "GTP",
+   "LMP2",
+   "GT3"
+  ],
+  "rules": {
+   "fairShare": true,
+   "minDrivers": 2,
+   "maxDrivers": 16
+  }
+ }
+]

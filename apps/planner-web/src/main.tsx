@@ -32,14 +32,12 @@ function App(){
   const [session,setSession]=useState<Session|null>();
   const [cached,show]=useState<View|null>(null);
   function expire(){
-    forget();clearView();show(null);setTeams([]);select('');setSession(null);edit('');setPreview('');
+    forget();clearView();show(null);setTeams([]);select('');setSession(null);
   }
   const [teams,setTeams]=useState<Team[]>([]);
   const [selected,select]=useState('');
   const [pending,setPending]=useState(false);
   const [status,setStatus]=useState<'error'|'ok'|'transferFirst'>();
-  const [preview,setPreview]=useState('');
-  const [json,edit]=useState('');
   const [revision,refresh]=useState(0);
   const teamId=selected||teams[0]?.teamId;
 
@@ -87,6 +85,14 @@ function App(){
     <header>
       <img src="/logo-light.webp" alt="Outcast Endurance"/>
       <b>STINTVIEW<small>ENDURANCE PLANNER</small></b>
+      {session&&<span className="account">{t('signedIn')} <strong>{session.name||'Discord'}</strong></span>}
+      {session&&<button disabled={pending} onClick={()=>perform(async()=>{
+        const sub=await subscription().catch(()=>null);
+        await request('/logout',{endpoint:sub?.endpoint});
+        sessionStorage.removeItem('invite');sessionStorage.removeItem('pair');
+        expire();
+        await sub?.unsubscribe().catch(()=>{});
+      },true)}>{mobileWords('logout')}</button>}
       <button onClick={()=>{
         const next=lang==='de'?'en':'de';
         localStorage.setItem('language',next);
@@ -97,13 +103,6 @@ function App(){
     {cached?<Offline view={cached} t={t}/>:session===undefined?pending&&<p>{t('loading')}</p>:session===null?
       <section><a className="primary" href="/api/v1/auth/discord">{t('login')}</a></section>:
       <fieldset disabled={pending}>
-        <button onClick={()=>perform(async()=>{
-          const sub=await subscription().catch(()=>null);
-          await request('/logout',{endpoint:sub?.endpoint});
-          sessionStorage.removeItem('invite');sessionStorage.removeItem('pair');
-          expire();
-          await sub?.unsubscribe().catch(()=>{});
-        },true)}>{mobileWords('logout')}</button>
         {(['invite','pair'] as const).map(key=>sessionStorage.getItem(key)&&<section key={key}>
           <button className="primary" onClick={()=>perform(async()=>{
             await request(key==='invite'?'/join':'/devices/approve',{code:sessionStorage.getItem(key)});
@@ -113,7 +112,7 @@ function App(){
           <button onClick={()=>{sessionStorage.removeItem(key);refresh(n=>n+1)}}>{t('cancel')}</button>
         </section>)}
         {session.admin&&<details>
-          <summary>{t('create')} / {t('catalog')}</summary>
+          <summary>{t('create')}</summary>
           <form className="row" onSubmit={e=>{
             e.preventDefault();
             const name=new FormData(e.currentTarget).get('name');
@@ -126,17 +125,6 @@ function App(){
             <label>{t('team')}<input name="name" required maxLength={100}/></label>
             <button>{t('create')}</button>
           </form>
-          <label>{t('catalog')}<textarea rows={5} value={json} onChange={e=>{edit(e.target.value);setPreview('')}}/></label>
-          <button onClick={()=>perform(async()=>{
-            const changes=await request<unknown[]>('/catalog/preview',JSON.parse(json));
-            setPreview(JSON.stringify(changes,null,2));
-          })}>{t('preview')}</button>
-          {preview&&<><pre>{preview}</pre>{preview!=='[]'&&
-            <button className="primary" onClick={()=>perform(async()=>{
-              await request('/catalog/publish',JSON.parse(json));
-              setPreview('');
-              refresh(n=>n+1);
-            })}>{t('publish')}</button>}</>}
         </details>}
         <nav>{teams.map(team=><button key={team.teamId} aria-pressed={team.teamId===teamId}
           onClick={()=>select(team.teamId)}>{team.name}</button>)}</nav>

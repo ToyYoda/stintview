@@ -11,6 +11,8 @@ export interface Env {
   PILOT_OTHER_GB_SECONDS?: string;
   PILOT_USAGE_FLOOR?: string;
   PILOT_CAR_ENTRY_ID?: string;
+  /** JSON race list (see apps/cloud/catalog). Fetched at start and daily. */
+  CATALOG_URL?: string;
   ORIGIN: string;
   ADMIN_DISCORD_ID: string;
   DISCORD_CLIENT_ID: string;

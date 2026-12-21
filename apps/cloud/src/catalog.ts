@@ -49,15 +49,20 @@ export async function catalog(req: Request, env: MemberEnv, admin: boolean) {
   if (!admin) return new Response(null,{status:403});
   if (req.method !== 'POST' || !['/api/v1/catalog/preview','/api/v1/catalog/publish'].includes(path))
     return new Response(null,{status:404});
-  const rows = await req.json().catch(()=>null);
-  if (!Array.isArray(rows) || !rows.length || !rows.every(checked)) return invalid();
+  const changes = await apply(env, await req.json().catch(()=>null), path.endsWith('/publish'));
+  return changes ? Response.json(changes) : invalid();
+}
+
+/** Compares rows with the published catalog and, when asked to, publishes the differences. Null for invalid rows. */
+export async function apply(env: MemberEnv, rows: unknown, publish: boolean) {
+  if (!Array.isArray(rows) || !rows.length || !rows.every(checked)) return null;
   const slots = new Map<string,Slot>();
   for (const {source,id,slot,season,seriesId,layout,startMs,officialDay,durationSec,classes,rules} of rows) {
     const eventId = await hash(JSON.stringify([source,id]));
     const slotId = await hash(JSON.stringify([eventId,slot]));
     const after = {source,id,slot,season,seriesId,layout,startMs,officialDay,durationSec,classes,rules,eventId,slotId};
     const duplicate = slots.get(slotId);
-    if (duplicate && content(duplicate) !== content(after)) return invalid();
+    if (duplicate && content(duplicate) !== content(after)) return null;
     slots.set(slotId,after);
   }
   const changes = [];
@@ -72,8 +77,18 @@ export async function catalog(req: Request, env: MemberEnv, admin: boolean) {
     writes.push(env.DB.prepare('INSERT OR REPLACE INTO catalog VALUES (?,?,?,?)')
       .bind(after.slotId,JSON.stringify(after),time(env),Number(included)));
   }
-  if (path.endsWith('/publish') && writes.length) await env.DB.batch(writes);
-  return Response.json(changes);
+  if (publish && writes.length) await env.DB.batch(writes);
+  return changes;
+}
+
+/** The shared race list every team picks from. The server fetches it, so new races arrive without anybody importing them. */
+export async function syncCatalog(env: MemberEnv) {
+  if (!env.CATALOG_URL) return;
+  const res = await fetch(env.CATALOG_URL, { redirect: 'follow', headers: { accept: 'application/json' } });
+  if (!res.ok) throw Error('catalog ' + res.status);
+  const changes = await apply(env, await res.json(), true);
+  if (!changes) throw Error('catalog invalid');
+  if (changes.length) console.log('Catalog: ' + changes.length + ' races added or changed');
 }
 
 export interface RaceSql {
