@@ -36,7 +36,7 @@ test('inboxFallback',async()=>{
     })})}};
   expect(await push(env as any,send).notify(due[0]!)).toBe('failed');
   expect(gone.subscription).toBeNull();
-  expect(send).toHaveBeenCalledWith(endpoint,expect.objectContaining({redirect:'error'}));
+  expect(send).toHaveBeenCalledWith(endpoint,expect.objectContaining({redirect:'manual'}));
   expect(allowed('https://fcm.googleapis.com.bad.test/path')).toBe(false);
   expect(allowed('http://fcm.googleapis.com/path')).toBe(false);
   expect(allowed('https://wns2-db5p.notify.windows.com/w/?token=x')).toBe(true);
