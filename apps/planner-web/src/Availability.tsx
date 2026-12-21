@@ -31,6 +31,10 @@ export function Availability({t,entry,registration,profile,run}:{
 }){
   const [rows,setRows]=useState(()=>registration?.windows.map(w=>w.map(stamp))??[]);
   const [invalid,setInvalid]=useState(false);
+  const saved=registration?.windows.map(w=>w.map(stamp))??[];
+  const unsaved=JSON.stringify(rows)!==JSON.stringify(saved);
+  const spans=rows.map(([a,b])=>[Date.parse(a!),Date.parse(b!)] as const);
+  const merged=spans.some(([a,b],i)=>spans.some(([c,d],j)=>i<j&&a<d&&c<b));
   const {startMs,durationSec}=entry.race;
   return <form onSubmit={e=>{
     e.preventDefault();
@@ -51,6 +55,8 @@ export function Availability({t,entry,registration,profile,run}:{
     <button type="button" onClick={()=>setRows([...rows,[stamp(startMs),stamp(startMs+durationSec*1000)]])}>{t('add')}</button>
     <LimitFields t={t} value={registration??profile}/>
     <label><input name="spot" type="checkbox" defaultChecked={registration?.spotterOnly}/>{t('spot')}</label>
+    {merged&&<p>{t('merged')}</p>}
+    {unsaved&&<p role="alert">{t('unsaved')}</p>}
     {invalid&&<p role="alert">{t('invalid')}</p>}
     <button className="primary">{t('save')}</button>
   </form>;

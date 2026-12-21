@@ -15,11 +15,15 @@ const range=(x:number,min:number,max:number)=>Number.isFinite(x)&&x>=min&&x<=max
 function valid(s:PlanSettings){
   return s&&Number.isSafeInteger(s.track)&&s.track>=0&&Number.isSafeInteger(s.car)&&s.car>=0&&
     range(s.usableLitres,1,1000)&&range(s.reserve,0,s.usableLitres-0.01)&&
-    range(s.manualMinutes,1,1440)&&range(s.pitSeconds,0,3600)&&Array.isArray(s.drivers)&&
+    range(s.manualMinutes,1,1440)&&range(s.pitSeconds,0,3600)&&
+    (s.refuelRate===undefined||range(s.refuelRate,0.1,100))&&(s.tyreSeconds===undefined||range(s.tyreSeconds,0,600))&&
+    (s.inSeconds===undefined||range(s.inSeconds,0,600))&&(s.outSeconds===undefined||range(s.outSeconds,0,600))&&
+    (s.simultaneous===undefined||typeof s.simultaneous==='boolean')&&Array.isArray(s.drivers)&&
     s.drivers.every(v=>v&&Object.keys(v).every(k=>['memberId','pace','litresPerLap'].includes(k))&&
       (v.pace===undefined||range(v.pace,10,1800))&&(v.litresPerLap===undefined||range(v.litresPerLap,0.01,1000)))&&
     new Set(s.drivers.map(d=>d.memberId)).size===s.drivers.length&&
-    Object.keys(s).every(k=>['track','car','usableLitres','reserve','manualMinutes','pitSeconds','drivers','registered'].includes(k));
+    Object.keys(s).every(k=>['track','car','usableLitres','reserve','manualMinutes','pitSeconds','refuelRate','tyreSeconds',
+      'simultaneous','inSeconds','outSeconds','drivers','registered'].includes(k));
 }
 export function applyPlan(current:Snapshot,action:Action,race:Parameters<typeof planningInput>[0],
   people:RaceParticipant[],training:Training[],fixedDuties:ServiceBlock[]){

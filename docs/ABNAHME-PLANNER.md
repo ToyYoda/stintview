@@ -6,6 +6,7 @@
 
 1. **Startstand prüfen.** Du bist Alex, Teamchef im Team Outcast Test. Das 24-Stunden-Rennen enthält 21 Stints mit jeweils einem Fahrer und einem Spotter. Die Startzeit liegt 15 Minuten nach dem Start des Testservers. Für den folgenden Vergleich kannst du sofort beginnen.
 2. **Plan ändern.** Ziehe einen Fahrer auf eine andere Person in derselben Spalte oder tippe eine Zelle an. Prüfe die Warnung, wenn beide Rollen auf dieselbe Person fallen. Wähle für den Referenzlauf **Verwerfen**. Die automatische Suche kannst du mit **Neu generieren** separat testen.
+   Kürze außerdem unter **Meine Verfügbarkeit** dein Zeitfenster und speichere. Der Plan markiert deine Stints außerhalb davon gelb. **Neu generieren** besetzt sie um.
 3. **Rennen starten.** Wähle **Plan finalisieren**, dann **Manuell starten** und **Einchecken**. Die Anmeldung allein bedeutet keinen offiziellen Spotterdienst.
 4. **Strategie vergleichen.** Gib unter Fuel Saving den Zielverbrauch 3,1 l/Runde und als Pace-Verlust 0,05 s/Runde ein. Wähle **Alternativen berechnen**. Im unveränderten Testplan ergab das kurz nach dem Serverstart einen Stopp weniger. Prüfe die geänderten Dienste vor **Übernehmen**. Der Plan erhält eine neue Versionsnummer. Das Ergebnis hängt vom Zeitpunkt und von der aktuellen Planung ab.
 5. **Boxenansage prüfen.** Verwende als Position 0,6, als Einfahrt 0,91 und als Rundenzeit 141,35 Sekunden. Vergleiche nächste und übernächste Runde, widerrufe die Ansage und erfasse anschließend eine tatsächliche Ein- und Ausfahrt. Die Zukunft muss sich an den neuen Zeiten ausrichten.

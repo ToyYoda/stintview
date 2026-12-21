@@ -4,7 +4,7 @@ import {mobileWords} from './i18n';
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Calendar} from './Calendar';
-import {request,type Session,type Team} from './api';
+import {forget,refusal,request,type Session,type Team} from './api';
 import {words} from './i18n';
 import './app.css';
 
@@ -14,6 +14,7 @@ for(const key of ['invite','pair']){
   const value=fragment.get(key);
   if(value)sessionStorage.setItem(key,value);
 }
+if(fragment.has('inbox'))sessionStorage.setItem('open','inbox');
 if(location.hash)history.replaceState(null,'','/');
 
 function App(){
@@ -31,12 +32,12 @@ function App(){
   const [session,setSession]=useState<Session|null>();
   const [cached,show]=useState<View|null>(null);
   function expire(){
-    clearView();show(null);setTeams([]);select('');setSession(null);edit('');setPreview('');
+    forget();clearView();show(null);setTeams([]);select('');setSession(null);edit('');setPreview('');
   }
   const [teams,setTeams]=useState<Team[]>([]);
   const [selected,select]=useState('');
   const [pending,setPending]=useState(false);
-  const [status,setStatus]=useState<'error'|'ok'>();
+  const [status,setStatus]=useState<'error'|'ok'|'transferFirst'>();
   const [preview,setPreview]=useState('');
   const [json,edit]=useState('');
   const [revision,refresh]=useState(0);
@@ -50,7 +51,7 @@ function App(){
       if(!silent)setStatus('ok');
     }catch(error){
       if(error instanceof Error&&error.message==='401')expire();
-      else setStatus('error');
+      else setStatus(refusal(error)==='transfer-required'?'transferFirst':'error');
     }finally{setPending(false)}
   }
   async function load(){
@@ -92,7 +93,7 @@ function App(){
         setLang(next);
       }}>{lang==='de'?'EN':'DE'}</button>
     </header>
-    {status&&<p role={status==='error'?'alert':'status'}>{t(status)}</p>}
+    {status&&<p role={status==='ok'?'status':'alert'}>{t(status)}</p>}
     {cached?<Offline view={cached} t={t}/>:session===undefined?pending&&<p>{t('loading')}</p>:session===null?
       <section><a className="primary" href="/api/v1/auth/discord">{t('login')}</a></section>:
       <fieldset disabled={pending}>

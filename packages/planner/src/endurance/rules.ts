@@ -52,6 +52,14 @@ function calculate(plan:Plan,input:RaceInput,stints:Forecast['stints']):ShareRep
   return {provisional:!registered,teamLaps,minimum,unknownLaps,uncertain,drivers};
 }
 
+/** Whether a person could serve a stint of this plan, including preparation before a new block. */
+export function canServe(plan:Plan,f:Forecast,index:number,memberId:string,windows:readonly (readonly number[])[]):boolean {
+  const s=f.stints[index], before=plan.stints[index-1];
+  if (!s) return true;
+  const joined=index>0 && !!before && (before.driverId===memberId || before.spotterId===memberId);
+  return covers(windows.map(([a,b])=>[a!,b!]),s.startMs-(joined ? 0 : 20*60000),s.endMs);
+}
+
 export function validate(plan:Plan,input:RaceInput):Violation[] {
   const errors:Violation[]=[];
   const f=forecast(plan,input);

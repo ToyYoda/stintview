@@ -39,9 +39,15 @@ export function Inbox({teamId,pushKey,t,select,names,checked}:{teamId:string;pus
   }
   useEffect(()=>{
     void load();
-    const timer=setInterval(()=>{if(navigator.onLine)void load()},30000);
+    const timer=setInterval(()=>{if(navigator.onLine&&!document.hidden)void load()},300000);
     return ()=>clearInterval(timer);
   },[base,checked]);
+  // A tapped push message opens the app here.
+  useEffect(()=>{
+    if(sessionStorage.getItem('open')!=='inbox')return;
+    sessionStorage.removeItem('open');
+    document.querySelector('#inbox')?.scrollIntoView();
+  },[]);
   async function change(enabled:boolean){
     wait(true);
     try{

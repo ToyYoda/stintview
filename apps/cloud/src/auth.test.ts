@@ -64,13 +64,21 @@ function createTeam(headers: Record<string, string>) {
 test('oauthState', async () => {
   expect((await get('/api/v1/health')).status).toBe(200);
   const { callback, state } = await start();
+  // Opening the login writes nothing. Anybody can do that as often as they like.
+  const states = () => env.DB.prepare('SELECT count(*) AS n FROM oauth_states').first('n');
+  expect(await states()).toBe(0);
   expect((await callback('wrong')).status).toBe(400);
   expect((await callback(state, '')).status).toBe(400);
   expect(env.discord).not.toHaveBeenCalled();
   const valid = await callback();
   expect(valid.status).toBe(302);
   expect(valid.headers.get('set-cookie')).toMatch(/Secure; HttpOnly; SameSite=Lax/);
+  expect(valid.headers.getSetCookie().at(-1)).toMatch(/^__Host-oauth=;.*Max-Age=0/);
   expect((await callback()).status).toBe(400);
+  expect(await states()).toBe(1);
+  const late = await start();
+  now += 300000;
+  expect((await late.callback()).status).toBe(400);
   expect((await createTeam(await session(valid))).status).toBe(403);
 });
 test('admin requires origin and csrf, session only grants membership in created team', async () => {

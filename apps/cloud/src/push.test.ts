@@ -39,6 +39,9 @@ test('inboxFallback',async()=>{
   expect(send).toHaveBeenCalledWith(endpoint,expect.objectContaining({redirect:'error'}));
   expect(allowed('https://fcm.googleapis.com.bad.test/path')).toBe(false);
   expect(allowed('http://fcm.googleapis.com/path')).toBe(false);
+  expect(allowed('https://wns2-db5p.notify.windows.com/w/?token=x')).toBe(true);
+  expect(allowed('https://notify.windows.com.bad.test/w/')).toBe(false);
+  expect(allowed('https://bad.test/.notify.windows.com')).toBe(false);
   expect(offlineView([]).canConfirm).toBe(false);
   s.live=true;
   s.requests=[{memberId:'a',id:'early',sender:'b',stintId:'one',role:'driver',previous:1600000,start:900000,

@@ -37,7 +37,7 @@ export function previewLive(s:Snapshot,a:Replan):Reply{
       basis[i]!.laps=0;
     }
   }
-  const {plan,forecast,...race}=projectRace({...s.race,plan:{stints},forecast:{...s.forecast,stints:basis}});
+  const {plan,forecast,...race}=projectRace({...s.race,plan:{stints},forecast:{...s.forecast,stints:basis}},s.serverMs);
   if(a.changes.some(c=>!forecast.stints?.some(f=>f.id===c.id)))return invalid;
   for(const [i,row] of stints.entries()){
     if(i<=race.index)continue;
@@ -58,7 +58,8 @@ export function strategyInput(s:Snapshot,people:RaceParticipant[],options:Strate
   const race={startMs:first.from,durationSec:(r.finishMs-first.from)/1000,rules:{fairShare}};
   const input=planningInput(race,people,s.training??[],s.settings);
   input.key=s.key;
-  input.actual=Object.fromEntries(s.forecast.stints.slice(0,r.index+1).map(({id,startMs,endMs,laps})=>[id,{startMs,endMs,laps}]));
+  input.actual=Object.fromEntries(s.forecast.stints.slice(0,r.index+1).map(({id,startMs,endMs,laps},i)=>
+    [id,{startMs,endMs:i===r.index&&endMs<r.finishMs?Math.max(endMs,Math.min(s.serverMs,r.finishMs)):endMs,laps}]));
   // Future stints with a duration set by hand keep it in every candidate.
   input.fixed=Object.fromEntries(s.plan.stints.flatMap((t,i):[string,number][]=>i>r.index&&t.minutes!==undefined?[[t.id,Math.round(t.minutes*60000)/1000]]:[]));
   // Granted agreements count only for their own duty, as the server checks them.

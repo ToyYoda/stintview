@@ -34,11 +34,11 @@ export function watch(w:{declined:Declined;pending:Map<string,number>;stale:bool
 }
 export function EndurancePanel(props:LiveProps){
   const {snapshot:s,t,actor,people,fairShare}=props;
-  const [error,setError]=useState<'conflict'|'error'|'consentRequired'>();
+  const [error,setError]=useState<'conflict'|'error'|'consentRequired'|'raceActive'>();
   const send:LiveProps['send']=async cmd=>{
     let result:Reply;
     try{result=await props.send(cmd)}catch{result={error:'invalid'}}
-    setError('error' in result?result.error==='conflict'?'conflict':result.error==='consent-required'?'consentRequired':'error':undefined);
+    setError('error' in result?result.error==='conflict'?'conflict':result.error==='consent-required'?'consentRequired':result.error==='race-active'?'raceActive':'error':undefined);
     return result;
   };
   const submit=async(a:Action)=>!('error' in await send(command(s,a)));

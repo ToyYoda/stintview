@@ -39,6 +39,9 @@ export async function commitRemoval(env: MemberEnv, change: Removal) {
         SELECT memberId,teamId,userId FROM members WHERE teamId=? AND memberId=? AND role='member'`)
         .bind(teamId, memberId),
       db.prepare("DELETE FROM members WHERE teamId=? AND memberId=? AND role='member'").bind(teamId, memberId),
+      // The known link dies with the ban. A ban is lost when its user erases the account.
+      db.prepare('DELETE FROM invitations WHERE teamId=? AND EXISTS (SELECT 1 FROM bans WHERE teamId=? AND memberId=?)')
+        .bind(teamId, teamId, memberId),
     ]);
   }
   if (change.kind === 'leave') {
@@ -60,6 +63,7 @@ export async function commitRemoval(env: MemberEnv, change: Removal) {
           .bind(key, userId)),
       db.prepare("DELETE FROM invitations WHERE teamId IN (SELECT teamId FROM members WHERE userId=? AND role='chief')")
         .bind(userId),
+      db.prepare('DELETE FROM invitations WHERE teamId IN (SELECT teamId FROM bans WHERE userId=?)').bind(userId),
       db.prepare('DELETE FROM users WHERE userId=?').bind(userId),
     ]);
   }

@@ -144,3 +144,38 @@ test('two tabs keep a local draft on the original revision',async()=>{
   await act(async()=>roots.forEach(root=>root.unmount()));
   vi.unstubAllGlobals();
 });
+
+test('saved availability reaches an open draft and marks people who are away',async()=>{
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  document.documentElement.lang='de';
+  const sent:any[]=[];
+  vi.stubGlobal('Worker',class{postMessage(m:unknown){sent.push(m)}terminate(){}});
+  const key={teamId:'a',carEntryId:'first',slotId:'s',eventId:'e'};
+  const el=document.createElement('div');
+  const root=createRoot(el);
+  const props=(end:number)=>({entry:{key,race:{startMs:0,durationSec:7200}},
+    roster:{role:'chief',members:[],registrations:['d','s','r'].map(memberId=>({maxDrive:9,maxActive:9,
+      memberId,slotId:'s',carEntryId:'first',windows:[[-1200000,memberId==='d'?end:7200000]]}))},
+    snapshots:[],training:[],t:words('de'),current:{key,version:1,inputRevision:end,
+      plan:{stints:['one','two'].map(id=>({id,driverId:'d',spotterId:'s'}))}}} as unknown as Parameters<typeof PlanPage>[0]);
+  const render=(end:number)=>act(async()=>root.render(createElement(PlanPage,props(end))));
+  const cell=(n:number)=>el.querySelector(`[aria-label^="Stint ${n} · d"]`)!;
+  await render(7200000);
+  expect(cell(2).className).not.toContain('away');
+  // An open draft kept the windows it was started with, so the planner ignored the change.
+  const field=el.querySelectorAll<HTMLInputElement>('.sv-settings input')[2]!;
+  await act(async()=>{
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,'83');
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await render(3600000);
+  expect(field.value).toBe('83');
+  expect(el.textContent).not.toContain(words('de')('conflict'));
+  expect(cell(1).className).not.toContain('away');
+  expect(cell(2).className).toContain('away');
+  expect(el.textContent).toContain(words('de')('awayStints'));
+  await act(async()=>Array.from(el.querySelectorAll('button')).find(b=>b.textContent===words('de')('generate'))!.click());
+  expect(sent.at(-1).input.participants.find((p:any)=>p.memberId==='d').windows).toEqual([[-1200000,3600000]]);
+  await act(async()=>root.unmount());
+  vi.unstubAllGlobals();
+});

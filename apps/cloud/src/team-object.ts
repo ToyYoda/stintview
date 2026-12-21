@@ -5,7 +5,7 @@ import {exportRecords,forgetRecords} from './privacy';
 import { decode, encode } from '@msgpack/msgpack';
 import type { Actor, CloudFrame, DrivingState, SendMessage } from '@stintview/protocol';
 import { ACTIVE_STALE_MS } from '@stintview/relay-core';
-import type { CloudControl } from '../../../packages/protocol/src/cloud';
+import type { CloudControl, CloudHint } from '../../../packages/protocol/src/cloud';
 import { commands } from './commands';
 import type {TeamStorage} from './team-schema';
 import type {Command,EntryKey} from '../../../packages/protocol/src/cloud';
@@ -50,6 +50,9 @@ interface TeamState {
 
 export class TeamObject {
   private relay!: Relay;
+  private armed?: number;
+  /** A read carried a race on. Its reminders need a new alarm. */
+  private moved = false;
   private now() { return this.env?.now?.() ?? Date.now(); }
 
   constructor(private readonly state: TeamState, private readonly env?: MemberEnv) {
@@ -145,15 +148,30 @@ export class TeamObject {
   private async arm(){
     const saved=this.relay?.save();
     const lease=saved?.source?saved.room.lastDataAt+ACTIVE_STALE_MS+1:Infinity;
-    const at=Math.min(lease,this.state.storage?.sql?this.jobs().next():Infinity);
-    if(Number.isFinite(at))await this.state.storage!.setAlarm(Math.ceil(at));
+    const at=Math.ceil(Math.min(lease,this.state.storage?.sql?this.jobs().next():Infinity));
+    this.moved=false;
+    // Setting an alarm is a billed write, so an unchanged one stays.
+    if(!Number.isFinite(at)||at===this.armed)return;
+    await this.state.storage!.setAlarm(at);
+    this.armed=at;
+  }
+
+  // Hints name what changed, never its content. Browsers load only that part.
+  private hint(data:CloudHint){
+    for(const socket of this.state.getWebSockets('planner') as Socket[]){
+      try{socket.send(new TextEncoder().encode(JSON.stringify(data)))}catch{/* reconnect loads a snapshot */}
+    }
+  }
+
+  private changed(req:Request,res:Response){
+    if(req.method==='POST'&&res.ok)this.hint({roster:true});
+    return res;
   }
 
   private plans(){
     return commands(this.state.storage as unknown as TeamStorage,()=>this.now(),s=>{
-      for(const socket of this.state.getWebSockets('planner') as Socket[]){
-        try{socket.send(new TextEncoder().encode(JSON.stringify({key:s.key,seq:s.seq})))}catch{/* reconnect loads a snapshot */}
-      }
+      this.moved=true;
+      this.hint({key:s.key,seq:s.seq});
     },()=>this.relay?.verified(this.now()));
   }
 
@@ -180,12 +198,19 @@ export class TeamObject {
     }
     if(req.method==='GET'&&url.pathname.endsWith('/reminders'))
       return Response.json(inbox(storage.sql,actor.memberId),{headers});
-    if(req.method==='GET'&&url.pathname.endsWith('/active'))
-      return Response.json(await api.desktop(actor),{headers});
+    if(req.method==='GET'&&url.pathname.endsWith('/active')){
+      const live=await api.desktop(actor);
+      if(this.moved)await this.arm();
+      return Response.json(live,{headers});
+    }
     if(req.method==='GET'&&url.pathname.endsWith('/snapshot')){
       const key=Object.fromEntries(url.searchParams) as EntryKey;
       if(actor.teamId!==key.teamId)return new Response(null,{status:403});
-      try{return Response.json(await api.snapshot(key),{headers})}
+      try{
+        const current=await api.snapshot(key);
+        if(this.moved)await this.arm();
+        return Response.json(current,{headers});
+      }
       catch(e){if(e instanceof Response)return e;throw e}
     }
     if(req.method!=='POST'||!url.pathname.endsWith('/commands'))return new Response(null,{status:405});
@@ -199,7 +224,7 @@ export class TeamObject {
       .bind(actor.teamId).all<import('../../../packages/planner/src/endurance/draft').Training>();
     const reply=await api.dispatch(actor,cmd,new Set(results.map(m=>m.memberId)),stats.results);
     if(!('error' in reply))await this.arm();
-    const status='error' in reply?({conflict:409,expired:422,invalid:422,'consent-required':422,forbidden:403})[reply.error]:200;
+    const status='error' in reply?({conflict:409,expired:422,invalid:422,'consent-required':422,'race-active':422,forbidden:403})[reply.error]:200;
     return Response.json(reply,{status,headers});
   }
 
@@ -211,12 +236,15 @@ export class TeamObject {
       return Response.json(sql?exportRecords(sql,this.now()):{plans:[]});
     }
     if(/^\/api\/v1\/teams\/[^/]+\/(commands|snapshot|reminders|stream|active)$/.test(path)&&
-       (!path.endsWith('/stream')||new URL(req.url).searchParams.has('planner')))
+       (!path.endsWith('/stream')||new URL(req.url).searchParams.has('planner'))){
+      // Plain reads must not hold up live telemetry. Everything that writes or opens a socket stays serialized.
+      if(req.method==='GET'&&!path.endsWith('/stream'))return this.planner(req);
       return this.state.blockConcurrencyWhile!(()=>this.planner(req));
+    }
     if (/^\/api\/v1\/teams\/[^/]+\/roster$/.test(path))
-      return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!,this.plans().recheck).finally(()=>this.arm()));
+      return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!,this.plans().recheck).then(res=>this.changed(req,res)).finally(()=>this.arm()));
     if (/^\/api\/v1\/teams\/[^/]+\/races$/.test(path))
-      return this.state.blockConcurrencyWhile!(() => raceRequest(req,this.env!,this.state.storage!.sql!));
+      return this.state.blockConcurrencyWhile!(() => raceRequest(req,this.env!,this.state.storage!.sql!).then(res=>this.changed(req,res)));
     if (req.method === 'GET' && this.env?.PILOT_TEAM_ID && path === '/api/v1/teams/' + this.env.PILOT_TEAM_ID + '/stream')
       return this.state.blockConcurrencyWhile!(() => this.upgrade(req,this.env!));
     if (req.method === 'POST' && path === '/remove') {
@@ -336,8 +364,11 @@ export class TeamObject {
       this.relay.expire(this.now());
       await this.persist();
     }
+    this.armed=undefined;
     const sql=this.state.storage?.sql;
+    if(sql)this.plans().refresh();
     const due=sql?await this.jobs().drain(this.now()):[];
+    if(due.length)this.hint({inbox:true});
     await this.arm();
     if(sql&&this.env)for(const notice of due){
       await push(this.env).notify(notice,(member,status)=>{

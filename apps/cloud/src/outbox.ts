@@ -1,12 +1,15 @@
 import {fresh} from './requests';
 import type {Snapshot} from '../../../packages/protocol/src/cloud';
-import {timeoutMs} from '../../../packages/planner/src/endurance/history';
 import type {TeamStorage} from './team-schema';
 import type {RaceSql} from './catalog';
+import {OVERTIME_MS} from './live';
+import {OVERDUE_MS} from '../../../packages/planner/src/endurance/live';
 import {schedule,type Reminder} from './reminders';
 
 export type Notice=Reminder & {id:string;type:'arrival'|'shift'|'missing'|'early';sentAt:number};
 type Batch={at:number;version:number;forecastRevision:number};
+/** The earliest check-in that counts for a duty, like the check-in before the race. */
+const CHECK_IN_MS=3600000;
 const keyOf=(r:Reminder)=>JSON.stringify([r.memberId,r.block]);
 
 export function acknowledge(sql:RaceSql,member:string,id:string){
@@ -35,10 +38,16 @@ export function queue(sql:RaceSql,entry:string,s:Snapshot,now:number,deliver=fal
   }
   const contacts=new Map<string,number>();
   for(const e of s.events){
-    if(e.type==='checkIn'||e.type==='heartbeat')contacts.set(e.memberId,e.at+timeoutMs);
+    if(e.type==='checkIn'||e.type==='heartbeat')contacts.set(e.memberId,e.at);
     if(e.type==='checkOut')contacts.delete(e.memberId);
   }
   let at=Infinity;
+  if(s.live&&s.race){
+    // Without any event the forecast still has to follow an overdue stop and end a forgotten race.
+    const {finishMs}=s.race,end=s.forecast.stints?.[s.race.index]?.endMs??finishMs;
+    const overdue=end+OVERDUE_MS;
+    at=end<finishMs&&overdue>now&&overdue<finishMs?overdue:Math.max(now+1000,finishMs+OVERTIME_MS);
+  }
   const members=new Set([...sql.exec('SELECT memberId AS payload FROM registrations WHERE slotId=?',s.key.slotId)].map(row=>row.payload));
   for(const r of s.requests??[]){
     if(r.accepted!==undefined||!fresh({...s,serverMs:now},r)||!members.has(r.memberId))continue;
@@ -65,11 +74,15 @@ export function queue(sql:RaceSql,entry:string,s:Snapshot,now:number,deliver=fal
     }
     if(!last)post('arrival',r.remindAt);
     else if(shifted)post('shift',now);
-    if(!missing.has(key)||shifted)post('missing',Math.max(r.dueAt,contacts.get(r.memberId)??0));
+    // A check-in for this duty stands until check-out, even if the phone is locked afterwards.
+    const contact=contacts.get(r.memberId);
+    if((!missing.has(key)||shifted)&&!(contact!==undefined&&contact>=r.start-CHECK_IN_MS))post('missing',r.dueAt);
   }
   if(Number.isFinite(at)){
-    const batch:Batch={at,version:s.version,forecastRevision:s.forecastRevision};
-    sql.exec('INSERT OR REPLACE INTO outbox VALUES (?,?)',entry,JSON.stringify(batch));
+    const batch=JSON.stringify({at,version:s.version,forecastRevision:s.forecastRevision} satisfies Batch);
+    // Unchanged wake-ups cost no write. Every check-in signal passes here once a minute.
+    if(![...sql.exec('SELECT payload FROM outbox WHERE id=? AND payload=?',entry,batch)].length)
+      sql.exec('INSERT OR REPLACE INTO outbox VALUES (?,?)',entry,batch);
   }else sql.exec('DELETE FROM outbox WHERE id=?',entry);
 }
 

@@ -32,7 +32,13 @@ export function History({snapshot:s,me,people,chief,send,t,fairShare}:Props){
   const checked=last&&last.type!=='checkOut'&&now-last.at<timeoutMs;
   const [index,select]=useState<number>();
   const [error,setError]=useState(false);
-  const [device,setDevice]=useState('');
+  // The check-in belongs to this tab. A reload keeps it, a second device has to check in itself.
+  const slot='check-in:'+JSON.stringify([s.key,me]);
+  const [device,remember]=useState(()=>{try{return sessionStorage.getItem(slot)??''}catch{return ''}});
+  const setDevice=(ref:string)=>{
+    remember(ref);
+    try{if(ref)sessionStorage.setItem(slot,ref);else sessionStorage.removeItem(slot)}catch{/* private mode */}
+  };
   const authorized=!!device&&currentCheckIn(events,me,device);
   const run=async(a:DutyAction)=>{
     const ok=await send(a).catch(()=>false);

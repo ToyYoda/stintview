@@ -115,3 +115,27 @@ test('driver change with missing counter waits for a new baseline',()=>{
   expect(sample(2)).toMatchObject([{type:'score',uncertain:true}]);
   expect(sample(3)).toMatchObject([{type:'score',uncertain:false}]);
 });
+
+test('range follows measured fuel, small moves keep the published times',()=>{
+  const key={teamId:'t',eventId:'e',slotId:'s',carEntryId:'c'};
+  const session={sessionId:'1/2',carIdx:1,kind:'Race',track:3,car:4};
+  const s:Snapshot={live:true,key,events:[],serverMs:0,seq:0,version:1,inputRevision:1,forecastRevision:0,
+    updatedMs:0,source:null,settings:{track:3,car:4,usableLitres:100,reserve:2,manualMinutes:60,pitSeconds:0,drivers:[]},
+    plan:{stints:[{id:'one',driverId:'a',spotterId:null,from:0,to:3600000},{id:'two',driverId:'b',spotterId:null,from:3600000,to:7200000}]},
+    forecast:{starts:[0,3600000],stints:[{id:'one',startMs:0,endMs:3600000,laps:0},{id:'two',startMs:3600000,endMs:7200000,laps:0}] as never},
+    race:{binding:{session,key},scored:0,driverId:'a',index:0,startMs:0,pitSeconds:0,finishMs:7200000,stops:[]}};
+  const lap=(n:number,fuel:number)=>{
+    s.serverMs=n*100000;
+    for(const e of observe(s,{session,road:false,position:0,fuel,lap:n,completed:n,pace:100,repair:false,penalty:false},'a'))applyEvent(s,e);
+  };
+  for(let n=1;n<=4;n++)lap(n,62-2*n);
+  // Three measured laps: 54 l left, 2 l reserve, 2 l per lap, 100 s per lap.
+  expect(s.race!.rangeMs).toBe(400000+26*100000);
+  expect(s.forecast.stints![0]!.endMs).toBe(3000000);
+  const revision=s.forecastRevision;
+  lap(5,52);
+  expect(s.race!.rangeMs).toBe(3000000);
+  expect(s.forecastRevision).toBe(revision);
+  lap(6,80);
+  expect(s.race!.rangeMs).toBe(3000000);
+});

@@ -13,9 +13,11 @@ export function assignRole(plan:Plan,stintId:string,role:Role,memberId:string|nu
 
 export type TimelineProps={
   plan:Plan;lockedPlan?:Plan;forecast:Forecast;people:{id:string;name:string}[];lockedUntil:number;
-  t:(key:Role|'open'|'stint'|'minutesShort'|'laps')=>string;onChange:(plan:Plan)=>void;
+  /** Whether a person can serve this stint. Unknown persons and tools without windows leave it out. */
+  available?:(memberId:string,index:number)=>boolean;
+  t:(key:Role|'away'|'lapsShort'|'open'|'stint'|'minutesShort'|'laps')=>string;onChange:(plan:Plan)=>void;
 };
-export function Timeline({plan,lockedPlan,forecast,people,lockedUntil,t,onChange}:TimelineProps){
+export function Timeline({plan,lockedPlan,forecast,people,lockedUntil,t,onChange,available}:TimelineProps){
   const [selected,select]=useState<{id:string;person:string|null}>();
   function editable(id:string,role:Role,person:string|null){
     if(!lockedPlan)return true;
@@ -24,6 +26,9 @@ export function Timeline({plan,lockedPlan,forecast,people,lockedUntil,t,onChange
   }
   const unit=Math.max(...forecast.stints.map(s=>s.seconds),1);
   const rows=[...people,{id:null,name:t('open')}];
+  const lang=document.documentElement.lang||'de';
+  const time=(ms:number)=>new Date(ms).toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit'});
+  const day=(ms:number)=>new Date(ms).toLocaleDateString(lang,{day:'2-digit',month:'2-digit'});
   const clock=(ms:number)=>new Date(ms).toLocaleString(document.documentElement.lang||'de',
     {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   return <>
@@ -33,13 +38,16 @@ export function Timeline({plan,lockedPlan,forecast,people,lockedUntil,t,onChange
         const stint=plan.stints[i]!;
         const locked=s.startMs<=lockedUntil||!!lockedPlan&&!lockedPlan.stints.some(row=>
           row.id===s.id&&(row.driverId===null||row.spotterId===null));
-        return <div key={s.id} style={{flex:'0 0 '+widthRatio(s.seconds,unit)*150+'px'}}>
-          <strong title={clock(s.startMs)+' – '+clock(s.endMs)}>#{i+1} · {clock(s.startMs)}<br/>
-            {Math.round(s.seconds/60)} {t('minutesShort')} · {s.laps||'—'} {t('laps')}</strong>
+        return <div key={s.id} style={{flexGrow:widthRatio(s.seconds,unit)}}>
+          <strong title={clock(s.startMs)+' – '+clock(s.endMs)+' · '+(s.laps||'—')+' '+t('laps')}>
+            #{i+1}<br/>{!i||day(s.startMs)!==day(forecast.stints[i-1]!.startMs)?day(s.startMs):'\u00a0'}<br/>
+            {time(s.startMs)}<br/>{Math.round(s.seconds/60)} {t('minutesShort')}<br/>{s.laps||'—'} {t('lapsShort')}</strong>
           {rows.map(p=>{
             const role=p.id!==null&&p.id===stint.driverId?'driver':p.id!==null&&p.id===stint.spotterId?'spotter':null;
-            return <button type="button" key={p.id??''} className={role??''} disabled={locked}
+            const away=p.id!==null&&!!available&&!available(p.id,i);
+            return <button type="button" key={p.id??''} className={[role,away&&'away'].filter(Boolean).join(' ')} disabled={locked}
               aria-label={t('stint')+' '+(i+1)+' · '+p.name+(role?' · '+t(role):'')}
+              title={away?t('away'):undefined}
               onClick={()=>select({id:s.id,person:p.id})}
               draggable={!locked&&!!role}
               onDragStart={e=>e.dataTransfer.setData('text/plain',JSON.stringify([s.id,role]))}

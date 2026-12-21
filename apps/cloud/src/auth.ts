@@ -12,6 +12,14 @@ export async function hash(value: string) {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// Signed sign-in state in the browser's own cookie. Strangers opening the login write nothing to the database.
+async function signature(env: Env, value: string) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('oauth-state:' + env.DISCORD_CLIENT_SECRET),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const bytes = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 function cookie(req: Request, name: string) {
   const prefix = '__Host-' + name + '=';
   return req.headers.get('cookie')?.split(';').map(c => c.trim())
@@ -48,12 +56,8 @@ export async function oauth(req: Request, env: Env) {
   const db = env.DB;
   if (!env.DISCORD_CLIENT_SECRET || !env.DISCORD_CLIENT_ID) return new Response(null, { status: 503 });
   if (pathname === login) {
-    const state = uuid(env);
-    const browser = uuid(env);
-    await db.batch([
-      db.prepare('DELETE FROM oauth_states WHERE expiresMs <= ?').bind(time(env)),
-      db.prepare('INSERT INTO oauth_states VALUES (?,?)').bind(await hash(state + ':' + browser), time(env) + 300000),
-    ]);
+    const browser = uuid(env) + '.' + (time(env) + 300000);
+    const state = await signature(env, browser);
     const params = new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, scope: 'identify',
       response_type: 'code', state, redirect_uri: env.ORIGIN + callback });
     return redirect('https://discord.com/oauth2/authorize?' + params, 'oauth', browser, 300);
@@ -62,20 +66,29 @@ export async function oauth(req: Request, env: Env) {
   const state = searchParams.get('state');
   const code = searchParams.get('code');
   const browser = cookie(req, 'oauth');
-  if (pathname !== callback || !code || !state || !browser ||
-      !await db.prepare('DELETE FROM oauth_states WHERE hash=? AND expiresMs>? RETURNING hash')
-        .bind(await hash(state + ':' + browser), time(env)).first()) return new Response(null, { status: 400 });
+  // Equal digests instead of equal strings: the comparison reveals nothing about the expected state.
+  if (pathname !== callback || !code || !state || !browser || !(Number(browser.split('.')[1]) > time(env)) ||
+      await hash(state) !== await hash(await signature(env, browser))) return new Response(null, { status: 400 });
+
+  const used = await hash(state + ':' + browser);
+  if (await db.prepare('SELECT hash FROM oauth_states WHERE hash=?').bind(used).first())
+    return new Response(null, { status: 400 });
 
   const discordId = await discordUser(env, code).catch(() => null);
   if (!discordId) return new Response(null, { status: 401 });
   const session = uuid(env);
   await db.batch([
+    // Only finished sign-ins are remembered, so that none works twice.
+    db.prepare('DELETE FROM oauth_states WHERE expiresMs <= ?').bind(time(env)),
+    db.prepare('INSERT INTO oauth_states VALUES (?,?)').bind(used, Number(browser.split('.')[1])),
     db.prepare('DELETE FROM sessions WHERE expiresMs <= ?').bind(time(env)),
     db.prepare('INSERT INTO users VALUES (?,?) ON CONFLICT(discordId) DO NOTHING').bind(uuid(env), discordId),
     db.prepare('INSERT INTO sessions SELECT ?,userId,?,? FROM users WHERE discordId=?')
       .bind(await hash(session), uuid(env), time(env) + ttl * 1000, discordId),
   ]);
-  return redirect(env.ORIGIN + '/', 'session', session, ttl);
+  const done = redirect(env.ORIGIN + '/', 'session', session, ttl);
+  done.headers.append('set-cookie', '__Host-oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
+  return done;
 }
 
 export async function identity(req: Request, env: Env): Promise<Identity | null> {

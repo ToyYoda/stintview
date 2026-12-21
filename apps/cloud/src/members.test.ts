@@ -38,7 +38,7 @@ test('isolatedTeams', async ({ onTestFinished }) => {
       return { fetch: sync };
     } } };
   const chief = { userId: 'admin', memberId: 'm', teamId: 'a', role: 'chief' as const };
-  const { rotate, join, authorize, revoke } = members(env);
+  const { rotate, join, authorize, revoke, transfer, abandoned } = members(env);
   const expired = await rotate(chief);
   await DB.prepare("INSERT INTO sessions VALUES (?,'admin','csrf',100)").bind(await hash('admin')).run();
   const invite = await fetch(new Request(env.ORIGIN + '/api/v1/teams/a/invite', { method: 'POST',
@@ -69,4 +69,22 @@ test('isolatedTeams', async ({ onTestFinished }) => {
   expect(await authorize(anna, anna.teamId)).toBe(false);
   await expect(join(anna.userId, oldCode)).rejects.toThrow();
   expect((await post()).status).toBe(403);
-});
+  // The ban also ends the link. A new account of the same person cannot use the old one.
+  expect(await DB.prepare('SELECT * FROM invitations').first()).toBeNull();
+
+  const next = await rotate(chief);
+  await DB.prepare("INSERT INTO users VALUES ('ben','44')").run();
+  const ben = await join('ben', next);
+  await expect(transfer(ben, chief.memberId)).rejects.toThrow();
+  await expect(transfer(chief, 'other')).rejects.toThrow();
+  expect(await authorize(chief, 'a')).toBe(true);
+  expect(await abandoned('admin')).toEqual(['a']);
+  const write = (op: string, body: object) => fetch(new Request(env.ORIGIN + '/api/v1' + op, { method: 'POST',
+    headers: { origin: env.ORIGIN, cookie: '__Host-session=admin', 'x-csrf-token': 'csrf' }, body: JSON.stringify(body) }), env);
+  expect((await write('/erase', {})).status).toBe(409);
+  expect((await write('/teams/a/transfer', { memberId: ben.memberId })).status).toBe(204);
+  expect((await DB.prepare("SELECT memberId,role FROM members WHERE teamId='a' ORDER BY role").all()).results)
+    .toEqual([{ memberId: ben.memberId, role: 'chief' }, { memberId: 'm', role: 'member' }]);
+  expect((await write('/teams/a/transfer', { memberId: ben.memberId })).status).toBe(403);
+  expect(await abandoned('admin')).toEqual([]);
+}, 20000);

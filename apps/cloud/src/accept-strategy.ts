@@ -73,7 +73,7 @@ export function adopt(current:Snapshot,candidate:Proposal|undefined,people:RaceP
       to:minutes===undefined?times[i]!.endMs:from+Math.round(minutes*60000),...minutes===undefined?{}:{minutes},...extras(s)};
   });
   const basis=current.forecast.stints.map((row,i)=>i>r.index&&f.stints[i]?{...row,laps:f.stints[i]!.laps}:row);
-  const {plan:next,forecast:projected,...race}=projectRace({...r,plan:{stints},forecast:{...current.forecast,stints:basis}});
+  const {plan:next,forecast:projected,...race}=projectRace({...r,plan:{stints},forecast:{...current.forecast,stints:basis}},current.serverMs);
   return {...current,plan:next,forecast:projected,race,forecastRevision:current.forecastRevision+1};
 }
 

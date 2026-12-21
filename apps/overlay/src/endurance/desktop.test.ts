@@ -28,11 +28,11 @@ test('desktop preserves draft across a failed poll, locks writes and hides on un
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'8');
     input.dispatchEvent(new Event('input',{bubbles:true}));
   });
-  const poll=()=>act(async()=>vi.advanceTimersByTimeAsync(10000));
+  const poll=(ms=30000)=>act(async()=>vi.advanceTimersByTimeAsync(ms));
   await poll();
   expect(el.textContent).toContain('read-only');
   expect(input.matches(':disabled')).toBe(true);
-  await poll();
+  await poll(10000);
   expect(input.matches(':disabled')).toBe(false);
   expect(el.textContent).toContain('Apply changes');
   await poll();

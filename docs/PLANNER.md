@@ -26,7 +26,7 @@ Die HTML-Datei lokal speichern und im Browser öffnen. Die Bilder sind eingebett
 
 Für den geschlossenen Test die D1-Migration für Push-Abonnements auf der separaten Testdatenbank anwenden. Ohne Schlüssel bleibt das Postfach nutzbar. Für Web Push benötigt der Worker ein zusammengehöriges P-256-Schlüsselpaar. `VAPID_PRIVATE` ausschließlich als serverseitiges Secret im JWK-JSON-Format hinterlegen. `VAPID_PUBLIC` enthält den unkomprimierten öffentlichen Schlüssel als Base64url. `ORIGIN` muss zur Umgebung passen. Keine privaten Schlüssel in den Browser-Build oder ins Repository übernehmen.
 
-Eine Nachricht wird zuerst gespeichert. Bei erteilter Einwilligung geht anschließend ein leerer Push an den unterstützten Browserdienst. Der Service Worker zeigt einen neutralen Hinweis an und öffnet das Postfach. Bei einer abgelaufenen Subscription mit HTTP 410 wird das Abonnement entfernt. Im Browser werden die statische App und eine reduzierte Planansicht für das zuletzt angemeldete Konto getrennt gespeichert. Die öffentliche Vorschau hat weiterhin keinen Kontozugang.
+Eine Nachricht wird zuerst gespeichert. Bei erteilter Einwilligung geht anschließend ein leerer Push an den unterstützten Browserdienst. Der Service Worker zeigt einen neutralen Hinweis an und öffnet das Postfach. Bei einer abgelaufenen Subscription mit HTTP 404 oder 410 wird das Abonnement entfernt. Im Browser werden die statische App und eine reduzierte Planansicht für das zuletzt angemeldete Konto getrennt gespeichert. Die öffentliche Vorschau hat weiterhin keinen Kontozugang.
 
 ### Pitwall im Rennen
 
@@ -60,7 +60,7 @@ Unter `http://localhost:8797/api/v1/health` muss der Dienst mit HTTP 200 antwort
 
 ### Anmeldung und Zugriff
 
-Für den Pilot ist nur eine geschlossene Gruppe vorgesehen. Ein Beitritt erfordert eine aktive Einladung und eine explizite Bestätigung nach der Discord-Anmeldung. Der Administrator kann den Link rotieren und ein Mitglied entfernen. Beim freiwilligen Austritt verliert ein Mitglied seinen Zugriff. Bei einer Sperre funktioniert der alte Link auch nach einer erneuten Anmeldung nicht.
+Für den Pilot ist nur eine geschlossene Gruppe vorgesehen. Ein Beitritt erfordert eine aktive Einladung und eine explizite Bestätigung nach der Discord-Anmeldung. Der Administrator kann den Link rotieren und ein Mitglied entfernen. Beim freiwilligen Austritt verliert ein Mitglied seinen Zugriff. Eine Sperre macht den bisherigen Einladungslink für alle ungültig, danach bei Bedarf einen neuen erzeugen. Unter „Team“ lässt sich die Teamleitung übergeben. Das ist nötig, bevor die Teamleitung ihr Konto löscht.
 
 Die Desktop-Kopplung verwendet zwei getrennte Werte. Nur der Bestätigungscode gelangt in das Browserfragment. Nach spätestens zwei Minuten muss eine neue Kopplung begonnen werden. Das dauerhafte Gerätesecret verlässt den Electron-Hauptprozess nur zur Anmeldung beim Dienst. Der lokale Test prüft die Verschlüsselung mit einem Ersatz für den Betriebssystemspeicher.
 
@@ -68,7 +68,7 @@ Vor einem echten Pilot müssen Datenfristen und organisatorischer Zugriff geklä
 
 ### Stintlänge und Mindestrunden prüfen
 
-Bei 100 Litern nutzbarem Tankinhalt, einem Liter Reserve und 3,4 Litern je Runde reichen 99 Liter für 29 volle Runden. Mit einer Rundenzeit von 2:21,350 ergibt das **1:08:19,150** reine Fahrzeit. Die Prognose berücksichtigt zusätzlich die eingestellten Verluste für Boxengasse, Service sowie Ein- und Ausfahrt. Nach dem Zieleinlauf fällt kein weiterer Stopp an.
+Bei 100 Litern nutzbarem Tankinhalt, einem Liter Reserve und 3,4 Litern je Runde reichen 99 Liter für 29 volle Runden. Mit einer Rundenzeit von 2:21,350 ergibt das **1:08:19,150** reine Fahrzeit. Die Prognose berücksichtigt zusätzlich die eingestellten Verluste für Boxengasse, Service sowie Ein- und Ausfahrt. Nach dem Zieleinlauf fällt kein weiterer Stopp an. Ohne Tankrate und Reifenzeit gilt der Boxenverlust für den ganzen Stopp. Sobald einer der beiden Werte gesetzt ist, steht er nur noch für die Durchfahrt, die Standzeit rechnet der Planner dazu.
 
 Für Rennen mit der vereinbarten Fair-Share-Regel teilst du die geschätzten Teamrunden durch die Zahl der bei iRacing gemeldeten Fahrer und anschließend durch vier. Runde erst das Ergebnis auf. Bei zwei Fahrern sind für 100 und 104 Teamrunden jeweils 13 Runden pro Fahrer nötig. Steigt die Prognose auf 105 Runden, werden es 14. Eine gemeldete Reserve zählt mit, reine Spotter ohne Fahrermeldung zählen nicht mit.
 

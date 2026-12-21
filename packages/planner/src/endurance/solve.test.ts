@@ -55,3 +55,25 @@ test('preserves locked roles and distinguishes missing estimates',()=>{
   delete input.manualMinutes;
   expect(solve(input).status).toBe('missing-estimate');
 });
+
+// Rest that a simple local search reached with unlimited time, less one stint.
+test.each([[4,5.4],[5,7.6]])('24 h with %i people keeps long rests within the time limit',(n,hours)=>{
+  const input=race(24,[...'abcde'].slice(0,n));
+  for (const p of input.participants) Object.assign(p,{maxDrive:2,maxActive:3,pace:141.35,litresPerLap:3.4});
+  const result=solve(input,2000);
+  expect(validate(result.plan,input).filter(v=>v.code!=='unchecked')).toEqual([]);
+  expect(score(result.plan,input)[0]! / 3600).toBeGreaterThan(hours);
+});
+test('narrow windows are kept, locked roles stay when time runs out',()=>{
+  const input=race(24,[...'abcdef']);
+  const H=3600000, all:[number,number]=[-H,26*H];
+  const windows:[number,number][][]=[[[-H,12*H]],[[-H,9*H],[17*H,26*H]],[[8*H,26*H]],[[-H,6*H],[14*H,26*H]],[[4*H,20*H]],[all]];
+  for (const [i,p] of input.participants.entries()) Object.assign(p,{maxDrive:2,maxActive:3,windows:windows[i]});
+  input.fixedStints=[{id:'x',driverId:null,spotterId:'b'},{id:'y',driverId:'d',spotterId:null}];
+  const {plan,complete}=solve(input,2000);
+  expect(complete).toBe(true);
+  expect(validate(plan,input).filter(v=>v.code!=='unchecked' && v.code!=='unknown-laps')).toEqual([]);
+  expect(plan.stints[0]).toMatchObject({id:'x',spotterId:'b'});
+  expect(plan.stints[1]).toMatchObject({id:'y',driverId:'d'});
+  expect(new Set(plan.stints.map(s=>s.id)).size).toBe(plan.stints.length);
+});

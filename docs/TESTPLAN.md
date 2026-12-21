@@ -4,6 +4,13 @@
 
 Stand Teilplan 6 am 18.12.2026 auf `1946f75` mit lokalen Arbeitskopie-Änderungen. `pnpm test` 301 bestanden, `pnpm -r typecheck`, `node site/build.mjs` und `pnpm --filter @stintview/planner-web build` erfolgreich. Push-Dienst simuliert. Kontowechsel, Entzug einer von zwei Mitgliedschaften, verspätete Antwort nach geänderter Prognose und Sprache nach Neustart des Service Workers geprüft. Der separate Teilplan 7 ist nicht Teil dieses Testlaufs.
 
+**Nacharbeit vom 21.12.2026.** Automatisch geprüft: Verfügbarkeit in offenen Entwürfen, Anfrage über einen Rundenwechsel, überfälliger Stopp und vergessenes Rennende über den Alarm, Suche mit vier und fünf Personen sowie engen Zeitfenstern, stille Lebenszeichen, Sperre samt Link, Übergabe der Teamleitung, Edge-Push-Adressen. Im Browser mit dem Abnahmeserver zusätzlich:
+
+1. Die eigene Verfügbarkeit auf die ersten Stunden kürzen. Vor dem Speichern muss der Hinweis „Noch nicht gespeichert“ erscheinen. Danach sind die übrigen Felder schraffiert und falsch eingeteilte Stints gelb umrandet. **Neu generieren** darf dort niemanden mehr einplanen.
+2. Bei 1.440 und 1.920 px Breite müssen alle 21 Stints ohne seitliches Scrollen sichtbar sein, bei 375 px scrollt nur der Plan.
+3. Rennen starten, einchecken, Seite neu laden. Es darf kein neuer Check-in nötig sein. In einem zweiten Tab dürfen Lebenszeichen keine Netzwerkanfragen auslösen.
+4. Im gekoppelten Probelauf länger fahren als geplant. Der nächste Dienst muss spätestens nach fünf Minuten nachrücken, eine offene Anfrage die nächste gewertete Runde überstehen. Noch offen mit echtem Simulator.
+
 | Bereich | Lokale Prüfung ab Repository-Wurzel | Ergebnis und verbleibende Prüfung |
 | --- | --- | --- |
 | 1 · Zugriff | `pnpm exec vitest run apps/cloud/src apps/overlay/electron/cloud-auth.test.mjs` | Lokale Anmeldung mit Testantworten, Gerätebindung und Widerruf geprüft. Echte Discord-Konfiguration offen. |

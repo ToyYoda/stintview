@@ -17,6 +17,9 @@ export type CloudControl =
   | { t: 'ready'; sourceId: string; carEntryId: string }
   | ({ t: 'lease'; resync?: true } & Pick<CloudFrame, 'sourceId' | 'sessionId' | 'epoch' | 'seq'>);
 
+/** JSON on the planner socket. It says what to load again and carries no plan data. */
+export type CloudHint={key:EntryKey;seq:number}|{roster:true}|{inbox:true};
+
 export type EntryKey = {teamId:string;eventId:string;slotId:string;carEntryId:string};
 /** Laps, stop service and fuel saving are stored only after an adopted strategy. */
 export type PlannedStint={id:string;driverId:string|null;spotterId:string|null;laps?:number;
@@ -31,6 +34,8 @@ export type ExplanationFactor='fuel'|'stint'|'finish'|'repair'|'driver'|'net'|'s
 export type Explanation={candidateId:string;rank:number;factors:ExplanationFactor[]};
 export type PlanSettings={
   track:number;car:number;usableLitres:number;reserve:number;manualMinutes:number;pitSeconds:number;
+  /** Optional service model. Without it pitSeconds stands for the whole stop. */
+  refuelRate?:number;tyreSeconds?:number;simultaneous?:boolean;inSeconds?:number;outSeconds?:number;
   registered?:string[];drivers:{memberId:string;pace?:number;litresPerLap?:number}[];
 };
 export type Draft={settings:PlanSettings;stints:Pick<CloudStint,'id'|'driverId'|'spotterId'>[]};
@@ -52,6 +57,8 @@ export type RaceProgress={
   scored?:number;awaitingScore?:boolean;
   index:number;finishMs:number;pitSeconds:number;binding?:Binding;announcement?:number;gapMs?:number;
   stops:{id:string;at:number;exit?:number;reason?:string;regular?:boolean}[];
+  /** Measured consumption of the running stint. rangeMs: when the remaining fuel runs out. */
+  usage?:{at:number;lap:number;litres:number;perLap:{litres:number;seconds:number}[]};rangeMs?:number;
   last?:RaceSample;driverId?:string;finished?:boolean;startMs?:number;conflicts?:string[];
 };
 export type LiveChange={id:string;driverId?:string|null;spotterId?:string|null;minutes?:number};
@@ -79,4 +86,4 @@ export type Snapshot = {
   formerNames?:Record<string,string>;
   events:{seq:number;memberId:string;at:number;type:Action['type'];race?:RaceEvent}[];
 };
-export type Reply = Snapshot | {error:'conflict';current:Snapshot} | {error:'invalid'|'forbidden'|'expired'|'consent-required'};
+export type Reply = Snapshot | {error:'conflict';current:Snapshot} | {error:'invalid'|'forbidden'|'expired'|'consent-required'|'race-active'};

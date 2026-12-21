@@ -21,15 +21,32 @@ export function replyOf(e:unknown):Exclude<Reply,Snapshot>|undefined{
   const body=e.body as {error?:unknown}|undefined;
   return body&&typeof body==='object'&&typeof body.error==='string'?body as Exclude<Reply,Snapshot>:undefined;
 }
+export const refusal=(e:unknown)=>e instanceof HttpError?(e.body as {error?:unknown}|undefined)?.error:undefined;
+// The write token of this page's session. Asking for it before every write doubled the requests.
+let session:Pick<Session,'userId'|'csrf'>|undefined;
+async function renew(){
+  const next=await request<Session>('/session');
+  // Another account signed in elsewhere in this browser: never repeat this page's action as that user.
+  if(session&&next.userId!==session.userId){session=undefined;throw new HttpError(401)}
+  session=next;
+  return next.csrf;
+}
+export function forget(){session=undefined}
 export async function request<T=void>(path:string,body?:unknown):Promise<T>{
-  const init:RequestInit={cache:'no-store'};
-  if(body!==undefined){
-    const {csrf}=await request<Session>('/session');
-    init.method='POST';
-    init.headers={'content-type':'application/json','x-csrf-token':csrf};
-    init.body=JSON.stringify(body);
+  let res:Response;
+  if(body===undefined)res=await fetch('/api/v1'+path,{cache:'no-store'});
+  else{
+    const post=(csrf:string)=>fetch('/api/v1'+path,{cache:'no-store',method:'POST',
+      headers:{'content-type':'application/json','x-csrf-token':csrf},body:JSON.stringify(body)});
+    const known=session?.csrf;
+    res=await post(known??await renew());
+    // A stored token may have expired. The server rejects it before doing anything.
+    if(known&&res.status===403){
+      const csrf=await renew();
+      if(csrf!==known)res=await post(csrf);
+    }
   }
-  const res=await fetch('/api/v1'+path,init);
+  if(res.status===401)forget();
   if(!res.ok)throw new HttpError(res.status,await res.json().catch(()=>undefined));
   return res.status===204?undefined as T:res.json();
 }

@@ -6,7 +6,9 @@ export function allowed(endpoint:unknown):endpoint is string{
   try{
     const u=new URL(endpoint);
     return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&!u.hash&&
-      ['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'].includes(u.hostname);
+      // Edge on Windows uses regional hosts below notify.windows.com.
+      (['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'].includes(u.hostname)||
+        /^[a-z0-9-]+\.notify\.windows\.com$/.test(u.hostname));
   }catch{return false}
 }
 
@@ -32,7 +34,7 @@ export function push(env:Env,send:(url:string,init:RequestInit)=>Promise<Respons
         // Empty Web Push payload. Only the installed worker supplies text and destination.
         const res=await send(subscription,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
           headers:{TTL:'120',Authorization:'vapid t='+token+'.'+encode(new Uint8Array(sig))+', k='+env.VAPID_PUBLIC}});
-        if(res.status===410)await env.DB.prepare('DELETE FROM subscriptions WHERE memberId=? AND subscription=?')
+        if(res.status===410||res.status===404)await env.DB.prepare('DELETE FROM subscriptions WHERE memberId=? AND subscription=?')
           .bind(memberId,subscription).run();
         if(res.ok)sent.add(memberId);
       }catch{/* Leave the durable notice available on network or key errors. */}

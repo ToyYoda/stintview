@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Timeline} from '@stintview/planner-ui';
-import {covered,fillGaps,forecast,mergeWindows,planningInput,shareReport,validate,
+import {canServe,covered,dutyInterval,fillGaps,forecast,mergeWindows,planningInput,shareReport,validate,
   type Plan,type SolveResult,type Training,type Interval} from '@stintview/planner';
 import type {Action,PlanSettings,Snapshot} from '../../../packages/protocol/src/cloud';
 import type {Race,Roster} from './api';
@@ -12,9 +12,11 @@ type Props={t:Translate;entry:Race;current:Snapshot;snapshots:Snapshot[];trainin
   run:(fn:()=>Promise<void>)=>Promise<void>};
 export function PlanPage(props:Props){
   const [basis,hold]=useState<Props>();
-  const current=(basis??props).current;
-  const conflict=current.version!==props.current.version||current.inputRevision!==props.current.inputRevision;
-  return <Editor {...basis??props} key={JSON.stringify([current.version,current.inputRevision])}
+  const conflict=!!basis&&basis.current.version!==props.current.version;
+  // A draft stays on its plan version. Changed availability applies at once: the draft is checked and
+  // calculated with it, never with the windows from before.
+  const used=conflict?basis:props;
+  return <Editor {...used} key={used.current.version}
     hold={active=>hold(active?basis??props:undefined)} conflict={conflict}/>;
 }
 
@@ -31,7 +33,7 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
   const [plan,setPlan]=useState<Plan>(current.plan);
   const [dirty,change]=useState(false);
   const [busy,computing]=useState(false);
-  const [status,message]=useState<SolveResult['status']|'error'>();
+  const [status,message]=useState<SolveResult['status']|'bestFound'|'error'>();
   const worker=useRef<Worker>();
   useEffect(()=>()=>worker.current?.terminate(),[]);
   const safe={...settings,drivers:settings.drivers.filter(d=>people.some(p=>p.memberId===d.memberId)),
@@ -39,10 +41,15 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
   if(!safe.registered?.length)delete safe.registered;
   const input=planningInput(race,people,dirty?training:current.training??training,safe);
   input.key=key;
-  input.fixedDuties=snapshots.filter(s=>s!==current).flatMap(s=>s.plan.stints.flatMap(row=>
-    [row.driverId,row.spotterId].flatMap(memberId=>memberId?[{memberId,key:s.key,interval:[row.from,row.to] as Interval}]:[])));
+  input.fixedDuties=snapshots.filter(s=>s!==current).flatMap(s=>s.plan.stints.flatMap((row,i)=>
+    [row.driverId,row.spotterId].flatMap(memberId=>{
+      const interval=memberId&&dutyInterval(s,i);
+      return interval?[{memberId:memberId!,key:s.key,interval:interval as Interval}]:[];
+    })));
   const invalid=settings.usableLitres<=settings.reserve||settings.reserve<0||settings.usableLitres>1000||
     settings.manualMinutes<1||settings.manualMinutes>1440||settings.pitSeconds<0||settings.pitSeconds>3600||
+    settings.refuelRate!==undefined&&!(settings.refuelRate>=0.1&&settings.refuelRate<=100)||
+    [settings.tyreSeconds,settings.inSeconds,settings.outSeconds].some(n=>n!==undefined&&!(n>=0&&n<=600))||
     [settings.track,settings.car].some(id=>!Number.isSafeInteger(id)||id<0)||
     safe.drivers.some(d=>d.pace!==undefined&&(d.pace<10||d.pace>1800)||
       d.litresPerLap!==undefined&&(d.litresPerLap<0.01||d.litresPerLap>1000));
@@ -54,6 +61,7 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
   const issues=validate(preview,input).filter(v=>!current.live||!v.stintId||
     f.stints.some(s=>s.id===v.stintId&&s.startMs>current.serverMs));
   const warnings=issues.filter(v=>v.code==='unchecked'||v.code==='unknown-laps');
+  const away=new Set(issues.flatMap(v=>v.code==='unavailable'?[v.stintId]:[])).size;
   const hard=issues.filter(v=>!warnings.includes(v));
   function update(p:Plan){hold(true);setPlan(p);change(true)}
   function configure(p:Partial<PlanSettings>){hold(true);setSettings({...safe,...p});change(true)}
@@ -64,7 +72,7 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
     computing(true);
     message(undefined);
     w.onmessage=({data}:MessageEvent<SolveResult>)=>{
-      stop();message(data.status);update(data.plan);
+      stop();message(data.status==='timeout'&&data.complete?'bestFound':data.status);update(data.plan);
     };
     w.onerror=()=>{stop();if(!dirty)hold(false);message('error')};
     w.postMessage({input:{...input,participants:planningInput(race,people,training,safe).participants}});
@@ -86,7 +94,13 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
         <p>{t('settingsHint')}</p>
         <div className="sv-settings">{(['track','car','usableLitres','reserve','manualMinutes','pitSeconds'] as const).map(k=>
           <label key={k}>{t(k==='car'?'carId':k)}<input type="number" min={0} step="any" value={settings[k]||''}
-            onChange={e=>configure({[k]:Number(e.target.value)})}/></label>)}</div>
+            onChange={e=>configure({[k]:Number(e.target.value)})}/></label>)}
+        {(['refuelRate','tyreSeconds','inSeconds','outSeconds'] as const).map(k=>
+          <label key={k}>{t(k)}<input type="number" min={0} step="any" value={settings[k]||''}
+            onChange={e=>configure({[k]:Number(e.target.value)||undefined})}/></label>)}</div>
+        <label><input type="checkbox" checked={settings.simultaneous===true}
+          onChange={e=>configure({simultaneous:e.target.checked||undefined})}/>{t('simultaneous')}</label>
+        <p>{t('serviceHint')}</p>
         {input.participants.map(p=><div key={p.memberId}>
           <h3>{name(p.memberId)}</h3>
           {p.training&&<p>{t('training')} · {p.training.samples} {t('laps')} · {p.training.pace} s · {p.training.litresPerLap??'—'} l</p>}
@@ -107,7 +121,9 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
     {invalid&&<p role="alert">{t('invalid')}</p>}
     {!!f.stints.length&&<>
       {!locked&&<p>{t('hint')}</p>}
+      {!!away&&<p role="alert">{away} {t('awayStints')}{!locked&&!current.live&&' '+t('awayFix')}</p>}
       <Timeline t={t} lockedPlan={current.live?current.plan:undefined} people={people.map(p=>({id:p.memberId,name:name(p.memberId)}))} plan={preview} forecast={f}
+        available={(id,i)=>canServe(preview,f,i,id,people.find(p=>p.memberId===id)?.windows??[])}
         lockedUntil={locked||busy?Infinity:current.live?current.serverMs:-Infinity} onChange={update}/>
       {issues.map((v,i)=>{
         const s=f.stints.find(x=>x.id===v.stintId);

@@ -61,6 +61,29 @@ export function members(env: MemberEnv) {
     await db.prepare('UPDATE bans SET pending=0 WHERE memberId=?').bind(memberId).run();
   }
 
+  /** Hands the team lead to another member. Both roles change together or not at all. */
+  async function transfer(actor: Actor, memberId: string) {
+    if (actor.role !== 'chief' || memberId === actor.memberId || !await authorize(actor, actor.teamId)) throw new Forbidden();
+    const [, raised] = await db.batch([
+      db.prepare(`UPDATE members SET role='member' WHERE memberId=? AND role='chief'
+        AND EXISTS (SELECT 1 FROM members m WHERE m.memberId=? AND m.teamId=? AND m.role='member')`)
+        .bind(actor.memberId, memberId, actor.teamId),
+      db.prepare(`UPDATE members SET role='chief' WHERE memberId=? AND teamId=? AND role='member'
+        AND NOT EXISTS (SELECT 1 FROM members m WHERE m.teamId=? AND m.role='chief')`)
+        .bind(memberId, actor.teamId, actor.teamId),
+    ]);
+    if (!raised?.meta.changes) throw new Forbidden();
+  }
+
+  /** Teams that would lose their only lead while other members remain. */
+  async function abandoned(userId: string) {
+    const { results } = await db.prepare(`SELECT teamId FROM members c WHERE userId=? AND role='chief'
+      AND EXISTS (SELECT 1 FROM members m WHERE m.teamId=c.teamId AND m.userId<>c.userId)
+      AND NOT EXISTS (SELECT 1 FROM members m WHERE m.teamId=c.teamId AND m.userId<>c.userId AND m.role='chief')`)
+      .bind(userId).all<{ teamId: string }>();
+    return results.map(r => r.teamId);
+  }
+
   async function leave(actor: Actor) {
     if (actor.role !== 'member' || !await authorize(actor, actor.teamId)) throw new Forbidden();
     const key = await hash(actor.userId);
@@ -68,5 +91,5 @@ export function members(env: MemberEnv) {
     return key;
   }
 
-  return { authorize, rotate, join, revoke, leave };
+  return { authorize, rotate, join, revoke, leave, transfer, abandoned };
 }

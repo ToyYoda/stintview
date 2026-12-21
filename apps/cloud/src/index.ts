@@ -101,6 +101,8 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
     const access = members(env);
     try {
       if (pathname === '/api/v1/erase') {
+        const teams = await access.abandoned(user.userId);
+        if (teams.length) return Response.json({ error: 'transfer-required', teams }, { status: 409 });
         await privacy(env).erase(user.userId);
         return new Response(null, { status: 204 });
       }
@@ -115,7 +117,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
         if (typeof data?.code !== 'string') return new Response(null, { status: 422 });
         return Response.json(await access.join(user.userId, data.code));
       }
-      const op = /^\/api\/v1\/teams\/[^/]+\/(invite|revoke)$/.exec(pathname);
+      const op = /^\/api\/v1\/teams\/[^/]+\/(invite|revoke|transfer)$/.exec(pathname);
       if (op) {
         const actor = await authenticate(req, env);
         if (!actor) throw new Forbidden();
@@ -126,7 +128,8 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
         }
         const data = await req.json().catch(() => null);
         if (typeof data?.memberId !== 'string') return new Response(null, { status: 422 });
-        await access.revoke(actor, data.memberId);
+        if (op[1] === 'transfer') await access.transfer(actor, data.memberId);
+        else await access.revoke(actor, data.memberId);
         return new Response(null, { status: 204 });
       }
     } catch (error) {

@@ -19,6 +19,8 @@ async function remove(env: MemberEnv, sql: string, ...args: string[]) {
 }
 export {deviceActor} from './auth';
 
+/** Pairings waiting for approval at the same time. Each one expires after two minutes. */
+const PENDING = 10;
 const status = (status: number) => new Response(null, { status });
 const json = (body: object) => Response.json(body, { headers: { 'cache-control': 'no-store' } });
 
@@ -43,6 +45,10 @@ export async function devices(req: Request, env: MemberEnv, op: string) {
   if (op === 'begin') {
     const code = uuid(env), proof = uuid(env);
     const now = time(env);
+    // Pairing starts without a session. The cap bounds what strangers can write per day.
+    const open = await db.prepare('SELECT count(*) AS n FROM devices WHERE tokenHash IS NULL AND expiresMs>?')
+      .bind(now).first<{ n: number }>();
+    if (open && open.n >= PENDING) return status(429);
     await db.batch([
       db.prepare('DELETE FROM devices WHERE tokenHash IS NULL AND expiresMs<=?').bind(now),
       db.prepare('INSERT INTO devices(deviceId,codeHash,proofHash,expiresMs) VALUES(?,?,?,?)')

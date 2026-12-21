@@ -1,6 +1,6 @@
 import {earlyDuty} from '../../planner/src/endurance/exception';
 import React,{useEffect,useState,useRef} from 'react';
-import {fairShare} from '@stintview/planner';
+import {canServe,fairShare} from '@stintview/planner';
 import {editableStints,previewLive} from '../../planner/src/endurance/replan';
 import type {Actor,Action,Command,Explanation,LiveChange,Reply,Snapshot} from '../../protocol/src/cloud';
 import {RequestCard} from './RequestCard';
@@ -140,6 +140,8 @@ function RacePlan(props:LiveProps){
       {lost&&<p role='alert'>{t('lostDraft')}</p>}
       <Timeline t={t} people={people.filter(p=>assigned.includes(p.id)).map(p=>({...p,name:name(p.id)}))} plan={view.plan}
         lockedUntil={editable&&!stale&&valid?current?.startMs??Infinity:Infinity}
+        available={props.availability&&((id,i)=>i<=r.index||canServe(view.plan,{starts:[],stopsCharged:0,
+          stints:rows as never},i,id,props.availability!.find(p=>p.memberId===id)?.windows??[]))}
         forecast={{starts:view.forecast.starts,stopsCharged:r.index,stints:rows.map(f=>({...f,source:'live',fuelSource:'live',
           pace:null,litresPerLap:null,seconds:(f.endMs-f.startMs)/1000,stopSeconds:f.stopSeconds??0}))}}
         onChange={plan=>plan.stints.forEach(({id,driverId,spotterId},i)=>{
@@ -147,13 +149,13 @@ function RacePlan(props:LiveProps){
           if(old.driverId!==driverId||old.spotterId!==spotterId)change({id,
             ...(old.driverId!==driverId?{driverId}:{}),...(old.spotterId!==spotterId?{spotterId}:{})});
         })}/>
-      {editable&&editableStints(s).map(n=>{
+      {editable&&<div className="sv-settings">{editableStints(s).map(n=>{
         const old=s.plan.stints[n-1]!;
         return <label key={old.id}>#{n} · {t('minutesShort')}
           <input type="number" disabled={stale} min={1} max={1440} step="any"
             value={changes.find(c=>c.id===old.id)?.minutes??Number(((old.to-old.from)/60000).toFixed(2))}
             onChange={e=>change({id:old.id,minutes:Number(e.target.value)})}/></label>;
-      })}
+      })}</div>}
       {dirty&&<>
         {diffs}
         {!valid&&<p role="alert">{t('error')}</p>}

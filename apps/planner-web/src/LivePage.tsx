@@ -13,7 +13,7 @@ const compare=(input:RaceInput,version:number)=>new Promise<Candidate[]>((resolv
   w.postMessage({input,version});
 });
 
-export function LivePage({s,roster,entry,t,reload}:{s:Snapshot;roster:Roster;entry:Race;t:Translate;reload:()=>Promise<void>}){
+export function LivePage({s,roster,entry,t,reload,apply}:{s:Snapshot;roster:Roster;entry:Race;t:Translate;reload:()=>Promise<void>;apply:(s:Snapshot)=>Promise<void>}){
   const {key}=s;
   return <>
     {!s.race&&s.canActivate&&<button onClick={()=>void reload().catch(()=>{})}>{t('refresh')}</button>}
@@ -25,14 +25,19 @@ export function LivePage({s,roster,entry,t,reload}:{s:Snapshot;roster:Roster;ent
       explain={candidates=>request<Explanation[]>(teamPath(key.teamId)+'/explain',
         {candidates,locale:document.documentElement.lang==='en'?'en':'de'})}
       send={async cmd=>{
-        try{return await request<Reply>(teamPath(key.teamId)+'/commands',cmd)}
-        catch(e){
-          const typed=replyOf(e);
-          if(typed)return typed;
-          if(e instanceof Error&&e.message==='409')return {error:'conflict',current:await snapshot(key)};
+        const take=(current:Snapshot)=>void apply(current).catch(()=>{});
+        try{
+          const reply=await request<Snapshot>(teamPath(key.teamId)+'/commands',cmd);
+          take(reply);
+          return reply;
+        }catch(e){
+          let reply:Reply|undefined=replyOf(e);
+          if(!reply&&e instanceof Error&&e.message==='409')reply={error:'conflict',current:await snapshot(key)};
+          if(reply&&'error' in reply&&reply.error==='conflict')take(reply.current);
+          else void reload().catch(()=>{});
+          if(reply)return reply;
           throw e;
         }
-        finally{void reload().catch(()=>{})}
       }}/>
   </>;
 }

@@ -4,9 +4,10 @@ import type {Actor,Command,EntryKey,Reply,Snapshot} from '../../../packages/prot
 import {previewLive} from '../../../packages/planner/src/endurance/replan';
 import {applyPlan,withdraw} from './plan-actions';
 import type {RaceEvent,RaceSample} from '../../../packages/protocol/src/cloud';
-import {activate,applyEvent,observe} from './live';
+import {activate,advance,applyEvent,observe} from './live';
 import {planningInput,type Training} from '../../../packages/planner/src/endurance/draft';
 import {validate} from '../../../packages/planner/src/endurance/rules';
+import {dutyInterval} from '../../../packages/planner/src/endurance/live';
 import type {ServiceBlock} from '../../../packages/planner/src/endurance/availability';
 import {hash} from './auth';
 import {agreed} from '../../../packages/planner/src/endurance/agreement';
@@ -18,6 +19,8 @@ import type {TeamStorage} from './team-schema';
 const label=(v:unknown):v is string=>typeof v==='string' && v.length>0 && v.length<=256;
 const id=(k:EntryKey)=>JSON.stringify([k.teamId,k.eventId,k.slotId,k.carEntryId]);
 const invalid={error:'invalid'} as const;
+/** Stored replies per team for retried commands. Older ones answer with the current state or a conflict. */
+const KEPT_REPLIES=200;
 
 export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapshot)=>void,
   verified:()=>{sample:RaceSample;actor:Actor}|undefined=()=>undefined) {
@@ -37,8 +40,21 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     const saved=read<Snapshot>('SELECT payload FROM plans WHERE entry=?',id(key));
     const current:Snapshot={key:{teamId,eventId,slotId,carEntryId},version:0,seq:0,forecastRevision:0,
       source:null,updatedMs:0,plan:{stints:[]},forecast:{starts:[]},events:[],...saved,inputRevision,serverMs:now()};
+    // Time passes without events: an overdue stop or a forgotten finish becomes a stored change once.
+    const passed=advance(current);
+    if(passed){
+      if(passed!==true)current.events.push({seq:current.seq+1,memberId:'',at:passed.at,type:'race',race:passed});
+      current.seq++;
+      store(current);
+      broadcast(current);
+    }
     if(current.requests)current.requests=current.requests.filter(r=>fresh(current,r));
     return {current,race};
+  }
+  /** Brings every running race up to now. Called by the alarm and before another race starts. */
+  function refresh(){
+    for(const row of [...sql.exec("SELECT payload FROM plans WHERE json_extract(payload,'$.live')=1")])
+      load((JSON.parse(row.payload) as Snapshot).key);
   }
   async function snapshot(key:EntryKey):Promise<Snapshot>{
     const state=load(key);
@@ -55,15 +71,22 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     const booked:ServiceBlock[]=[];
     for(const row of sql.exec('SELECT payload FROM plans WHERE entry<>?',id(key))){
       const other:Snapshot=JSON.parse(row.payload);
-      for(const s of other.plan.stints)for(const memberId of [s.driverId,s.spotterId])
-        if(memberId)booked.push({key:other.key,memberId,interval:[s.from,s.to]});
+      for(const [i,s] of other.plan.stints.entries()){
+        const interval=dutyInterval(other,i);
+        if(interval)for(const memberId of [s.driverId,s.spotterId])
+          if(memberId)booked.push({key:other.key,memberId,interval});
+      }
     }
     return booked;
   }
   function persist(current:Snapshot,memberId:string,type:Command['action']['type'],race?:RaceEvent){
-    const entry=id(current.key);
     if(type==='withdraw')current.exceptions=current.exceptions?.filter(g=>g.memberId!==memberId);
     if(!['ask','answer','race','bind','checkIn','heartbeat','checkOut'].includes(type))current.version++;
+    current.events.push({seq:++current.seq,memberId,at:current.serverMs,type,race});
+    store(current);
+  }
+  function store(current:Snapshot){
+    const entry=id(current.key);
     if(current.requests)current.requests=current.requests.filter(r=>fresh(current,r));
     if(current.race&&current.settings){
       const people=participants(current.key);
@@ -80,7 +103,6 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
       })??[];
     }
     current.updatedMs=current.serverMs;
-    current.events.push({seq:++current.seq,memberId,at:current.serverMs,type,race});
     sql.exec('INSERT OR REPLACE INTO plans VALUES (?,?)',entry,JSON.stringify(current));
     queue(sql,entry,current,current.serverMs);
   }
@@ -144,7 +166,11 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         if(!event)return invalid;
       }else if(action?.type==='bind'){
         const source=verified();
-        if(action.session!==null&&(!source||source.actor.teamId!==key.teamId||active()||
+        if(action.session!==null){
+          refresh();
+          if(active())return {error:'race-active'};
+        }
+        if(action.session!==null&&(!source||source.actor.teamId!==key.teamId||
            !participants(key,members).some(p=>p.memberId===source.actor.memberId)))return invalid;
         if(!activate(current,race,action.session,source?.sample))return invalid;
       }else if(action?.type==='race'){
@@ -211,7 +237,10 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
         current.inputRevision=load(key)!.current.inputRevision;
       }else if(current.live||!action||!applyPlan(current,action,race,participants(key,members),training,duties(key)))return invalid;
       persist(current,actor.memberId,asking?'ask':action.type,event);
+      // A repeated sign of life is harmless. It needs neither a stored reply nor a reload in every browser.
+      if(action.type==='heartbeat')return current;
       sql.exec('INSERT INTO replies VALUES (?,?,?,?)',...params,JSON.stringify({digest,reply:guest?undefined:current}));
+      sql.exec('DELETE FROM replies WHERE rowid<=(SELECT max(rowid) FROM replies)-CAST(? AS INTEGER)',String(KEPT_REPLIES));
       committed=current;
       return current;
     });
@@ -247,7 +276,7 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     const race=read<{rules?:{fairShare?:boolean}}>('SELECT payload FROM races WHERE slotId=?',key.slotId);
     const assigned=participants(key).map(p=>p.memberId);
     const current=await snapshot(key);
-    const ids=new Set([...assigned,actor.memberId,...current.events.map(e=>e.memberId)]);
+    const ids=new Set([...assigned,actor.memberId,...current.events.flatMap(e=>e.memberId?[e.memberId]:[])]);
     return {snapshot:current,availability:participants(key).map(({memberId,windows,maxDrive,maxActive,spotterOnly})=>
       ({memberId,windows,maxDrive,maxActive,spotterOnly})),fairShare:race?.rules?.fairShare===true,assigned,
       actor:{teamId:actor.teamId,role:actor.role,memberId:actor.memberId},
@@ -262,5 +291,5 @@ export function commands(storage:TeamStorage,now:()=>number,broadcast:(s:Snapsho
     }
     return {error:'expired'};
   }
-  return {accept:acceptor(dispatch),answer,dispatch,snapshot,recheck,telemetry,active,desktop};
+  return {accept:acceptor(dispatch),answer,dispatch,snapshot,recheck,refresh,telemetry,active,desktop};
 }

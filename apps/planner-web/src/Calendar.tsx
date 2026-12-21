@@ -24,7 +24,10 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
   const [link,setLink]=useState('');
   const [offline,setOffline]=useState(!navigator.onLine);
   const [now,tick]=useState(Date.now);
+  const [mail,ring]=useState(0);
   const generation=useRef(0);
+  const latest=useRef<Data>();
+  latest.current=data;
   function stale(){
     ++generation.current;
     setOffline(true);
@@ -36,6 +39,11 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
     const roster=await request<Roster>(base+'/roster');
     const training=await request<Training[]>(base+'/training');
     if(token!==generation.current)return;
+    show({training,catalog,races,roster,snapshots,checked:Date.now()});
+    ring(n=>n+1);
+  }
+  function show(next:Data){
+    const {roster,races,snapshots}=next;
     if(userId){
       const name=(id:string|null)=>roster.members.find(m=>m.memberId===id)?.displayName||id||'';
       saveView(userId,snapshots.map((s,i)=>({
@@ -43,8 +51,19 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
         stints:s.plan.stints.map((row,j)=>({start:s.forecast.starts[j]??row.from,driver:name(row.driverId),spotter:name(row.spotterId)}))
       })),teamId);
     }
-    setData({training,catalog,races,roster,snapshots,checked:Date.now()});
+    latest.current=next;
+    setData(next);
     setOffline(!navigator.onLine);
+  }
+  // Takes one newer plan without loading the rest. Changed registrations need the roster too.
+  function apply(s:Snapshot){
+    const old=latest.current;
+    const i=old?.snapshots.findIndex(v=>JSON.stringify(v.key)===JSON.stringify(s.key))??-1;
+    if(!old||i<0||old.snapshots[i]!.inputRevision!==s.inputRevision)return load();
+    if(s.seq<old.snapshots[i]!.seq)return Promise.resolve();
+    ++generation.current;
+    show({...old,checked:Date.now(),snapshots:old.snapshots.map((v,j)=>i===j?s:v)});
+    return Promise.resolve();
   }
   function failed(error:unknown){
     if(error instanceof Error&&error.message==='403'){clearView();setData(undefined);setMessage('error')}
@@ -63,7 +82,13 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
       failed(error);
     });
     refresh();
-    const stop=watch(teamId,refresh,stale);
+    const stop=watch(teamId,refresh,stale,h=>{
+      if('inbox' in h){ring(n=>n+1);return}
+      if(!('key' in h)){refresh();return}
+      const known=latest.current?.snapshots.find(v=>JSON.stringify(v.key)===JSON.stringify(h.key));
+      if(!known){refresh();return}
+      if(known.seq<h.seq)snapshot(h.key).then(apply).catch(error=>{stale();failed(error)});
+    });
     const timer=setInterval(()=>tick(Date.now()),15000);
     return ()=>{++generation.current;stop();clearInterval(timer)};
   },[base]);
@@ -106,11 +131,12 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
         {link&&<input readOnly value={link} onFocus={e=>e.target.select()}/>}
         {roster.members.filter(m=>m.memberId!==roster.memberId).map(m=>
           <div className="row" key={m.memberId}>{m.displayName||m.memberId}
-            <button onClick={()=>confirm(t('confirm'))&&run(()=>request(base+'/revoke',{memberId:m.memberId}))}>{t('ban')}</button>
+            <button onClick={()=>confirm(t('confirm'))&&run(async()=>{await request(base+'/revoke',{memberId:m.memberId});setLink('')})}>{t('ban')}</button>
+            <button onClick={()=>confirm(t('confirmTransfer'))&&run(()=>request(base+'/transfer',{memberId:m.memberId}))}>{t('transfer')}</button>
           </div>)}
       </>}
     </details>
-    {userId&&<Inbox teamId={teamId} pushKey={pushKey} t={t} select={select} checked={data.checked}
+    {userId&&<Inbox teamId={teamId} pushKey={pushKey} t={t} select={select} checked={mail}
       names={new Map(roster.members.map(m=>[m.memberId,m.displayName]))}/>}
     <h1 id="calendar">{t('calendar')}</h1>
     {!race?<p>{t('empty')}</p>:<>
@@ -135,9 +161,8 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
           </form>)}
       </section>
       {entry&&<>
-        <Availability key={JSON.stringify([slotId,mine??roster.profile])} t={t} entry={entry} profile={roster.profile}
+        <div className="pair"><Availability key={JSON.stringify([slotId,mine??roster.profile])} t={t} entry={entry} profile={roster.profile}
           registration={mine} run={run}/>
-        <p role="status">{message}</p>
         <section><h2>{t('roster')} · {cars.map(c=>carName(c.key.carEntryId)+' · '+t('version')+' '+current(c).version).join(' / ')}</h2>
           {registrations.map(r=><div key={r.memberId} className="row">
             <strong>{roster.members.find(m=>m.memberId===r.memberId)?.displayName||r.memberId}</strong>
@@ -147,9 +172,10 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
             {chief&&cars.filter(c=>c.key.carEntryId!==r.carEntryId).map(c=>
               <button key={c.key.carEntryId} onClick={()=>run(async()=>{await dispatch(current(c),{type:'assign',memberId:r.memberId})})}>{t('assign')} · {carName(c.key.carEntryId)}</button>)}
           </div>)}
-        </section>
+        </section></div>
+        <p role="status">{message}</p>
         {cars.map(c=><React.Fragment key={JSON.stringify(c.key)}>
-          <LivePage s={current(c)} roster={roster} entry={c} t={t} reload={load}/>
+          <LivePage s={current(c)} roster={roster} entry={c} t={t} reload={load} apply={apply}/>
           {!current(c).race&&<PlanPage key={JSON.stringify([c.key.teamId,c.key.eventId,c.key.slotId,c.key.carEntryId])}
           t={t} current={current(c)} snapshots={data.snapshots} entry={c} training={data.training} roster={roster} run={run}/>}
         </React.Fragment>)}
