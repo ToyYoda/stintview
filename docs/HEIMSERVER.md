@@ -55,6 +55,6 @@ Zum Rückspielen `docker compose down`, den Inhalt von `/srv/stintview/data` bei
 git pull && docker compose up -d --build
 ```
 
-Nicht während eines Rennens aktualisieren, der Dienst ist dabei kurz weg. Datenbankänderungen spielt er beim Start selbst ein. `https://<adresse>/api/v1/health` antwortet mit `{"ok":true}`.
+Nicht während eines Rennens aktualisieren, der Dienst ist dabei kurz weg. Datenbankänderungen spielt er beim Start selbst ein. `https://<adresse>/api/v1/health` antwortet mit `{"ok":true}`. Endet die Discord-Anmeldung mit 401, zeigt `docker compose logs` den Grund. „certificate is not trusted“ bedeutet fehlende Stammzertifikate im Image.
 
 Vor Änderungen am Paket: `pnpm --filter @stintview/planner-web build`, dann `pnpm --filter @stintview/cloud selfhost:smoke`. Der Test startet den Dienst mit künstlichen Konten, beendet ihn hart und prüft Neustart, WebSocket, gesperrte interne Pfade, Sicherung und Rückspielen.
