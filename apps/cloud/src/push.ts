@@ -32,7 +32,7 @@ export function push(env:Env,send:(url:string,init:RequestInit)=>Promise<Respons
         const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,new TextEncoder().encode(token));
         if(!current())return 'failed';
         // Empty Web Push payload. Only the installed worker supplies text and destination.
-        const res=await send(subscription,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
+        const res=await send(subscription,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(5000),
           headers:{TTL:'120',Authorization:'vapid t='+token+'.'+encode(new Uint8Array(sig))+', k='+env.VAPID_PUBLIC}});
         if(res.status===410||res.status===404)await env.DB.prepare('DELETE FROM subscriptions WHERE memberId=? AND subscription=?')
           .bind(memberId,subscription).run();

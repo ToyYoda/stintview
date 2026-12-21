@@ -36,7 +36,7 @@ function redirect(location: string, name: string, value: string, seconds: number
 async function discordUser(env: Env, code: string) {
   const send = env.discord ?? globalThis.fetch;
   const token = await send('https://discord.com/api/oauth2/token', {
-    method: 'POST', redirect: 'error',
+    method: 'POST', redirect: 'manual',
     body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET,
       grant_type: 'authorization_code', code, redirect_uri: env.ORIGIN + callback }),
   });
@@ -44,7 +44,7 @@ async function discordUser(env: Env, code: string) {
   const access = (await token.json())?.access_token;
   if (typeof access !== 'string' || !access) return null;
   const profile = await send('https://discord.com/api/users/@me', {
-    redirect: 'error', headers: { authorization: 'Bearer ' + access },
+    redirect: 'manual', headers: { authorization: 'Bearer ' + access },
   });
   if (!profile.ok) return null;
   const id = (await profile.json())?.id;
