@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/dist-*
+**/.env
+**/.wrangler
+**/release*
+.git
+_site
+.data

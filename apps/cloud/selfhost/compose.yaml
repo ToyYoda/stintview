@@ -1,0 +1,15 @@
+services:
+  stintview:
+    build:
+      context: ../../..
+      dockerfile: apps/cloud/selfhost/Dockerfile
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    ports: ["8797:8797"]
+    volumes:
+      - /srv/stintview/data:/data
+      - /srv/stintview-backup:/backup
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: { driver: local, options: { max-size: 10m, max-file: "3" } }

@@ -66,6 +66,13 @@ contextBridge.exposeInMainWorld('stintview', {
   videoSource: (want) => ipcRenderer.invoke('video:source', want),
   // Setup window
   getState: () => ipcRenderer.invoke('app:state'),
+  beginPair: () => ipcRenderer.invoke('cloud:beginPair'),
+  finishPair: code => ipcRenderer.invoke('cloud:finishPair', code),
+  unlink: () => ipcRenderer.invoke('cloud:unlink'),
+  cloudTeams: () => ipcRenderer.invoke('cloud:teams'),
+  selectCloud: id => ipcRenderer.invoke('cloud:select', id),
+  endurance: command => ipcRenderer.invoke('cloud:endurance', command),
+  cloudState: () => ipcRenderer.invoke('cloud:readRendererState'),
   onState: (cb) => ipcRenderer.on('app-state', (_e, state) => cb(state)),
   join: (data) => ipcRenderer.invoke('app:join', data),
   create: (data) => ipcRenderer.invoke('app:create', data),
@@ -79,5 +86,6 @@ contextBridge.exposeInMainWorld('stintview', {
   pitImport: (choose) => ipcRenderer.invoke('app:pit-import', choose),
   // Stint planner: lap times from the .ibt archive; open the page (resolves { error })
   lapImport: (choose) => ipcRenderer.invoke('app:lap-import', choose),
+  openPitWall: () => ipcRenderer.invoke('app:pitwall'),
   openPlanner: () => ipcRenderer.invoke('app:planner-open'),
 });

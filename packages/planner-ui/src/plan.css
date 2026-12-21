@@ -1,0 +1,22 @@
+.sv-live{min-width:0;overflow-wrap:anywhere}
+.sv-live:empty{display:none}
+.sv-live button:not(.sv-axis button){margin:4px 8px 4px 0}
+.sv-live fieldset{min-width:0}
+.sv-live input,.sv-live select{max-width:100%}
+.sv-live label{display:grid;gap:4px;margin-block:8px}
+.sv-axis{display:flex;overflow:auto;background:#111319;margin:18px 0;scroll-padding-left:110px}
+.sv-axis>div{flex:1 1 0;min-width:50px}
+.sv-axis strong,.sv-axis span,.sv-axis button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;padding:9px 5px}
+.sv-axis strong{height:103px;font-size:12px;line-height:17px;border-bottom:2px solid #e2293d}
+.sv-axis span,.sv-axis button{height:46px;width:100%;border:1px solid #343946;border-radius:0;background:#191c23}
+.sv-axis .sv-names{position:sticky;left:0;flex:0 0 106px;background:#1b1d24;z-index:1}
+.sv-axis .driver{background:#ce1d31}
+.sv-axis .spotter{background:#20559e}
+.sv-axis .away{background:repeating-linear-gradient(135deg,#2a2d36 0 5px,#14161b 5px 10px);color:#8d94a1}
+.sv-axis .driver.away{background:repeating-linear-gradient(135deg,#ce1d31 0 7px,#5e0f19 7px 14px);color:white;box-shadow:inset 0 0 0 3px #ffb84d}
+.sv-axis .spotter.away{background:repeating-linear-gradient(135deg,#20559e 0 7px,#102a4f 7px 14px);color:white;box-shadow:inset 0 0 0 3px #ffb84d}
+.sv-axis button:disabled{opacity:1;cursor:default}
+.sv-axis button:focus-visible{outline:2px solid white;outline-offset:-3px}
+.sv-axis button[draggable=true]{cursor:grab}
+.sv-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.sv-settings label{margin:0}

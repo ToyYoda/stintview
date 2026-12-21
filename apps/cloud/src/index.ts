@@ -1,0 +1,143 @@
+import {allowed} from './push';
+import { training } from './training';
+import { desktopRoute, authenticate, identity, login, oauth, validWrite } from './auth';
+import { stream } from './pilot';
+import { catalog } from './catalog';
+import { uuid } from './env';
+import { devices } from './devices';
+import { CleanupPending, privacy } from './privacy';
+import { members, Forbidden, type MemberEnv } from './members';
+import { explanation } from './explain';
+export { TeamObject } from './team-object';
+export { authenticate } from './auth';
+
+export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
+  const { pathname } = new URL(req.url);
+  const get = req.method === 'GET';
+  if (get && pathname === '/api/v1/health') return Response.json({ ok: true });
+  if (get && (pathname === login || pathname === login + '/callback')) return oauth(req, env);
+  if (req.method === 'POST' && pathname.startsWith('/api/v1/devices/'))
+    return devices(req, env, pathname.slice('/api/v1/devices/'.length));
+  const stats = /^\/api\/v1\/teams\/([^/]+)\/training$/.exec(pathname);
+  if (stats) return training(req,env,stats[1]!);
+  const route = /^\/api\/v1\/teams\/([^/]+)\/stream$/.exec(pathname);
+  if (get && route && !new URL(req.url).searchParams.has('planner')) return stream(req, env, route[1]!);
+  const desktop=desktopRoute(req);
+  if(desktop)return env.TEAMS?.getByName(desktop).fetch(req)??new Response(null,{status:503});
+  const user = await identity(req, env);
+  if (get && pathname === '/api/v1/devices' && user) {
+    const rows = await env.DB.prepare('SELECT deviceId FROM devices WHERE userId=? AND tokenHash IS NOT NULL')
+      .bind(user.userId).all();
+    return Response.json(rows.results, { headers: { 'cache-control': 'no-store' } });
+  }
+  if (!user) return new Response(null, { status: 401 });
+  if (get && pathname === '/api/v1/session') {
+    return Response.json({ userId:user.userId,pushKey:env.VAPID_PRIVATE?env.VAPID_PUBLIC:undefined,csrf: user.csrf, admin: user.discordId === env.ADMIN_DISCORD_ID }, { headers: { 'cache-control': 'no-store' } });
+  }
+  if (!get && !validWrite(req, env, user)) return new Response(null, { status: 403 });
+  if (/^\/api\/v1\/catalog(?:\/|$)/.test(pathname))
+    return catalog(req,env,user.discordId === env.ADMIN_DISCORD_ID);
+  if(req.method==='POST'&&pathname==='/api/v1/logout'){
+    const endpoint=(await req.json().catch(()=>null))?.endpoint;
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM subscriptions WHERE subscription=? AND memberId IN (SELECT memberId FROM members WHERE userId=?)')
+        .bind(typeof endpoint==='string'?endpoint:'',user.userId),
+      env.DB.prepare('DELETE FROM sessions WHERE userId=? AND csrf=?').bind(user.userId,user.csrf)
+    ]);
+    return new Response(null,{status:204,headers:{'set-cookie':'__Host-session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0'}});
+  }
+  if(req.method==='POST'&&/^\/api\/v1\/teams\/[^/]+\/push$/.test(pathname)){
+    const actor=await authenticate(req,env);
+    if(!actor)return new Response(null,{status:403});
+    const body=await req.json().catch(()=>null);
+    if(!allowed(body?.endpoint)||typeof body.enabled!=='boolean'||body.enabled&&(!env.VAPID_PRIVATE||!env.VAPID_PUBLIC))
+      return new Response(null,{status:422});
+    const db=env.DB;
+    if(body.enabled)await db.batch([
+      db.prepare('DELETE FROM subscriptions WHERE subscription=? AND memberId IN (SELECT memberId FROM members WHERE userId<>?)')
+        .bind(body.endpoint,user.userId),
+      db.prepare('INSERT OR IGNORE INTO subscriptions VALUES (?,?)').bind(actor.memberId,body.endpoint)
+    ]);
+    else await db.prepare('DELETE FROM subscriptions WHERE memberId=? AND subscription=?').bind(actor.memberId,body.endpoint).run();
+    return new Response(null,{status:204});
+  }
+  if (get && pathname === '/api/v1/teams') {
+    const rows = await env.DB.prepare('SELECT teamId,name,role,memberId FROM teams JOIN members USING(teamId) WHERE userId=?')
+      .bind(user.userId).all();
+    return Response.json(rows.results,{headers:{'cache-control':'no-store'}});
+  }
+  if (req.method === 'POST' && /^\/api\/v1\/teams\/[^/]+\/explain$/.test(pathname)) return explanation(req, env);
+  const raceRoute = /^\/api\/v1\/teams\/([^/]+)\/(?:races|roster|commands|snapshot|reminders|stream)$/.exec(pathname);
+  if (raceRoute && (get || req.method === 'POST'))
+    return env.TEAMS?.getByName(raceRoute[1]!).fetch(req) ?? new Response(null,{status:503});
+  if (get && (pathname === '/api/v1/export' || /^\/api\/v1\/teams\/[^/]+\/export$/.test(pathname))) {
+    const actor = await authenticate(req, env);
+    if (!actor && pathname !== '/api/v1/export') return new Response(null, { status: 403 });
+    const data = privacy(env);
+    try {
+      const bytes = actor ? await data.exportData(actor, 'team') : await data.self(user.userId);
+      return new Response(new Uint8Array(bytes), { headers: {
+        'content-type': 'application/json', 'cache-control': 'no-store',
+        'content-disposition': 'attachment; filename="export.json"',
+      } });
+    } catch (error) {
+      return new Response(null, { status: error instanceof Forbidden ? 403 : 503 });
+    }
+  }
+  if (req.method === 'POST' && pathname === '/api/v1/teams') {
+    if (user.discordId !== env.ADMIN_DISCORD_ID) return new Response(null, { status: 403 });
+    const data = await req.json().catch(() => null);
+    const name = typeof data?.name === 'string' && data.name.trim();
+    if (!name || name.length > 100) return new Response(null, { status: 422 });
+    const teamId = uuid(env);
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO teams(teamId,name) VALUES (?,?)').bind(teamId, name),
+      env.DB.prepare("INSERT INTO members(memberId,teamId,userId,role) VALUES (?,?,?,'chief')")
+        .bind(uuid(env), teamId, user.userId),
+    ]);
+    return Response.json({ teamId }, { status: 201 });
+  }
+  if (req.method === 'POST') {
+    const access = members(env);
+    try {
+      if (pathname === '/api/v1/erase') {
+        const teams = await access.abandoned(user.userId);
+        if (teams.length) return Response.json({ error: 'transfer-required', teams }, { status: 409 });
+        await privacy(env).erase(user.userId);
+        return new Response(null, { status: 204 });
+      }
+      if (/^\/api\/v1\/teams\/[^/]+\/leave$/.test(pathname)) {
+        const actor = await authenticate(req, env);
+        if (!actor) throw new Forbidden();
+        await privacy(env).afterCommit(await access.leave(actor));
+        return new Response(null, { status: 204 });
+      }
+      if (pathname === '/api/v1/join') {
+        const data = await req.json().catch(() => null);
+        if (typeof data?.code !== 'string') return new Response(null, { status: 422 });
+        return Response.json(await access.join(user.userId, data.code));
+      }
+      const op = /^\/api\/v1\/teams\/[^/]+\/(invite|revoke|transfer)$/.exec(pathname);
+      if (op) {
+        const actor = await authenticate(req, env);
+        if (!actor) throw new Forbidden();
+        if (op[1] === 'invite') {
+          const code = await access.rotate(actor);
+          return Response.json({ url: env.ORIGIN + '/#invite=' + encodeURIComponent(code) },
+            { headers: { 'cache-control': 'no-store' } });
+        }
+        const data = await req.json().catch(() => null);
+        if (typeof data?.memberId !== 'string') return new Response(null, { status: 422 });
+        if (op[1] === 'transfer') await access.transfer(actor, data.memberId);
+        else await access.revoke(actor, data.memberId);
+        return new Response(null, { status: 204 });
+      }
+    } catch (error) {
+      if (error instanceof CleanupPending) return new Response(null, { status: 202 });
+      return new Response(null, { status: error instanceof Forbidden ? 403 : 503 });
+    }
+  }
+  return new Response(null, { status: 404 });
+}
+
+export default { fetch, scheduled: (_event: unknown, env: MemberEnv) => privacy(env).retry() };

@@ -1,0 +1,17 @@
+{
+  "name": "stintview-cloud",
+  "assets": { "directory": "../planner-web/dist", "run_worker_first": ["/api/*"] },
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-01",
+  "vars": { "ORIGIN": "http://localhost:8797" },
+  "dev": { "port": 8797 },
+  "triggers": { "crons": ["*/15 * * * *"] },
+  // Optional Workers AI for strategy explanations (A32 7.3). Without this binding the comparison stays complete.
+  // Left disabled: wrangler dev would reach the remote service. Enable for a release only after approval:
+  // "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "TEAMS", "class_name": "TeamObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TeamObject"] }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "stintview-local", "database_id": "00000000-0000-0000-0000-000000000001" }
+  ]
+}

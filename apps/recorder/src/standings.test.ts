@@ -204,6 +204,12 @@ describe('Stint column across a restart of StintView', () => {
   };
   const stint = (s: Standings | null, carIdx: number) => s?.rows.find((r) => r.carIdx === carIdx)?.tyreLaps;
 
+  it('sends live lap fractions on the class rows for the pit wall', () => {
+    const tracker = new StandingsTracker(() => {});
+    const result = tracker.onFrame(race(1000, [5, 6], [0, 0]));
+    expect(result?.classes?.flatMap(c => c.rows.map(r => r.lapDistPct))).toEqual([0.5, 0.5]);
+  });
+
   it('keeps the laps since the last stop for the same session', () => {
     const store = memory();
     const before = new StandingsTracker(() => {}, store);

@@ -11,6 +11,7 @@ const apps = join(here, '..', '..');
 
 await build({
   entryPoints: {
+    'cloud-bridge': join(apps, 'recorder', 'src', 'cloud-bridge.ts'),
     recorder: join(apps, 'recorder', 'src', 'main.ts'),
     server: join(apps, 'server', 'src', 'main.ts'),
     'team-feed': join(apps, 'recorder', 'src', 'team-feed.ts'),

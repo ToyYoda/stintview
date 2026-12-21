@@ -1,5 +1,70 @@
 # StintView – Testplan mit dem Team
 
+## A32 · Abnahme vor dem Pilotbetrieb
+
+Stand Teilplan 6 am 18.12.2026 auf `1946f75` mit lokalen Arbeitskopie-Änderungen. `pnpm test` 301 bestanden, `pnpm -r typecheck`, `node site/build.mjs` und `pnpm --filter @stintview/planner-web build` erfolgreich. Push-Dienst simuliert. Kontowechsel, Entzug einer von zwei Mitgliedschaften, verspätete Antwort nach geänderter Prognose und Sprache nach Neustart des Service Workers geprüft. Der separate Teilplan 7 ist nicht Teil dieses Testlaufs.
+
+**Nacharbeit vom 21.12.2026.** Automatisch geprüft: Verfügbarkeit in offenen Entwürfen, Anfrage über einen Rundenwechsel, überfälliger Stopp und vergessenes Rennende über den Alarm, Suche mit vier und fünf Personen sowie engen Zeitfenstern, stille Lebenszeichen, Sperre samt Link, Übergabe der Teamleitung, Edge-Push-Adressen. Im Browser mit dem Abnahmeserver zusätzlich:
+
+1. Die eigene Verfügbarkeit auf die ersten Stunden kürzen. Vor dem Speichern muss der Hinweis „Noch nicht gespeichert“ erscheinen. Danach sind die übrigen Felder schraffiert und falsch eingeteilte Stints gelb umrandet. **Neu generieren** darf dort niemanden mehr einplanen.
+2. Bei 1.440 und 1.920 px Breite müssen alle 21 Stints ohne seitliches Scrollen sichtbar sein, bei 375 px scrollt nur der Plan.
+3. Rennen starten, einchecken, Seite neu laden. Es darf kein neuer Check-in nötig sein. In einem zweiten Tab dürfen Lebenszeichen keine Netzwerkanfragen auslösen.
+4. Im gekoppelten Probelauf länger fahren als geplant. Der nächste Dienst muss spätestens nach fünf Minuten nachrücken, eine offene Anfrage die nächste gewertete Runde überstehen. Noch offen mit echtem Simulator.
+
+**Eigener Server.** `pnpm --filter @stintview/planner-web build`, dann `pnpm --filter @stintview/cloud selfhost:smoke` muss `SMOKE OK` melden. Auf dem Server nach [HEIMSERVER.md](HEIMSERVER.md): Discord-Anmeldung, Team anlegen, neu starten, Desktop koppeln, Push auf einem Handy, Container-Neustart kurz vor einer fälligen Erinnerung, Sicherung zurückspielen. Noch offen auf echter Hardware.
+
+| Bereich | Lokale Prüfung ab Repository-Wurzel | Ergebnis und verbleibende Prüfung |
+| --- | --- | --- |
+| 1 · Zugriff | `pnpm exec vitest run apps/cloud/src apps/overlay/electron/cloud-auth.test.mjs` | Lokale Anmeldung mit Testantworten, Gerätebindung und Widerruf geprüft. Echte Discord-Konfiguration offen. |
+| 2 · Cloud-Verbindung | `pnpm exec vitest run apps/overlay/electron/cloud-link.test.mjs apps/cloud/src/live.test.ts` | Simulierter Ausfall beim Fahrerwechsel mit isoliertem STINTVIEW_HOME. Verbindungsstatus wechselt, lokale Meldungen laufen weiter, alte Quelle verworfen, neuer Stand ohne vorherige Boxeneinfahrt. Kein 24-h-Test auf Cloudflare. |
+| 3 · Kalender | `pnpm exec vitest run apps/cloud/src/catalog.test.ts apps/planner-web/src/calendar.test.ts packages/planner/src/endurance/availability.test.ts` | Import, Korrekturen, Zeitfenster und Fahrzeugzuordnung lokal geprüft. Vollständiger offizieller Kalender fehlt. |
+| 4 · Stintplan | `pnpm exec vitest run packages/planner/src/endurance packages/planner-ui` | Vergleich mit vollständiger Suche im kleinen Fall, synthetisches 24-h-Rennen, Regeln und Bearbeitung geprüft. Keine Garantie für ein Optimum bei Zeitlimit. |
+| 5 · Rennbetrieb | `pnpm exec vitest run apps/cloud/src/live.test.ts apps/overlay/src/endurance apps/recorder/src/course` | Simulation mit abgegrenztem Testprofil, manuelle Boxenereignisse und Dienstprotokoll. Simulatorbetrieb, vollständige Kartenrunde und echte Spa-Kalibrierung offen. |
+| 6 · Mobilbetrieb | `pnpm exec vitest run apps/cloud/src/reminders.test.ts apps/cloud/src/requests.test.ts apps/cloud/src/push.test.ts apps/planner-web` | 360-px-Test in isoliertem Electron-Profil mit lokaler D1, sechs Testkonten und aktiviertem Service Worker. Offline neu geladen, Version 8 mit Diensten sichtbar, keine API-Antwort im statischen Cache. Nach Wiederverbindung drei ungelesene Nachrichten, nach Lesebestätigung zwei. Nach Abmeldung kein lokaler Plan. Echte Handyinstallation und Push-Zustellung offen. |
+
+**Erinnerung und Ankunft.** Einen Block aus zwei Fahrstints und einem direkt anschließenden Spotterdienst anlegen. Einmal 30 Minuten vor dem ersten Dienst erinnern. Bei fehlendem Check-in 20 Minuten vor Beginn das Team informieren. Mit Vorstart-Check-in wiederholen. Einen Neustart vor Fälligkeit simulieren. Anschließend den Start um drei und dann nochmals um drei Minuten verschieben. Gegenüber der letzten Meldung sind es sechs Minuten, daher genau eine neue Änderungsmeldung erwarten.
+
+**Live-Boxenstopps**
+
+Für den Dienstverlauf zwei Geräte desselben Teammitglieds am selben Auto einchecken. Anwesenheit nur einmal zählen. Ein weiteres Mitglied übernimmt ausdrücklich als Spotter. Den Fahrerwechsel aus einer bestätigten Quelle testen. Verbindung trennen und nach drei Minuten prüfen, dass die unsichere Anwesenheit beim letzten Kontakt endet. Der offizielle Dienst darf durch den Verbindungsabbruch nicht auf eine andere Person wechseln. Nachtrag und Export am Rennende mit unvollständiger Rundenzuordnung prüfen.
+
+Für zwei baugleiche Fahrzeuge die Meldung der Recorder-Quelle prüfen. Nur die passende Zuordnung darf die Session koppeln. Eine Einfahrt vor dem Planstart darf keinen negativen Stint erzeugen. Im Beispiel um 16:32 Uhr die Ansage für die nächste Einfahrt prüfen, widerrufen und für die folgende Runde wiederholen. Die Testwerte für Pace und Distanz unterscheiden sich. Prognosen 16:35 und 16:37 Uhr, ursprünglicher Wechsel 16:58 Uhr, tatsächliche Einfahrt 16:36 Uhr. Zwei ungeklärte Durchfahrten erfassen und getrennt bestätigen.
+
+Strategievergleich (A32 7.2) im laufenden Testrennen: ohne Alternative muss **Manuell umplanen** erscheinen, bei einer oder drei Alternativen genau diese Anzahl mit allen Folgestints. Eine bedingte Alternative darf erst nach angenommener Anfrage übernommen werden. Ohne Antwort meldet der Server eine fehlende Zusage, im Browser mit dem Hinweis „Zusage fehlt noch“. Nach einer Ablehnung rechnet der Vergleich neu und bietet den früheren Einsatz nicht mehr an. Nach angenommener Zusage bleibt eine Alternative, die den früheren Einsatz behält, übernehmbar. Die Übernahme muss auch aus der Pitwall gelingen. Nach einer manuellen Änderung muss eine zuvor berechnete Alternative mit „Änderung nicht gespeichert“ scheitern. Automatisch rechnet der Planner nur bei gekoppelter Session. Eine von Hand gesetzte Stintdauer muss nach Übernahme einer anderen Alternative (etwa Reparatur) gleich bleiben. Bei unbekanntem Pace-Verlust zeigt Fuel Saving „Netto bis zu“ hinter Alternativen mit bekanntem Effekt. Zugeklappt rechnet die Pitwall nicht von selbst.
+
+KI-Erklärung (A32 7.3, Abnahme Teilplan 7): Vergleich mit null, einer und drei Alternativen je einmal ohne KI und einmal mit Stub (`apps/cloud/src/explain.test.ts`). Ohne KI zeigt **KI-Erklärung anfordern** „Keine KI-Erklärung verfügbar“ und der Vergleich bleibt gleich. Mit Stub erscheinen nur Platz und Faktoren bekannter Alternativen mit den lokal berechneten Zahlen. Die Anfrage enthält keine Namen, Fehler und Zeitüberschreitung ändern weder Version noch Alternativen. Die Pitwall zeigt keinen Knopf.
+
+**Stintlänge und Pflicht**
+
+Lokaler Browserdurchlauf mit sechs fiktiven Teammitgliedern, Miniflare und Spa über 24 Stunden. Je Fahrer 101 s und 2,6 l eintragen, alle sechs als gemeldet markieren. Bei 100 l Tank, ohne Reserve und 75 s Boxenverlust Plan erzeugen und speichern. Fahrer per Drag ändern und verwerfen. Finalisieren und in zweiter Ansicht bei 360 px Breite öffnen. Im Test zeigten beide Ansichten Version 8, 35 Pflichtrunden und gesperrte Bearbeitung. Das ist ein synthetischer Test ohne Discord und ohne Live-Telemetrie.
+
+- Tank 100 l, Reserve 1 l, Verbrauch 3,4 l und Rundenzeit 141,35 s. Ohne Service folgt der zweite Stint nach 4.099.150 ms. Einen manuellen 40-Minuten-Stint nach 20 Minuten aktualisieren. Der geplante Wechsel bleibt unverändert.
+- Für zwei gemeldete Fahrer bei 100, 104 und 105 Runden jeweils 13, 13 und 14 Pflichtrunden prüfen. Reine Crew darf den Nenner nicht vergrößern. Bei verzögerten Fahrerwertungen mit 20 zugeordneten von 30 gefahrenen Runden die zehn offenen Runden prüfen.
+- Einen Dienst mit nur 19 Minuten Vorbereitung eintragen und die Warnung prüfen. Bei einem direkt anschließenden Spottereinsatz keine weitere Vorbereitung verlangen. Individuelles Limit für aktive Stints nach Rollenwechsel prüfen.
+
+**Kalender, Meldung und Fahrzeuge**
+
+Für den Konflikttest zwei Tabs mit derselben Planversion öffnen. Nach einer Zuordnung im ersten Tab darf der zweite keine veraltete Änderung durchsetzen. Eine identische Wiederholung nach verlorener Antwort darf nur eine Folgeaktion erzeugen. Bei Verbindungsverlust prüfen, dass der letzte Stand lesbar bleibt und Änderungen erst nach dem Neuladen des aktuellen Stands wieder möglich sind.
+
+1. Als Administrator [vier Beispieltermine](fixtures/planner-demo.json) prüfen und veröffentlichen. Erneuter Import mit vertauschter Reihenfolge der JSON-Felder darf keine Korrektur ergeben.
+2. Als Teamleitung einen Termin auswählen, zweites Fahrzeug hinzufügen und danach die Startzeit der Quelle korrigieren. Die vorhandene Rennkopie muss unverändert bleiben und den abweichenden Stand anzeigen.
+3. Als Mitglied auf einem schmalen Bildschirm zwei getrennte Fenster über ein Wochenende speichern. Nach Neuladen eines entfernen und Grenzen für den Termin ändern. Andere Termine und Profilvorgaben bleiben unverändert. Fahrzeugverwaltung darf für Mitglieder weder im Browser noch per API erlaubt sein.
+4. Europe/Berlin am 25.10.2026 von 02:30 Uhr Sommerzeit bis 02:30 Uhr Winterzeit ergibt 60 Minuten. Am 29.03.2026 ist 02:30 Uhr ungültig.
+
+Teilplan 2 am 17.12.2026 lokal mit `pnpm exec tsx apps/cloud/src/dev/race-load.ts --hours 24` simuliert. Ein Sender, synthetische Eingaben, Fahrerstatus, unveränderte Wertung, keine Rennhistorie. 891.199 Pakete, 8.557 Alarme, 8.558 Alarmplanungen, 8.559 Checkpoints, ein Wiederanlauf und keine simulierten Ausfälle. Hochrechnung 53.118 Objektanfragen und 10.800 GB-s. Noch offen sind Netzwerk, reale Kontingente, dynamische Wertungen und weitere Nutzer.
+
+Lokaler Nachweis 17.12.2026: Basis 207 Tests. Nach Teilplan 1 bestanden 213 Tests sowie Typecheck und Website-Build. Wrangler-Simulation liefert 200 für den Gesundheitscheck und 401 ohne Sitzung. Isolierter Electron-Test zeigt „Pair device in browser“ im Team-Reiter. Keine Anmeldung mit echten Konten.
+
+Nur Testkonten, isoliertes Profil und lokale Bindungen verwenden. [Entwicklungsstand und Rundgang](PLANNER.md). Für den Test mit echten Konten ist eine separate Freigabe erforderlich.
+
+- [ ] Discord simulieren. Fremder oder wiederverwendeter Anmeldezustand scheitert. Ausschließlich der konfigurierte Administrator kann ein Team anlegen.
+- [ ] Mit zwei Mandanten und wiederholtem Beitritt testen. Widerruf, Linkrotation, Rechte nach einem Verbindungsabbruch und Sperre des alten Links prüfen.
+- [ ] Desktop koppeln und entkoppeln. Kein dauerhafter Schlüssel in URL, Logs oder Renderer. Gerätefreigabe nach zwei Minuten ungültig.
+- [ ] Teamexport ohne fremde Kontokennungen und Tokens. Löschung bei Verbindungsabbruch wiederholen. Keine doppelte Wirkung.
+- [ ] Einen Fahrer und zwei Zuschauer koppeln. Ausfall und Wechsel während einer Session auslösen. Veraltete Pakete der früheren Quelle dürfen den neuen Fahrer nicht überschreiben.
+- [ ] Doppelten Sender, Training während des Rennens, Widerruf am geöffneten Gerät und zweiten Fahrzeugeintrag testen. Lokale Anzeigen bleiben ohne Cloud nutzbar.
+- [ ] Im 24-h-Test Nutzdaten, Kontrollnachrichten, eingehende Anfragen, Laufzeit, Datenbanklast und Übertragungslücken getrennt zählen. Reale Abrechnungstage und rollierende 24 Stunden vergleichen.
+
 Gilt ab **Version 0.5.0** (Block 4: „Unfall voraus“). Ziel: alle Funktionen einmal unter echten Bedingungen prüfen – mehrere PCs, Internet, echte iRacing-Session, Fahrerwechsel, gelbe Flaggen, VR.
 Hintergrund zu jeder Funktion: [SPEC.md](SPEC.md). Installation: [ANLEITUNG.md](../ANLEITUNG.md).
 
@@ -321,3 +386,12 @@ Anhang: screenshot.png, recorder.log
 - **VR-Panels** sind nicht anklickbar (nur Tastenkürzel).
 - **SmartScreen-Warnung** bei der Installation (Programm noch nicht signiert).
 - **Zertifikat geändert:** Richtet H den Team-Server neu ein, ohne den Ordner `%APPDATA%\StintView\server` mitzunehmen, melden alle „anderes Zertifikat“ und müssen neu beitreten – so gewollt.
+
+## Pitwall (A31)
+
+Lokaler Richtungsvergleich am 18.12.2026 mit Brands Hatch Grand Prix, TrackID 145, 782 Frames. Im nutzbaren Abschnitt mit 420 Frames über 6,983 s ergaben GPS-Differenzen 192,56 m Ost und 64,18 m Nord. Integration von Geschwindigkeit und YawNorth mit positiven Sinuswerten nach Osten ergibt 193,13 m Ost und 63,78 m Nord. Die alte Darstellung war horizontal gespiegelt. Keine komplette Runde im Ausschnitt. Vollständige Lernfahrt mit mindestens zwei sauberen Runden und Gegnerdaten live weiter offen.
+
+- Ohne Fahrer und Daten aus Anzeigen öffnen, erneut über Tray öffnen. Nur ein Fenster, Wartehinweis. Auf zweiten Monitor ziehen, F11 und Esc, Hoch- und Querformat testen.
+- Klassement, Karte und Telemetrie gleichzeitig sichtbar. Bei großer Starterzahl muss das eigene Auto beim Positionswechsel in den sichtbaren Bereich gelangen. Klassenposition, Pedale, Sprit und Fahrername vor und nach Fahrerwechsel mit Overlays vergleichen. Bei Start/Ziel auf Karte und Ring den Übergang von 99 % auf 0 % prüfen.
+- Monitor-Overlay ausschalten, VR wählen, Sprache wechseln. Pitwall bleibt aktiv. Bei altem Recorder ohne Kartenpositionen keine erfundenen Gegner. Schließen und erneut öffnen.
+- Ohne Cache zunächst Ring, nach zwei passenden Runden Karte. Dreher, Reset, Offtrack und Gelb prüfen. Bei Rückstau eine Kartenmeldung verwerfen und erneute Übertragung nach 60 s prüfen. Fenster neu öffnen und Layout wechseln. Keine Übernahme eines fremden Kurses.

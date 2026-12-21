@@ -1,6 +1,7 @@
 import type { FuelLap } from '@stintview/protocol';
 
 export interface FuelSample {
+  yellow?: boolean;
   sessionTime: number;
   /** iRacing `Lap`: only to number a lap when `lapsCompleted` is missing. */
   lap: number;
@@ -41,6 +42,7 @@ export class FuelTracker {
   private lapStart = 0;
   private used = 0;
   private pit = false;
+  private yellow = false;
   private lastLevel: number | null = null;
   private observedStart = false;
   private racing = false;
@@ -56,6 +58,7 @@ export class FuelTracker {
     }
     this.lastLevel = s.fuelLevel;
     if (s.onPitRoad) this.pit = true;
+    if (s.yellow) this.yellow = true;
 
     // Right after the line iRacing may say −0.0001; −1 = not in the world.
     const pct = s.lapDistPct < 0 && s.lapDistPct > -0.01 ? 0 : s.lapDistPct;
@@ -82,6 +85,7 @@ export class FuelTracker {
     // Without a number iRacing still counts it as lap 0 (grid to the line, formation lap).
     if (this.observedStart && this.racing && number !== null) {
       done = { lap: number, used: round(this.used), lapTime: round(s.sessionTime - this.lapStart), pit: this.pit };
+      if (this.yellow) done.yellow = true;
       this.laps.push(done);
       if (this.laps.length > this.keep) this.laps.shift();
     }
@@ -94,6 +98,7 @@ export class FuelTracker {
     this.lapStart = s.sessionTime;
     this.used = 0;
     this.pit = s.onPitRoad;
+    this.yellow = !!s.yellow;
     this.observedStart = observed;
     this.racing = countsState(s.sessionState);
   }

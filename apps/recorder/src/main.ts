@@ -1,3 +1,4 @@
+import { aggregates } from './cloud-stats.ts';
 import { parseArgs } from 'node:util';
 import type { ClientMessage, CreateTeamRequest, JoinTeamRequest, SendMessage, ServerMessage, TeamCredentials } from '@stintview/protocol';
 import { configPath, loadConfig, saveConfig, serverTarget } from './config.ts';
@@ -42,6 +43,7 @@ const [command = 'run', ...rest] = positionals;
 
 /** Status for the desktop app when running as its utility process (no-op on the command line). */
 export type RecorderEvent =
+  | { t:'training'; rows:ReturnType<typeof aggregates> }
   | { t: 'iracing'; connected: boolean }
   | { t: 'server'; connected: boolean; text: string }
   | { t: 'car'; inCar: boolean; driverName: string }
@@ -131,6 +133,12 @@ async function record(source: TelemetrySource, label: string, spectator?: Specta
   const lapLog = new LapLog();
   const laps = recordLaps ? new LapUploader(lapLog, loadConfig, (line) => console.log(line), (c) => report({ t: 'laps', ...c })) : null;
   laps?.start();
+  const publishTraining = () => {
+    const since = Number(process.env.STINTVIEW_TRAINING_SINCE);
+    if (live && process.env.STINTVIEW_CLOUD_ONLY==='1' && process.env.STINTVIEW_TRAINING_TEAM && since>0)
+      report({t:'training',rows:aggregates(lapLog.read().laps,since)});
+  };
+  publishTraining();
   let inCar = false;
   const recorder = new Recorder((msg) => {
     if (msg.t === 'driving' && msg.driving !== inCar) {
@@ -141,6 +149,7 @@ async function record(source: TelemetrySource, label: string, spectator?: Specta
     send(msg);
   }, laps ? (lap) => {
     lapLog.add([lap]);
+    publishTraining();
     console.log(`[laps] ${lap.time.toFixed(3)} s, ${lap.fuel.toFixed(2)} l (${lap.session}${lap.wet ? ', wet' : ''})`);
     void laps.sync();
   } : undefined);
@@ -192,7 +201,7 @@ async function record(source: TelemetrySource, label: string, spectator?: Specta
       console.log('[pit] reloading learned values (archive import finished)');
       return pit.reloadModel();
     }
-    if (e.data?.t === 'laps-sync') return void laps?.sync(); // after an .ibt import
+    if (e.data?.t === 'laps-sync') { publishTraining(); return void laps?.sync(); } // after an .ibt import
     if (e.data?.t === 'send-message') {
       // Team message from the spotter (StintView window, overlay button or hotkey).
       console.log(`[message] ${e.data.color}: ${e.data.text}`);

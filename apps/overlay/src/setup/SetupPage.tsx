@@ -1,3 +1,4 @@
+import { usePitwallColumns } from '../endurance/PitwallColumns';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MESSAGE_COLORS, MESSAGE_MAX_LENGTH, type MessageColor } from '@stintview/protocol';
 import type { AppState, ClassesColumn, ColumnOptions, HotkeyGroup, PanelSetting, DuelOptions, Profile, ProfileId, RadioState, RelativeColumn, StandingsOptions, VideoOptions } from '../feed.ts';
@@ -159,6 +160,51 @@ function CreateForm({ onState, serverPort }: { onState(s: AppState): void; serve
 // Configured: status and switches
 // ---------------------------------------------------------------------------
 
+function CloudCard({ active }: { active: AppState['cloudTeam'] }) {
+  const [paired, setPaired] = useState<boolean>();
+  const [code, setCode] = useState('');
+  const [teams, setTeams] = useState<{ teamId: string; teamName: string }[]>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setFailed(false);
+    try { await action(); }
+    catch { setFailed(true); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => { void run(async () => setPaired((await api().cloudState()).paired)); }, []);
+  return <section className="card">
+    <h2>{t('cloud.title')}{active && ' · ' + active.teamName}</h2>
+    {active && <p className="hint">{active.origin}</p>}
+    {active && <button disabled={busy} onClick={() => run(() => api().selectCloud(null))}>{t('cloud.local')}</button>}
+    {paired === false && <>
+      <button disabled={busy} onClick={() => run(async () => setCode((await api().beginPair()).deviceCode))}>{t('cloud.pair')}</button>
+      {code && <button disabled={busy} onClick={() => run(async () => {
+        if (!await api().finishPair(code)) throw Error();
+        setPaired(true);
+        setCode('');
+        setTeams(await api().cloudTeams());
+      })}>{t('cloud.finish')}</button>}
+    </>}
+    {paired && <>
+      <button disabled={busy} onClick={() => run(async () => setTeams(await api().cloudTeams()))}>{t('cloud.teams')}</button>
+      {!active && <button disabled={busy} onClick={() => run(async () => {
+        await api().unlink();
+        setTeams(undefined);
+        setPaired(false);
+      })}>{t('cloud.unlink')}</button>}
+      {teams?.length === 0 && <p>{t('cloud.empty')}</p>}
+      {teams?.map(team => <p key={team.teamId}>
+        <button disabled={busy || team.teamId === active?.teamId} onClick={() => run(() => api().selectCloud(team.teamId))}>
+          {t('cloud.choose')} · {team.teamName} ({team.teamId})
+        </button>
+      </p>)}
+    </>}
+    {failed && <p role="alert">{t('cloud.failed')}</p>}
+  </section>;
+}
+
 type Tab = 'status' | 'displays' | 'pit' | 'radio' | 'planner' | 'team' | 'keys';
 // The stint planner tab is hidden until the planner works (11.10.2026); add 'planner' here to show it again.
 const TABS: Tab[] = ['status', 'displays', 'pit', 'radio', 'team', 'keys'];
@@ -179,6 +225,7 @@ function initialTab(configured: boolean): Tab {
 }
 
 function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): void }) {
+  const [pitwall,savePitwall] = usePitwallColumns();
   const { team, settings, status } = state;
   const set = async (patch: Partial<AppState['settings']>) => onState(await api().updateSettings(patch));
   const serverDot = status.server === 'connected' || status.server === 'standby' ? 'ok' : status.server === 'error' ? 'bad' : 'warn';
@@ -239,6 +286,10 @@ function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): 
       {tab === 'displays' && (
       <section className="card">
         <h2>{t('set.displays')}</h2>
+        <button className="btn ghost" onClick={() => api().openPitWall()}>{t('pw.open')}</button>
+        <details><summary>{t('pw.title')} · {t('set.columns')}</summary>
+          <ColumnList all={STANDINGS_COLUMNS} options={pitwall} onChange={savePitwall}/>
+        </details>
         <Toggle checked={settings.overlay} onChange={(v) => set({ overlay: v })} label={t('set.show')} hint={t('set.showHint')} />
         <Toggle checked={settings.onlyWithIracing} disabled={!settings.overlay} onChange={(v) => set({ onlyWithIracing: v })}
           label={t('set.onlyWithIracing')} hint={t('set.onlyWithIracingHint')} />
@@ -312,6 +363,7 @@ function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): 
 
       {tab === 'planner' && <PlannerCard state={state} onState={onState} />}
 
+      {tab === 'team' && <CloudCard active={state.cloudTeam} />}
       {tab === 'team' && !state.configured && (
         <>
           <Onboarding onState={onState} serverPort={settings.serverPort} />
@@ -320,7 +372,7 @@ function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): 
           </section>
         </>
       )}
-      {tab === 'team' && state.configured && (
+      {tab === 'team' && state.configured && !state.cloudTeam && (
       <section className="card">
         <h2>{t('set.team')}</h2>
         <dl className="team">

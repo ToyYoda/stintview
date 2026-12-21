@@ -53,6 +53,8 @@ function renderGuide(file, t) {
   });
   // The page has its own title and introduction: drop the guide's H1 and intro up to the first rule.
   const md = readFileSync(join(root, file), 'utf8')
+    // Closed-pilot instructions are available in the repository only.
+    .replace(/<!-- pilot:start -->[\s\S]*?<!-- pilot:end -->/g, '')
     .replace(/\r\n/g, '\n')
     .replace(/^# [^\n]*\n[\s\S]*?\n---\n/, '');
   const html = marked.parse(md)

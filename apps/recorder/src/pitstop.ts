@@ -10,14 +10,8 @@ import { readProgress, trackGap, type CarInfo, type CarProgress } from './standi
 // Stop duration
 // ---------------------------------------------------------------------------
 
-/** How the crew works in this car/series: fuel rate, tyre time, fuel and tyres at once or not. */
-export interface StopModel {
-  /** Litres per second. */
-  fillRate: number;
-  /** Seconds for all four tyres. */
-  tyreTime: number;
-  simultaneous: boolean;
-}
+import { stationaryTime, type StopModel, type StopRequest } from '@stintview/planner';
+export { stationaryTime, type StopModel, type StopRequest };
 
 /** Estimates for cars outside the rule table, until measured. */
 export const DEFAULT_RATES = { fillRate: 2.5, tyreTime: 16 };
@@ -76,25 +70,6 @@ export const SERIES_REGULATION: Record<number, Regulation> = {
 };
 
 export const PIT_FLAGS = { tyres: 0x0f, fuel: 0x10, fastRepair: 0x40 } as const;
-
-export interface StopRequest {
-  /** Litres that will actually go in. */
-  fuel: number;
-  tyres: number;
-  /** Mandatory repair seconds (0 with fast repair). */
-  repair: number;
-}
-
-/**
- * Stationary time. Repairs run after the service (seen in the 06.06. race: the optional
- * repair clock only started once fuel and tyres were done).
- */
-export function stationaryTime(req: StopRequest, m: StopModel) {
-  const fuelTime = req.fuel > 0 ? req.fuel / m.fillRate : 0;
-  const tyreTime = req.tyres > 0 ? (m.tyreTime * req.tyres) / 4 : 0;
-  const service = m.simultaneous ? Math.max(fuelTime, tyreTime) : fuelTime + tyreTime;
-  return { fuelTime, tyreTime, stationary: service + req.repair };
-}
 
 /** What the next stop will do, from the pit service settings in the car. */
 export function stopRequest(flags: number, svFuel: number, fuelLevel: number, usableTank: number, repair: number): StopRequest {

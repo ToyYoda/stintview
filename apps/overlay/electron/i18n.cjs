@@ -4,7 +4,18 @@ const { app } = require('electron');
 const { brandText } = require('./brand.cjs');
 
 const de = {
+  'pw.title': 'Pitwall', 'pw.previousTurn': 'Letzte Kurve', 'pw.nextTurn': 'Nächste Kurve',
+  'pw.speedUnit': 'km/h', 'pw.volumeUnit': 'L',
   'app.testInstance': 'Testinstanz',
+  'cloud.title': 'Cloud',
+  'cloud.pair': 'Gerät im Browser koppeln',
+  'cloud.finish': 'Kopplung abschließen',
+  'cloud.local': 'Lokale Einstellungen verwenden',
+  'cloud.teams': 'Cloud-Teams laden',
+  'cloud.unlink': 'Gerät abmelden',
+  'cloud.failed': 'Cloud-Aktion fehlgeschlagen. Prüfe Verbindung und Freigabe.',
+  'cloud.empty': 'Keine Teammitgliedschaft',
+  'cloud.choose': 'Cloud-Team aktivieren',
   'status.noTeam': 'Ohne Team · Anzeigen nur für diesen PC',
   'status.noTeamNoIracing': 'Ohne Team · iRacing nicht aktiv',
   'status.noTeamDriving': 'Ohne Team · du fährst – Anzeigen nur hier',
@@ -35,6 +46,7 @@ const de = {
   'menu.autostart': 'Mit Windows starten',
   'menu.server': 'Team-Server auf diesem PC (Port {port})',
   'menu.logs': 'Protokolle öffnen',
+  'menu.pitwall': 'Pitwall öffnen',
   'menu.planner': 'Stintplaner öffnen',
   'planner.title': 'Stintplaner',
   'planner.noTeam': 'Der Stintplaner gehört zum Team – erst einem Team beitreten.',
@@ -90,7 +102,18 @@ const de = {
 };
 
 const en = {
+  'pw.title': 'Pit wall', 'pw.previousTurn': 'Previous turn', 'pw.nextTurn': 'Next turn',
+  'pw.speedUnit': 'km/h', 'pw.volumeUnit': 'L',
   'app.testInstance': 'test instance',
+  'cloud.title': 'Cloud',
+  'cloud.pair': 'Pair device in browser',
+  'cloud.finish': 'Complete pairing',
+  'cloud.local': 'Use local settings',
+  'cloud.teams': 'Load cloud teams',
+  'cloud.unlink': 'Unlink device',
+  'cloud.failed': 'Cloud action failed. Check your connection and approval.',
+  'cloud.empty': 'No team membership',
+  'cloud.choose': 'Activate cloud team',
   'status.noTeam': 'No team · displays for this PC only',
   'status.noTeamNoIracing': 'No team · iRacing not running',
   'status.noTeamDriving': "No team · you're driving – displays here only",
@@ -121,6 +144,7 @@ const en = {
   'menu.autostart': 'Start with Windows',
   'menu.server': 'Team server on this PC (port {port})',
   'menu.logs': 'Open logs',
+  'menu.pitwall': 'Open pit wall',
   'menu.planner': 'Open stint planner',
   'planner.title': 'Stint planner',
   'planner.noTeam': 'The stint planner belongs to the team – join a team first.',

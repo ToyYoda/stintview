@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+const PitWall = lazy(() => import('./PitWall.tsx').then(m=>({default:m.PitWall})));
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Telemetry } from '@stintview/protocol';
 import { isPracticeOrQuali, useTeamFeed } from './feed.ts';
@@ -140,6 +142,7 @@ export function App() {
     video: <VideoWidget options={config?.video?.options as VideoOptions | null | undefined} />,
   };
 
+  if (route === '#/pitwall') return <Suspense fallback={null}><PitWall state={state} inputs={inputs} messages={widgets.messages} /></Suspense>;
   if (route.startsWith('#/banner')) return <EditBanner />;
   const panel = /^#\/panel\/(\w+)/.exec(route)?.[1] as WidgetId | undefined;
   if (panel && panel in widgets) {

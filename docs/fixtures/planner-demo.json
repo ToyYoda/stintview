@@ -1,0 +1,70 @@
+[
+  {
+    "source": "DEMO",
+    "id": "spa",
+    "slot": "pm",
+    "season": "2027 · Simulation",
+    "seriesId": "24h Spa",
+    "layout": "Spa-Francorchamps · GP",
+    "startMs": 1816430400000,
+    "officialDay": 6,
+    "durationSec": 86400,
+    "classes": [
+      "GT3"
+    ],
+    "rules": {
+      "fairShare": true
+    }
+  },
+  {
+    "source": "DEMO",
+    "id": "nec",
+    "slot": "sat",
+    "season": "2027 · Simulation",
+    "seriesId": "NEC",
+    "layout": "Nürburgring · Gesamtstrecke",
+    "startMs": 1818237600000,
+    "officialDay": 6,
+    "durationSec": 14400,
+    "classes": [
+      "GT3"
+    ],
+    "rules": {
+      "fairShare": true
+    }
+  },
+  {
+    "source": "DEMO",
+    "id": "gt",
+    "slot": "09",
+    "season": "2027 · Simulation",
+    "seriesId": "GT Endurance Series by Simucube",
+    "layout": "Monza · GP",
+    "startMs": 1818838800000,
+    "officialDay": 6,
+    "durationSec": 10800,
+    "classes": [
+      "GT3"
+    ],
+    "rules": {
+      "fairShare": true
+    }
+  },
+  {
+    "source": "DEMO",
+    "id": "gt",
+    "slot": "19",
+    "season": "2027 · Simulation",
+    "seriesId": "GT Endurance Series by Simucube",
+    "layout": "Monza · GP",
+    "startMs": 1818874800000,
+    "officialDay": 6,
+    "durationSec": 10800,
+    "classes": [
+      "GT3"
+    ],
+    "rules": {
+      "fairShare": true
+    }
+  }
+]
