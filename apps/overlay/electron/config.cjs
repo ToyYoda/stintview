@@ -10,8 +10,16 @@ const { brand } = require('./brand.cjs');
 const dataDir = process.env.STINTVIEW_HOME ?? path.join(process.env.APPDATA ?? path.join(homedir(), 'AppData', 'Roaming'), brand.dataDirName);
 const configPath = () => process.env.STINTVIEW_CONFIG ?? path.join(dataDir, 'config.json');
 // Override only in an explicitly isolated test profile.
-const cloudOrigin = (process.env.STINTVIEW_HOME && process.env.STINTVIEW_CLOUD_ORIGIN) || 'http://localhost:8797';
 const settingsPath = path.join(dataDir, 'app.json');
+/** Address of the planner service: `cloudOrigin` in app.json (own server), https only. Read once at start. */
+function plannerOrigin(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.origin : undefined;
+  } catch { return undefined; }
+}
+const cloudOrigin = (process.env.STINTVIEW_HOME && process.env.STINTVIEW_CLOUD_ORIGIN)
+  || plannerOrigin(readJson(settingsPath)?.cloudOrigin) || 'http://localhost:8797';
 const logDir = path.join(dataDir, 'logs');
 
 /** Columns of the Position panel that can be switched off. */
@@ -318,6 +326,6 @@ function normalizeUrl(input) {
 }
 
 module.exports = {
-  cloudOrigin, dataDir, logDir, configPath, loadConfig, saveConfig, clearConfig, loadSettings, saveSettings, register, normalizeUrl, serverTarget, serverSecurity, serverLink,
+  cloudOrigin, plannerOrigin, dataDir, logDir, configPath, loadConfig, saveConfig, clearConfig, loadSettings, saveSettings, register, normalizeUrl, serverTarget, serverSecurity, serverLink,
   cleanLanguage, cleanPanels, cleanOpacity, cleanOutput, cleanPitStop, cleanMessages, cleanVrRecenter, cleanProfile, cleanProfileMode, PROFILE_IDS, panelsFor, panelConfig, MESSAGE_COLORS,
 };

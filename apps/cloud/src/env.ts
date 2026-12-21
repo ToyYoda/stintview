@@ -4,6 +4,8 @@ export interface Env {
   VAPID_PRIVATE?: string;
   VAPID_PUBLIC?: string;
   DB: Awaited<ReturnType<Miniflare['getD1Database']>>;
+  /** Own server instead of Cloudflare: no daily allowance, so telemetry is never throttled. */
+  SELF_HOSTED?: string;
   PILOT_TEAM_ID?: string;
   PILOT_OTHER_REQUESTS?: string;
   PILOT_OTHER_GB_SECONDS?: string;

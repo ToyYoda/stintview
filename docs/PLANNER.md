@@ -1,5 +1,7 @@
 # Endurance Planner für Outcast Endurance
 
+Eigener Server statt Cloudflare: [HEIMSERVER.md](HEIMSERVER.md).
+
 ## Teamvorstellung
 
 [Demo direkt im Browser öffnen](https://stintview-planner-test.dancecalendar.workers.dev/) · [Handbuch online lesen](https://stintview-planner-test.dancecalendar.workers.dev/handbuch.pdf)

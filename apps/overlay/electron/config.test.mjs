@@ -62,3 +62,12 @@ describe('video panel', () => {
     expect(cleanPanels({ video: { options: { window: { id: 'window:1:0', name: '' } } } }).video.options.window).toBeNull();
   });
 });
+
+describe('planner service address', () => {
+  const { plannerOrigin } = createRequire(import.meta.url)('./config.cjs');
+  it('accepts https only and reduces it to the origin', () => {
+    expect(plannerOrigin('https://planner.example.org/')).toBe('https://planner.example.org');
+    for (const bad of [undefined, '', 'planner.example.org', 'http://planner.example.org', 'https://a:b@planner.example.org', 5])
+      expect(plannerOrigin(bad)).toBeUndefined();
+  });
+});

@@ -309,11 +309,12 @@ export class TeamObject {
     const a = socket.deserializeAttachment();
     if (!a || a.planner || a.revoked || a.actor.teamId !== this.env?.PILOT_TEAM_ID || a.carEntryId !== this.env?.PILOT_CAR_ENTRY_ID) return;
     const now = this.now();
-    const tier = this.relay.count(now, true, {
+    const counted = this.relay.count(now, true, {
       requests: Number(this.env?.PILOT_OTHER_REQUESTS),
       gbSeconds: Number(this.env?.PILOT_OTHER_GB_SECONDS),
       floor: Number(this.env?.PILOT_USAGE_FLOOR),
     });
+    const tier = this.env?.SELF_HOSTED ? 'full' : counted;
     if (tier !== (a.tier ?? 'full')) {
       socket.send(encode({ t: 'tier', tier } satisfies CloudControl));
       a.tier = tier;

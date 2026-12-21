@@ -11,3 +11,4 @@ dist-bundles/
 tools/live_vars.txt
 .superpowers/
 apps/overlay/.impeccable/
+apps/cloud/selfhost/.env

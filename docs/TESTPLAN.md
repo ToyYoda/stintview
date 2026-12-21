@@ -11,6 +11,8 @@ Stand Teilplan 6 am 18.12.2026 auf `1946f75` mit lokalen Arbeitskopie-Änderunge
 3. Rennen starten, einchecken, Seite neu laden. Es darf kein neuer Check-in nötig sein. In einem zweiten Tab dürfen Lebenszeichen keine Netzwerkanfragen auslösen.
 4. Im gekoppelten Probelauf länger fahren als geplant. Der nächste Dienst muss spätestens nach fünf Minuten nachrücken, eine offene Anfrage die nächste gewertete Runde überstehen. Noch offen mit echtem Simulator.
 
+**Eigener Server.** `pnpm --filter @stintview/planner-web build`, dann `pnpm --filter @stintview/cloud selfhost:smoke` muss `SMOKE OK` melden. Auf dem Server nach [HEIMSERVER.md](HEIMSERVER.md): Discord-Anmeldung, Team anlegen, neu starten, Desktop koppeln, Push auf einem Handy, Container-Neustart kurz vor einer fälligen Erinnerung, Sicherung zurückspielen. Noch offen auf echter Hardware.
+
 | Bereich | Lokale Prüfung ab Repository-Wurzel | Ergebnis und verbleibende Prüfung |
 | --- | --- | --- |
 | 1 · Zugriff | `pnpm exec vitest run apps/cloud/src apps/overlay/electron/cloud-auth.test.mjs` | Lokale Anmeldung mit Testantworten, Gerätebindung und Widerruf geprüft. Echte Discord-Konfiguration offen. |
