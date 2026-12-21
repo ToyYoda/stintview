@@ -34,6 +34,10 @@ Eine Nachricht wird zuerst gespeichert. Bei erteilter Einwilligung geht anschlie
 
 Bei gekoppelten Rennen öffnet ein Klick auf die Live-Zeile den Stintplan. Vergleiche die aktuellen und geplanten Dienste, bevor du Änderungen übernimmst. Wenn zwischenzeitlich ein Stopp erfasst wurde, prüfe die neu berechneten Zeiten noch einmal. Im lokalen Demo-Modus zeigen `--linked` und `--practice` den Unterschied zwischen einem verknüpften Rennen und einer Trainingssitzung. Der isolierte Test mit Spa verwendet eine vereinfachte [Kursgeometrie von Tomislav Bacinger](https://github.com/bacinger/f1-circuits) unter MIT-Lizenz. Kurvenangaben in der Demo sind Näherungen. Für echte iRacing-Layouts fehlt die bestätigte Kalibrierung.
 
+### Rennübersicht
+
+Alle Teams wählen aus derselben Rennliste: [apps/cloud/catalog/iracing.json](../apps/cloud/catalog/iracing.json). Sie wird je Saison aus dem offiziellen iRacing-Saisonplan gepflegt und enthält nur Rennen, die die Auswahlregel erfüllen (ab sechs Stunden, NEC, GT Endurance Series am Samstag). Der Server holt sie beim Start und täglich, niemand muss sie einspielen. Für Änderungen dieselben Werte für `source`, `id` und `slot` verwenden, sonst entsteht ein neuer Start.
+
 ### Kalender ausprobieren
 
 [Beispiel für einen Kalenderimport](fixtures/planner-demo.json) mit vier frei erfundenen Testslots. Die Datei enthält ein 24-Stunden-Rennen, einen kurzen NEC-Lauf und zwei GT3-Samstagsstarts. Keine offizielle Terminquelle. Für Änderungen dieselben Werte für `source`, `id` und `slot` verwenden. Die Startzeit `startMs` ist UTC in Millisekunden. `officialDay` bezieht sich auf den offiziellen Zeitplan (0 Sonntag, 6 Samstag), `durationSec` auf die Dauer in Sekunden. Das Team behält bei einem geänderten Katalogtermin zuerst seine bestehende Rennkopie.

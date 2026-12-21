@@ -2,7 +2,7 @@ import { time, uuid, type Env } from './env';
 
 import type { Actor } from '../../../packages/protocol/src/cloud';
 export type { Actor };
-export type Identity = { userId: string; discordId: string; csrf: string };
+export type Identity = { userId: string; discordId: string; csrf: string; name: string | null };
 export const login = '/api/v1/auth/discord';
 const callback = login + '/callback';
 const ttl = 7 * 86400;
@@ -47,8 +47,10 @@ async function discordUser(env: Env, code: string) {
     redirect: 'manual', headers: { authorization: 'Bearer ' + access },
   });
   if (!profile.ok) return null;
-  const id = (await profile.json())?.id;
-  return typeof id === 'string' && /^\d+$/.test(id) ? id : null;
+  const user = await profile.json() as { id?: unknown; global_name?: unknown; username?: unknown } | null;
+  if (typeof user?.id !== 'string' || !/^\d+$/.test(user.id)) return null;
+  const shown = [user.global_name, user.username].find(v => typeof v === 'string' && v.trim());
+  return { id: user.id, name: typeof shown === 'string' ? shown.trim().slice(0, 80) : null };
 }
 
 export async function oauth(req: Request, env: Env) {
@@ -74,8 +76,9 @@ export async function oauth(req: Request, env: Env) {
   if (await db.prepare('SELECT hash FROM oauth_states WHERE hash=?').bind(used).first())
     return new Response(null, { status: 400 });
 
-  const discordId = await discordUser(env, code).catch(() => null);
-  if (!discordId) return new Response(null, { status: 401 });
+  const user = await discordUser(env, code).catch(() => null);
+  if (!user) return new Response(null, { status: 401 });
+  const discordId = user.id;
   const session = uuid(env);
   await db.batch([
     // Only finished sign-ins are remembered, so that none works twice.
@@ -85,6 +88,10 @@ export async function oauth(req: Request, env: Env) {
     db.prepare('INSERT INTO users VALUES (?,?) ON CONFLICT(discordId) DO NOTHING').bind(uuid(env), discordId),
     db.prepare('INSERT INTO sessions SELECT ?,userId,?,? FROM users WHERE discordId=?')
       .bind(await hash(session), uuid(env), time(env) + ttl * 1000, discordId),
+    user.name
+      ? db.prepare('INSERT INTO user_names SELECT userId,? FROM users WHERE discordId=? ON CONFLICT(userId) DO UPDATE SET name=excluded.name')
+        .bind(user.name, discordId)
+      : db.prepare('DELETE FROM user_names WHERE userId IN (SELECT userId FROM users WHERE discordId=?)').bind(discordId),
   ]);
   const done = redirect(env.ORIGIN + '/', 'session', session, ttl);
   done.headers.append('set-cookie', '__Host-oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
@@ -94,7 +101,7 @@ export async function oauth(req: Request, env: Env) {
 export async function identity(req: Request, env: Env): Promise<Identity | null> {
   const session = cookie(req, 'session');
   if (!session) return null;
-  return env.DB.prepare('SELECT userId,discordId,csrf FROM sessions JOIN users USING(userId) WHERE hash=? AND expiresMs>?')
+  return env.DB.prepare('SELECT userId,discordId,csrf,name FROM sessions JOIN users USING(userId) LEFT JOIN user_names USING(userId) WHERE hash=? AND expiresMs>?')
     .bind(await hash(session), time(env)).first<Identity>();
 }
 

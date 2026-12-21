@@ -18,7 +18,7 @@ test('retryDeletion', async ({ onTestFinished }) => {
     rmSync(dir, { recursive: true, maxRetries: 3 });
   });
   const DB = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity', '0002_members','0003_devices','0004_cleanup','0006_training','0007_push']) {
+  for (const migration of ['0001_identity', '0002_members','0003_devices','0004_cleanup','0006_training','0007_push','0008_names']) {
     const sql = readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8');
     for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
   }

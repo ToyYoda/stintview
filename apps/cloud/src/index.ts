@@ -2,7 +2,7 @@ import {allowed} from './push';
 import { training } from './training';
 import { desktopRoute, authenticate, identity, login, oauth, validWrite } from './auth';
 import { stream } from './pilot';
-import { catalog } from './catalog';
+import { catalog, syncCatalog } from './catalog';
 import { uuid } from './env';
 import { devices } from './devices';
 import { CleanupPending, privacy } from './privacy';
@@ -32,7 +32,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   }
   if (!user) return new Response(null, { status: 401 });
   if (get && pathname === '/api/v1/session') {
-    return Response.json({ userId:user.userId,pushKey:env.VAPID_PRIVATE?env.VAPID_PUBLIC:undefined,csrf: user.csrf, admin: user.discordId === env.ADMIN_DISCORD_ID }, { headers: { 'cache-control': 'no-store' } });
+    return Response.json({ userId:user.userId,name:user.name,pushKey:env.VAPID_PRIVATE?env.VAPID_PUBLIC:undefined,csrf: user.csrf, admin: user.discordId === env.ADMIN_DISCORD_ID }, { headers: { 'cache-control': 'no-store' } });
   }
   if (!get && !validWrite(req, env, user)) return new Response(null, { status: 403 });
   if (/^\/api\/v1\/catalog(?:\/|$)/.test(pathname))
@@ -140,4 +140,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   return new Response(null, { status: 404 });
 }
 
-export default { fetch, scheduled: (_event: unknown, env: MemberEnv) => privacy(env).retry() };
+const catalogCron = '0 4 * * *';
+// Every 15 minutes: cleanup. Daily (and at self-host start): the shared race list.
+export default { fetch, scheduled: (event: { cron?: string }, env: MemberEnv) =>
+  event.cron === catalogCron ? syncCatalog(env) : privacy(env).retry() };

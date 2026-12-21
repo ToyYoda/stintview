@@ -21,14 +21,16 @@ beforeEach(async () => {
   mf = new Miniflare({ script: 'export default {}', modules: true, compatibilityDate: '2026-05-01',
     d1Databases: ['DB'], d1Persist: dir });
   const DB = await mf.getD1Database('DB');
-  const sql = readFileSync(new URL('../migrations/0001_identity.sql', import.meta.url), 'utf8');
-  for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
+  for (const file of ['0001_identity.sql', '0008_names.sql']) {
+    const sql = readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8');
+    for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
+  }
   let id = 0;
   env = { DB, ORIGIN: origin, ADMIN_DISCORD_ID: '11', DISCORD_CLIENT_ID: '33',
     DISCORD_CLIENT_SECRET: 'fake', now: () => now, id: () => String(++id),
     discord: vi.fn(async (url: string) => {
       if (url.endsWith('/oauth2/token')) return Response.json({ access_token: 'fixture' });
-      if (url.endsWith('/users/@me')) return Response.json({ id: discordId });
+      if (url.endsWith('/users/@me')) return Response.json({ id: discordId, username: 'user' + discordId, global_name: 'Fahrer ' + discordId });
       throw Error(url);
     }) };
 });
@@ -95,4 +97,16 @@ test('admin requires origin and csrf, session only grants membership in created 
   now += 31 * 86400000;
   expect(await actor(teamId)).toBeNull();
   expect((await createTeam(headers)).status).toBe(401);
+});
+
+test('the session names the signed-in Discord account and follows a later rename', async () => {
+  const first = await start();
+  const cookie = cookieOf(await first.callback());
+  expect((await (await get('/api/v1/session', cookie)).json()).name).toBe('Fahrer 22');
+  env.discord = vi.fn(async (url: string) => url.endsWith('/oauth2/token')
+    ? Response.json({ access_token: 'fixture' }) : Response.json({ id: discordId, username: 'neu', global_name: null }));
+  const again = await start();
+  const renamed = cookieOf(await again.callback());
+  expect((await (await get('/api/v1/session', renamed)).json()).name).toBe('neu');
+  expect(await env.DB.prepare('SELECT count(*) AS n FROM user_names').first('n')).toBe(1);
 });

@@ -20,7 +20,8 @@ if (!env.VAPID_PUBLIC !== !env.VAPID_PRIVATE) fail('Set both VAPID keys or neith
 mkdirSync(data, { recursive: true });
 if (backups) { mkdirSync(backups, { recursive: true }); accessSync(backups, constants.W_OK); }
 
-const bindings = { SELF_HOSTED: '1', PILOT_CAR_ENTRY_ID: 'car' };
+const bindings = { SELF_HOSTED: '1', PILOT_CAR_ENTRY_ID: 'car',
+  CATALOG_URL: env.CATALOG_URL ?? 'https://raw.githubusercontent.com/ToyYoda/stintview/main/apps/cloud/catalog/iracing.json' };
 for (const key of ['ORIGIN', 'ADMIN_DISCORD_ID', 'DISCORD_CLIENT_ID', 'DISCORD_CLIENT_SECRET', 'VAPID_PUBLIC', 'VAPID_PRIVATE', 'PILOT_TEAM_ID'])
   if (env[key]) bindings[key] = env[key];
 const options = {
@@ -116,9 +117,11 @@ async function daily() {
   saving = true;
   try { console.log('Backup', await save(data, backups)); } catch (error) { console.error('Backup failed', error); } finally { saving = false; }
 }
+const races = async () => { try { await (await mf.getWorker()).scheduled({ cron: '0 4 * * *' }); } catch (error) { console.error('Race list update failed', error); } };
 await cleanup();
 await daily();
-const timers = [setInterval(cleanup, 15 * 60000), setInterval(daily, 30 * 60000)];
+void races();
+const timers = [setInterval(cleanup, 15 * 60000), setInterval(daily, 30 * 60000), setInterval(races, 24 * 3600000)];
 const port = Number(env.PORT ?? 8797);
 server.listen(port, env.HOST ?? '0.0.0.0', () => console.log('READY', origin, 'port', port));
 let stopping = false;

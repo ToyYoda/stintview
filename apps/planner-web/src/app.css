@@ -6,7 +6,11 @@ header,nav,.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
 header{align-items:center;margin:20px 0;letter-spacing:.05em}
 header b{font-style:italic;font-size:21px;line-height:1.15}
 small{display:block;color:#bbc1cc;font:700 11px/1.6 "Segoe UI",sans-serif;letter-spacing:.12em}
-header button{margin-left:auto}
+header .account{margin-left:auto;color:#c3c9d4;letter-spacing:0}
+header button:first-of-type{margin-left:auto}
+header .account+button{margin-left:0}
+.start{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:6px 0;border-top:1px solid #333742}
+.start span{flex:1 1 220px}
 img{width:48px;height:48px;object-fit:contain}
 .pair{display:grid;gap:0 14px;align-items:start}
 @media(min-width:1100px){.pair{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}
