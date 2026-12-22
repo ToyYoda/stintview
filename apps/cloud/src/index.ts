@@ -11,6 +11,21 @@ import { explanation } from './explain';
 export { TeamObject } from './team-object';
 export { authenticate } from './auth';
 
+const forwarded = (req: Request) => {
+  const headers = new Headers({ 'content-type': 'application/json' });
+  for (const name of ['cookie', 'x-csrf-token', 'origin']) { const v = req.headers.get(name); if (v) headers.set(name, v); }
+  return headers;
+};
+/** A new member's roster name comes from the person's profile. */
+export async function nameInTeam(env: MemberEnv, req: Request, userId: string, teamId: string) {
+  const profile = await env.DB.prepare('SELECT displayName FROM user_profiles WHERE userId=?').bind(userId).first<{displayName:string}>();
+  if (!profile) return;
+  const path = '/api/v1/teams/' + encodeURIComponent(teamId) + '/roster';
+  await env.TEAMS?.getByName(teamId).fetch(new Request(new URL(path, req.url), {
+    method: 'POST', headers: forwarded(req), body: JSON.stringify({ type: 'profile', displayName: profile.displayName }),
+  }));
+}
+
 export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   const { pathname } = new URL(req.url);
   const get = req.method === 'GET';
@@ -32,7 +47,9 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
   }
   if (!user) return new Response(null, { status: 401 });
   if (get && pathname === '/api/v1/session') {
-    return Response.json({ userId:user.userId,name:user.name,pushKey:env.VAPID_PRIVATE?env.VAPID_PUBLIC:undefined,csrf: user.csrf, admin: user.discordId === env.ADMIN_DISCORD_ID }, { headers: { 'cache-control': 'no-store' } });
+    const profile = await env.DB.prepare('SELECT displayName,iracingName FROM user_profiles WHERE userId=?').bind(user.userId)
+      .first<{displayName:string;iracingName:string}>();
+    return Response.json({ userId:user.userId,name:user.name,profile:profile??{displayName:user.name??'',iracingName:''},pushKey:env.VAPID_PRIVATE?env.VAPID_PUBLIC:undefined,csrf: user.csrf, admin: user.discordId === env.ADMIN_DISCORD_ID }, { headers: { 'cache-control': 'no-store' } });
   }
   if (!get && !validWrite(req, env, user)) return new Response(null, { status: 403 });
   if (/^\/api\/v1\/catalog(?:\/|$)/.test(pathname))
@@ -84,8 +101,27 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
       return new Response(null, { status: error instanceof Forbidden ? 403 : 503 });
     }
   }
+  if (req.method === 'POST' && pathname === '/api/v1/profile') {
+    // One name for all teams. Each team keeps its copy in its roster, so the name is sent to every team.
+    const data = await req.json().catch(() => null);
+    const displayName = typeof data?.displayName === 'string' && data.displayName.trim();
+    const iracingName = typeof data?.iracingName === 'string' ? data.iracingName.trim() : '';
+    if (!displayName || displayName.length > 80 || iracingName.length > 80) return new Response(null, { status: 422 });
+    await env.DB.prepare(`INSERT INTO user_profiles VALUES (?,?,?) ON CONFLICT(userId) DO UPDATE SET
+      displayName=excluded.displayName,iracingName=excluded.iracingName`).bind(user.userId, displayName, iracingName).run();
+    const teams = await env.DB.prepare('SELECT teamId FROM members WHERE userId=?').bind(user.userId).all<{teamId:string}>();
+    for (const { teamId } of teams.results) {
+      const path = '/api/v1/teams/' + encodeURIComponent(teamId) + '/roster';
+      await env.TEAMS?.getByName(teamId).fetch(new Request(new URL(path, req.url), {
+        method: 'POST', headers: forwarded(req), body: JSON.stringify({ type: 'profile', displayName }),
+      }));
+    }
+    return new Response(null, { status: 204 });
+  }
   if (req.method === 'POST' && pathname === '/api/v1/teams') {
-    if (user.discordId !== env.ADMIN_DISCORD_ID) return new Response(null, { status: 403 });
+    // Every signed-in person may found teams; a cap keeps strangers from filling the database.
+    const owned = await env.DB.prepare("SELECT count(*) AS n FROM members WHERE userId=? AND role='chief'").bind(user.userId).first<{n:number}>();
+    if ((owned?.n ?? 0) >= 10) return new Response(null, { status: 429 });
     const data = await req.json().catch(() => null);
     const name = typeof data?.name === 'string' && data.name.trim();
     if (!name || name.length > 100) return new Response(null, { status: 422 });
@@ -95,6 +131,7 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
       env.DB.prepare("INSERT INTO members(memberId,teamId,userId,role) VALUES (?,?,?,'chief')")
         .bind(uuid(env), teamId, user.userId),
     ]);
+    await nameInTeam(env, req, user.userId, teamId);
     return Response.json({ teamId }, { status: 201 });
   }
   if (req.method === 'POST') {
@@ -115,7 +152,10 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
       if (pathname === '/api/v1/join') {
         const data = await req.json().catch(() => null);
         if (typeof data?.code !== 'string') return new Response(null, { status: 422 });
-        return Response.json(await access.join(user.userId, data.code));
+        const joined = await access.join(user.userId, data.code);
+        const teamId = (joined as {teamId?:unknown})?.teamId;
+        if (typeof teamId === 'string') await nameInTeam(env, req, user.userId, teamId);
+        return Response.json(joined);
       }
       const op = /^\/api\/v1\/teams\/[^/]+\/(invite|revoke|transfer)$/.exec(pathname);
       if (op) {

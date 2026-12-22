@@ -76,7 +76,7 @@ export async function rosterRequest(req:Request,env:MemberEnv,sql:RaceSql,change
   if (!body) return invalid();
   try {
     if (body.type==='profile') {
-      const {displayName,maxDrive,maxActive} = body;
+      const {displayName,maxDrive=profile.maxDrive,maxActive=profile.maxActive} = body;
       if (typeof displayName!=='string' || !displayName.trim() || displayName.length>80 ||
         !positive(maxDrive) || !positive(maxActive)) return invalid();
       sql.exec('INSERT OR REPLACE INTO profiles VALUES (?,?)',memberId,

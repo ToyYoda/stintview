@@ -70,3 +70,21 @@ details.event[open]>summary{background:#22252e}
   .event .date,.event .meta{grid-column:1}
   .event .start{padding-left:12px}
 }
+.home{display:grid;gap:0 14px;align-items:start}
+@media (min-width:900px){.home{grid-template-columns:1fr 1fr}}
+.teams{display:grid;gap:8px;margin:12px 0}
+.teams .team{display:flex;justify-content:space-between;align-items:center;text-align:left;padding:14px 16px;background:#22252e;border:1px solid #3a3e4a}
+.teams .team:hover{border-color:#ef3748}
+.teams .team small{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#bbc1cc}
+nav.crumbs{align-items:center;gap:14px;border-bottom:2px solid #e2293d;padding-bottom:8px}
+nav.crumbs button{clip-path:none;background:transparent;border:0;color:#bbc1cc;padding:6px 0}
+nav.crumbs b{font-size:20px}
+nav.crumbs small{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#bbc1cc}
+details.block>summary{cursor:pointer;list-style:none}
+details.block>summary h2{display:inline;margin:0}
+details.block>summary::before{content:'▸ ';color:#ef3748}
+details.block[open]>summary::before{content:'▾ '}
+section>.start{padding:8px 0;border-top:1px solid #2a2d36}
+section>.start:first-of-type{border-top:0}
+.home section form{background:none;border:0;padding:0;margin:12px 0 0}
+.start .badge{flex:0 0 auto}

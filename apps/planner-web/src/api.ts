@@ -1,10 +1,11 @@
 import {localChoices,type Interval,type EntryKey,type CatalogRow} from '@stintview/planner';
 import type {Reply,Snapshot} from '../../../packages/protocol/src/cloud';
 
-export type Session={userId:string;name?:string|null;pushKey?:string;csrf:string;admin:boolean};
+export type Session={userId:string;name?:string|null;pushKey?:string;csrf:string;admin:boolean;
+  profile:{displayName:string;iracingName:string}};
 export type Team={teamId:string;name:string;role:'chief'|'member'};
 export type Published=CatalogRow & {slotId:string;eventId:string};
-export type Race={key:EntryKey;race:Published;correction:Published|null};
+export type Race={key:EntryKey;race:Published;correction:Published|null;model?:string};
 export type Limits={maxDrive:number;maxActive:number};
 export type Registration=Limits & {memberId:string;slotId:string;carEntryId:string|null;windows:Interval[];spotterOnly:boolean};
 export type Roster={

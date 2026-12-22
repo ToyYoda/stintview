@@ -21,7 +21,7 @@ beforeEach(async () => {
   mf = new Miniflare({ script: 'export default {}', modules: true, compatibilityDate: '2026-05-01',
     d1Databases: ['DB'], d1Persist: dir });
   const DB = await mf.getD1Database('DB');
-  for (const file of ['0001_identity.sql', '0008_names.sql', '0009_starts.sql']) {
+  for (const file of ['0001_identity.sql', '0008_names.sql', '0009_starts.sql','0010_profiles.sql']) {
     const sql = readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8');
     for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
   }
@@ -81,7 +81,10 @@ test('oauthState', async () => {
   const late = await start();
   now += 300000;
   expect((await late.callback()).status).toBe(400);
-  expect((await createTeam(await session(valid))).status).toBe(403);
+  // Every signed-in person may found teams, up to ten as team chief.
+  const own = await session(valid);
+  for (let i = 0; i < 10; i++) expect((await createTeam(own)).status).toBe(201);
+  expect((await createTeam(own)).status).toBe(429);
 });
 test('admin requires origin and csrf, session only grants membership in created team', async () => {
   discordId = '11';

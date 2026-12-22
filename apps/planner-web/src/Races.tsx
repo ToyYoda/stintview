@@ -1,4 +1,5 @@
-import React from 'react';
+import React,{useState} from 'react';
+import {allowedCars} from './cars';
 import type {Published} from './api';
 import type {Translate} from './i18n';
 
@@ -9,8 +10,9 @@ const month=(ms:number)=>new Date(ms).toLocaleDateString(lang(),{month:'long',ye
 const hours=(r:Published)=>r.durationSec%3600?(r.durationSec/3600).toFixed(1)+' h':r.durationSec/3600+' h';
 
 /** Upcoming races of the shared list, one compact row per event in date order. Starts appear when an event is opened. */
-export function Races({catalog,now,planned,chief,t,take,open}:{catalog:Published[];now:number;planned:Set<string>;chief:boolean;
-  t:Translate;take:(slotId:string)=>void;open:(slotId:string)=>void}){
+export function Races({catalog,now,planned,entered,chief,t,take,open}:{catalog:Published[];now:number;planned:Set<string>;
+  entered:Set<string>;chief:boolean;t:Translate;take:(slotId:string,model:string)=>void;open:(slotId:string)=>void}){
+  const [choosing,choose]=useState('');
   const events=new Map<string,Published[]>();
   for(const r of [...catalog].sort((a,b)=>a.startMs-b.startMs))
     if(r.startMs+r.durationSec*1000>now)events.set(r.eventId,[...events.get(r.eventId)??[],r]);
@@ -34,8 +36,19 @@ export function Races({catalog,now,planned,chief,t,take,open}:{catalog:Published
           </summary>
           {starts.map(r=><div className="start" key={r.slotId}>
             <span>{day(r.startMs)} · {clock(r.startMs)}</span>
-            {planned.has(r.slotId)?<button onClick={()=>open(r.slotId)}>{t('show')}</button>:
-              chief&&<button className="primary" onClick={()=>take(r.slotId)}>{t('copy')}</button>}
+            {planned.has(r.slotId)?<button className={entered.has(r.slotId)?'':'primary'} onClick={()=>open(r.slotId)}>
+              {t(entered.has(r.slotId)?'show':'joinPlan')}</button>:
+              chief&&(choosing===r.slotId?<form className="row" onSubmit={e=>{
+                e.preventDefault();
+                take(r.slotId,String(new FormData(e.currentTarget).get('model')));
+              }}>
+                <label>{t('firstCar')}<select name="model" required defaultValue="">
+                  <option value="" disabled>{t('chooseCar')}</option>
+                  {allowedCars(r.classes).map(c=><option key={c.path} value={c.path}>{c.cls} · {c.name}</option>)}
+                </select></label>
+                <button className="primary">{t('createPlan')}</button>
+                <button type="button" onClick={()=>choose('')}>{t('cancel')}</button>
+              </form>:<button className="primary" onClick={()=>choose(r.slotId)}>{t('createPlan')}</button>)}
           </div>)}
         </details>
       </React.Fragment>;

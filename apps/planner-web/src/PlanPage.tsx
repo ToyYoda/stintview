@@ -5,11 +5,17 @@ import {canServe,covered,dutyInterval,fillGaps,forecast,mergeWindows,planningInp
 import type {Action,PlanSettings,Snapshot} from '../../../packages/protocol/src/cloud';
 import type {Race,Roster} from './api';
 import {dispatch} from './sync';
+import {car as carInfo} from './cars';
 import type {Translate} from './i18n';
 
 const defaults:PlanSettings={track:0,car:0,usableLitres:100,reserve:0,manualMinutes:60,pitSeconds:75,drivers:[]};
 type Props={t:Translate;entry:Race;current:Snapshot;snapshots:Snapshot[];training:Training[];roster:Roster;
-  run:(fn:()=>Promise<void>)=>Promise<void>};
+  run:(fn:()=>Promise<void>)=>Promise<void>;carName:string};
+/** A new plan starts from the chosen car: its iRacing CarID (for practice data and the live link) and its tank. */
+const start=(entry:Race):PlanSettings=>{
+  const info=carInfo(entry.model);
+  return {...defaults,car:info?.id??0,usableLitres:info?.litres??defaults.usableLitres};
+};
 export function PlanPage(props:Props){
   const [basis,hold]=useState<Props>();
   const conflict=!!basis&&basis.current.version!==props.current.version;
@@ -20,7 +26,7 @@ export function PlanPage(props:Props){
     hold={active=>hold(active?basis??props:undefined)} conflict={conflict}/>;
 }
 
-function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Props&{
+function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict,carName}:Props&{
   hold:(active:boolean)=>void;conflict:boolean
 }){
   const {key,race}=entry;
@@ -29,7 +35,7 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
   const edit=!!mine||roster.role==='chief';
   const locked=!edit||!!current.finalized&&!current.live;
   const name=(id:string)=>roster.members.find(m=>m.memberId===id)?.displayName||id;
-  const [settings,setSettings]=useState(current.settings??defaults);
+  const [settings,setSettings]=useState(current.settings??start(entry));
   const [plan,setPlan]=useState<Plan>(current.plan);
   const [dirty,change]=useState(false);
   const [busy,computing]=useState(false);
@@ -86,12 +92,12 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
   }
   const heading=current.live?'live':current.finalized?current.canActivate?'locked':'blocked':'draft';
   return <section>
-    <h2>{key.carEntryId==='first'?t('first'):key.carEntryId} · {t(heading)} · {t('version')} {current.version}</h2>
+    <h2>{carName} · {t(heading)} · {t('version')} {current.version}</h2>
     {conflict&&<p role="alert">{t('conflict')}</p>}
     <details>
       <summary>{t('params')}</summary>
       <fieldset disabled={locked||busy||current.live}>
-        <p>{t('settingsHint')}</p>
+        <p>{t('settingsHint')} {!current.settings&&entry.model&&t('tankHint')}</p>
         <div className="sv-settings">{(['track','car','usableLitres','reserve','manualMinutes','pitSeconds'] as const).map(k=>
           <label key={k}>{t(k==='car'?'carId':k)}<input type="number" min={0} step="any" value={settings[k]||''}
             onChange={e=>configure({[k]:Number(e.target.value)})}/></label>)}
@@ -153,7 +159,7 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict}:Pr
       {busy?<button onClick={()=>{stop();if(!dirty)hold(false)}}>{t('cancel')}</button>:locked?
         <button onClick={()=>send({type:'reopen'})}>{t('reopen')}</button>:<>
           {!current.live&&<button disabled={invalid} onClick={generate}>{t('generate')}</button>}
-          {dirty?<><button onClick={()=>{hold(false);setSettings(current.settings??defaults);setPlan(current.plan);change(false);message(undefined)}}>{t('discard')}</button>
+          {dirty?<><button onClick={()=>{hold(false);setSettings(current.settings??start(entry));setPlan(current.plan);change(false);message(undefined)}}>{t('discard')}</button>
             <button className="primary" disabled={conflict||!covered(preview,input)||hard.some(v=>!['open-driver','open-spotter','fair-share'].includes(v.code))}
               onClick={()=>send({type:'save',draft:{settings:current.live?settings:safe,stints:preview.stints}})}>{t('savePlan')}</button></>:
             <>
