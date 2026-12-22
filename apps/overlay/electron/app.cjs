@@ -1,11 +1,10 @@
 // StintView desktop app: tray icon, setup window, and the background pieces –
-// recorder (always), desktop overlay / VR panels (per setting) and optionally the team relay.
-const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, shell, utilityProcess } = require('electron');
-const { createWriteStream, mkdirSync, readFileSync, readdirSync } = require('node:fs');
-const http = require('node:http');
+// recorder (always), desktop overlay / VR panels (per setting) and the connection to the planner.
+const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, safeStorage, shell, utilityProcess } = require('electron');
+const { createWriteStream, mkdirSync, readdirSync } = require('node:fs');
 const path = require('node:path');
 const {
-  cleanLanguage, cleanMessages, cleanOpacity, cleanOutput, cleanPanels, cleanPitStop, cleanProfile, cleanProfileMode, cleanVrRecenter, clearConfig, PROFILE_IDS, configPath, dataDir, loadConfig, loadSettings, logDir, normalizeUrl, panelConfig, panelsFor, register, saveSettings, serverLink, serverSecurity, serverTarget,
+  cleanLanguage, cleanMessages, cleanOpacity, cleanOutput, cleanPanels, cleanPitStop, cleanProfile, cleanProfileMode, cleanVrRecenter, PROFILE_IDS, configPath, dataDir, hadOwnServerTeam, loadSettings, logDir, panelConfig, panelsFor, saveSettings,
 } = require('./config.cjs');
 const {
   editHotkey, editing, onOverlayChange, overlayRunning, editHotkeyInfo, setEditMode, setOverlayLanguage, setOverlayOpacity, setOverlayPanelConfig, setOverlayPanels, setOverlayProfile, startOverlay, stopOverlay, toggleEdit,
@@ -21,6 +20,8 @@ const { checkNow, installNow, setupUpdates, updateInfo, updateLabel } = require(
 const { setLanguage, t } = require('./i18n.cjs');
 const { brand } = require('./brand.cjs');
 const feed = require('./feed.cjs');
+const { cloudAuth } = require('./cloud-auth.cjs');
+const { plannerLink } = require('./planner.cjs');
 
 const BUNDLES = path.join(__dirname, '..', 'dist-bundles');
 const ICON = path.join(__dirname, 'icons', brand.icons, 'tray.png');
@@ -97,14 +98,11 @@ let quitting = false;
 /** What the tray and the setup window show. */
 const status = {
   iracing: false,
-  server: 'offline', // 'offline' | 'connected' | 'standby' | 'error'
-  serverText: '',
   inCar: false,
-  relay: 'off', // 'off' | 'running' | 'error'
 };
 
 // ---------------------------------------------------------------------------
-// Background processes (recorder, relay)
+// Background process (recorder)
 // ---------------------------------------------------------------------------
 
 /** A utility process that is restarted when it exits unexpectedly; output goes to a log file. */
@@ -149,11 +147,8 @@ function supervise(name, file, args, env, onMessage) {
   };
 }
 
-const { cloudOrigin } = require('./config.cjs');
-const recorderEnv = () => ({ STINTVIEW_CONFIG: configPath(), STINTVIEW_CLOUD_ONLY: settings.cloudTeam ? '1' : '0' });
+const recorderEnv = () => ({ STINTVIEW_CONFIG: configPath() });
 let recorder = null;
-let cloudSending = false;
-let relay = null;
 
 // ---------------------------------------------------------------------------
 // .ibt archive imports: "Boxengassen-Zeiten einlesen" (pit lane losses) and
@@ -162,7 +157,7 @@ let relay = null;
 
 let pitImport = { running: false, finished: false, done: 0, total: 0, passes: 0, tracks: 0, folder: null, error: null };
 let lapImport = { running: false, finished: false, done: 0, total: 0, laps: 0, tracks: 0, folder: null, error: null };
-/** Lap times on this PC (stint planner) and how many aren't on the team server yet; from the recorder. */
+/** Lap times kept on this PC (stint planner), from the recorder. */
 let lapCounts = null;
 
 const hasIbt = (dir) => {
@@ -231,188 +226,129 @@ const startPitImport = (choose) => startImport({
 const startLapImport = (choose) => startImport({
   command: 'import-laps', event: 'lap-import', service: 'Rundenzeiten-Import',
   get: () => lapImport, set: (v) => { lapImport = { ...v, laps: v.laps ?? 0 }; },
-  // The import uploads by itself; the live recorder updates the counts and retries what's left.
+  // The live recorder reads the laps again and reports the new averages.
   done: () => recorder?.post({ t: 'laps-sync' }),
 }, choose);
 
 // ---------------------------------------------------------------------------
-// Stint planner: a page on the team server, opened in the browser with a one-time code
+// Planner (planner.cjs): the one place that knows teams and members. The app is in one of its
+// user's teams at a time and follows the start its user is entered for.
 // ---------------------------------------------------------------------------
 
-/** Opens the planner page in the browser; resolves { error } (null = opened). */
-async function openPlanner() {
-  const config = loadConfig();
-  if (!config) return { error: t('planner.noTeam') };
-  let target;
-  let res;
-  try {
-    target = await serverTarget();
-    res = await serverLink().request(target, '/api/planner/login', {
-      method: 'POST', headers: { authorization: `Bearer ${config.token}` }, timeoutMs: 8000,
-    });
-  } catch {
-    return { error: t('planner.unreachable', { url: config.serverUrl }) };
-  }
-  if (res.status === 404) return { error: t('planner.oldServer') };
-  if (!res.ok) return { error: t('planner.error', { status: res.status }) };
-  const { code } = await res.json();
-  // The browser doesn't know the team server's own certificate: then the page comes through the app.
-  const url = new URL('/planner/', target.tls ? await plannerProxy() : target.base);
-  // Brand as a query (the page reads it like the app's pages), the code only in the hash: not sent anywhere.
-  if (brand.id !== 'stintview') url.search = `brand=${brand.id}`;
-  url.hash = new URLSearchParams({ code, lang: settings.language }).toString();
-  await shell.openExternal(url.toString());
-  return { error: null };
+/** Team of this app: new live connection; everything else (recorder, displays) keeps running. */
+function setTeam(team) {
+  settings = { ...settings, cloudTeam: team };
+  saveSettings(settings);
+  connectTeam();
+  // The pit wall holds the old team's race.
+  if (pitWall && !pitWall.isDestroyed()) pitWall.webContents.reload();
+  refresh();
 }
 
-let plannerProxyUrl = null;
+let started = false;
+let linked = 'off'; // 'off' | 'connecting' | 'connected' | 'error'
+let sending = false;
+let training = null;
+/** Latest averages of this PC's laps, from the recorder. */
+let trainingRows = [];
 
-/**
- * Stint planner page and its API on localhost, passed on to the team server with its remembered
- * certificate (since 0.26). Started once; any free port (the page logs in with a new code each time).
- */
-function plannerProxy() {
-  if (plannerProxyUrl) return plannerProxyUrl;
-  plannerProxyUrl = new Promise((resolve, reject) => {
-    const server = http.createServer(async (req, res) => {
-      const route = req.url ?? '/';
-      if (!/^\/(planner(\/|$)|api\/planner(\/|$))/.test(route)) return res.writeHead(404).end();
-      try {
-        serverLink().forward(await serverTarget(), route, req, res);
-      } catch {
-        res.writeHead(502, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'team server not reachable' }));
-      }
-    });
-    server.once('error', (e) => { plannerProxyUrl = null; reject(e); });
-    server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${server.address().port}`));
+function connectTeam() {
+  if (!started) return;
+  const team = settings.cloudTeam;
+  linked = 'off';
+  sending = false;
+  training = team && require('./training.cjs').publisher(team, planner.token,
+    () => settings.cloudTeam === team && settings.shareLaps, fetch, path.join(dataDir, 'training-sent.json'));
+  feed.switchFeed(team && {
+    ...team,
+    token: planner.token,
+    status(conn, on) {
+      linked = conn;
+      sending = on;
+      refresh();
+    },
   });
-  return plannerProxyUrl;
+  shareLaps();
 }
 
-/** Stint planner in the tray menu (and its tab in the StintView window): hidden until it works. */
-const PLANNER_SHOWN = false;
+/** Averages per track and car to the planner – only with the switch in the Team tab on. */
+function shareLaps() {
+  if (settings.shareLaps) void training?.(trainingRows);
+}
 
-async function openPlannerFromMenu() {
-  const { error } = await openPlanner();
-  if (error) dialog.showMessageBox({ type: 'warning', message: t('planner.title'), detail: error });
+/** For the window and tray: 'standby' = in the car, but another driver of the team is sending. */
+function linkStatus() {
+  if (linked === 'connected') return status.inCar && !sending ? 'standby' : 'connected';
+  return linked === 'error' ? 'error' : 'offline';
+}
+
+const planner = plannerLink({
+  auth: (origin) => cloudAuth({
+    safeStorage, file: path.join(dataDir, 'cloud-device.bin'), origin, open: (url) => shell.openExternal(url),
+  }),
+  origin: settings.cloudOrigin,
+  saveOrigin(cloudOrigin) {
+    settings = { ...settings, cloudOrigin };
+    saveSettings(settings);
+  },
+  getTeam: () => settings.cloudTeam,
+  setTeam,
+  linkFailed: feed.refused,
+  reconnect: feed.reconnect,
+  changed: () => refresh(),
+});
+
+/** The planner is a website: teams, races, stint plans. */
+function openPlanner() {
+  const origin = planner.origin();
+  if (origin) return shell.openExternal(origin);
 }
 
 let runningVrPanels = '';
 
-// ---------------------------------------------------------------------------
-// Data for the display pages: team relay and this PC's own recorder (feed.cjs)
-// ---------------------------------------------------------------------------
-
-feed.init({ loadConfig, serverTarget });
-
-/** Team joined or left: the display pages connect again with the new access (or none). */
-function reloadDisplays() {
-  feed.restartTeamFeed();
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (win !== setupWin && !win.isDestroyed()) win.webContents.reload();
-  }
-}
-
 function startRecorder() {
   recorder?.stop();
   feed.clearLocal();
-  feed.switchFeed(settings.cloudTeam && {
-    ...settings.cloudTeam,
-    token: () => {
-      if (settings.cloudTeam.origin !== cloudOrigin) throw Error('origin-changed');
-      return cloud.token();
-    },
-    status(conn, sending = false) {
-      cloudSending = sending;
-      status.server = ['connected','standby'].includes(conn)
-        ? status.inCar && !sending ? 'standby' : 'connected'
-        : 'offline';
-      status.serverText = '';
-      refresh();
-    },
-  });
   // Also without a team: the displays then show this PC's own sessions.
   let needsPitSettings = true;
   // Tests without iRacing: STINTVIEW_REPLAY=<file.ibt>, STINTVIEW_REPLAY_OPTS="--speed 10 --start 60".
   const args = process.env.STINTVIEW_REPLAY
     ? ['replay', process.env.STINTVIEW_REPLAY, ...(process.env.STINTVIEW_REPLAY_OPTS ?? '').split(' ').filter(Boolean)]
     : ['run'];
-  const team = settings.cloudTeam;
-  const training = team && team.origin === cloudOrigin && team.teamId === process.env.STINTVIEW_TRAINING_TEAM
-    ? require('./training.cjs').publisher(team, () => cloud.token(), () => settings.cloudTeam === team, fetch, path.join(dataDir, 'training-sent.json'))
-    : null;
-  recorder = supervise('recorder', 'recorder.cjs', args, recorderEnv(), (m) => {
-    if (m.t === 'training') return training?.(m.rows);
+  // Demo data instead of iRacing (see CLAUDE.md): STINTVIEW_DEMO="demo-standings --best" or "fake-hazard".
+  const [demo, ...demoArgs] = (!app.isPackaged && process.env.STINTVIEW_DEMO?.split(' ').filter(Boolean)) || [];
+  recorder = supervise('recorder', demo ? `${demo}.cjs` : 'recorder.cjs', demo ? demoArgs : args, recorderEnv(), (m) => {
+    if (m.t === 'training') {
+      trainingRows = m.rows;
+      return shareLaps();
+    }
     if (m.t === 'telemetry') return feed.publishLocal(m.msg); // many per second: no refresh
-    if (m.t === 'other-session') feed.setOtherSession(m.on);
     // (Re)started process: hand it the manual pit stop values with its first message.
     if (m.t === 'exit') needsPitSettings = true;
     else if (needsPitSettings && recorder?.post({ t: 'pit-settings', pit: settings.pitStop })) needsPitSettings = false;
     if (m.t === 'iracing') {
       status.iracing = m.connected;
+      if (!m.connected) feed.setOtherSession(false);
       setSimRunning(m.connected);
     }
     if (m.t === 'car') {
       status.inCar = m.inCar;
-      if (settings.cloudTeam && status.server !== 'offline')
-        status.server = m.inCar && !cloudSending ? 'standby' : 'connected';
       setDriving(m.inCar); // Radio panel and message hotkeys are off while you drive
       setAutoProfile(m.inCar);
-    }
-    if (m.t === 'server') {
-      status.serverText = m.text;
-      status.server = m.text.startsWith('standby') ? 'standby'
-        : m.connected ? 'connected'
-          : m.text.startsWith('server error') ? 'error' : 'offline';
     }
     if (m.t === 'exit') {
       feed.setOtherSession(false);
       // Displays fall back to the team's data (they show our own while we drive).
       if (feed.localDriving()) feed.publishLocal({ t: 'driving', driving: false, driverName: '', session: '' });
       Object.assign(status, { iracing: false, inCar: false });
-      if (!settings.cloudTeam) status.server = 'offline';
       setDriving(false);
       setAutoProfile(false);
       setSimRunning(false);
     }
     if (m.t === 'camera-state' || m.t === 'camera-result') return onRecorderMessage(m);
-    // Team messages via the recorder's connection: on time even when a display page's own
-    // connection lags behind the telemetry (driver's PC under load, race 09.10.2026).
-    if (m.t === 'team-message') return feed.onTeamMessage(m.msg);
-    if (m.t === 'laps') lapCounts = { total: m.total, unsent: m.unsent };
+    if (m.t === 'laps') lapCounts = { total: m.total };
     refresh();
   });
-}
-
-function startRelay() {
-  if (relay) return;
-  const env = {
-    PORT: String(settings.serverPort), STINTVIEW_DATA: path.join(dataDir, 'server', 'teams.json'),
-    // The stint planner page is part of the built UI.
-    STINTVIEW_PLANNER_DIR: path.join(__dirname, '..', 'dist'),
-  };
-  relay = supervise('server', 'server.cjs', [], env, (m) => {
-    status.relay = m.t === 'exit' ? 'error' : status.relay;
-    refresh();
-  });
-  status.relay = 'running';
-}
-
-function stopRelay() {
-  relay?.stop();
-  relay = null;
-  status.relay = 'off';
-}
-
-async function waitForRelay() {
-  const url = `http://localhost:${settings.serverPort}/health`;
-  for (let i = 0; i < 40; i++) {
-    try {
-      if ((await fetch(url)).ok) return;
-    } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error(t('relay.noStart'));
 }
 
 // ---------------------------------------------------------------------------
@@ -478,7 +414,6 @@ function patchProfiles(patch) {
 // ---------------------------------------------------------------------------
 
 function applySettings() {
-  if (settings.server) startRelay(); else stopRelay();
   setLanguage(settings.language);
   syncPitWall();
   setOverlayLanguage(settings.language);
@@ -561,16 +496,14 @@ function updateSettings(patch) {
 // ---------------------------------------------------------------------------
 
 function statusLine() {
-  const config = settings.cloudTeam ?? loadConfig();
-  if (!config) return !status.iracing ? t('status.noTeamNoIracing') : status.inCar ? t('status.noTeamDriving') : t('status.noTeam');
-  // The recorder's text for another certificate than the remembered one (connection.ts, CERT_CHANGED).
-  if (status.server === 'error' && status.serverText.includes('certificate has changed')) return t('status.certChanged');
-  if (status.server === 'error') return t('status.server', { text: status.serverText.replace(/^server error: /, '') });
-  if (status.server === 'offline') return t('status.offline');
-  const team = config.teamName;
+  const server = linkStatus();
+  if (!settings.cloudTeam) return !status.iracing ? t('status.noTeamNoIracing') : status.inCar ? t('status.noTeamDriving') : t('status.noTeam');
+  if (server === 'error') return t('status.refused');
+  if (server === 'offline') return t('status.offline');
+  const team = settings.cloudTeam.teamName;
   if (feed.otherSession()) return t('status.otherSession', { team });
   if (!status.iracing) return t('status.noIracing', { team });
-  if (status.inCar) return status.server === 'standby' ? t('status.standby', { team }) : t('status.driving', { team });
+  if (status.inCar) return server === 'standby' ? t('status.standby', { team }) : t('status.driving', { team });
   return t('status.ready', { team });
 }
 
@@ -618,12 +551,10 @@ function buildMenu() {
     { label: t('menu.recenter'), enabled: vr === 'connected', click: recenterVr },
     { type: 'separator' },
     { label: t('menu.settings'), click: () => openSetup() },
-    // Stint planner hidden until it works (11.10.2026), like its tab in the StintView window.
     { label: t('menu.pitwall'), click: openPitWall },
-    ...(PLANNER_SHOWN ? [{ label: t('menu.planner'), enabled: Boolean(loadConfig()), click: openPlannerFromMenu }] : []),
+    { label: t('menu.planner'), enabled: Boolean(planner.origin()), click: openPlanner },
     { label: t('menu.hotkeys'), click: () => openSetup('/setup/keys') },
     { label: t('menu.autostart'), type: 'checkbox', checked: settings.autostart, enabled: app.isPackaged, click: (i) => updateSettings({ autostart: i.checked }) },
-    { label: t('menu.server', { port: settings.serverPort }), type: 'checkbox', checked: settings.server, click: (i) => updateSettings({ server: i.checked }) },
     { label: t('menu.logs'), click: () => shell.openPath(logDir) },
     { type: 'separator' },
     { label: t('menu.quit'), click: () => app.quit() },
@@ -661,27 +592,18 @@ function openSetup(route = '/setup') {
   loadRoute(setupWin, route);
 }
 
-function hostFingerprint() {
-  try {
-    return serverLink().fingerprint(readFileSync(path.join(dataDir, 'server', 'tls-cert.pem'), 'utf8'));
-  } catch {
-    return null; // not started yet
-  }
-}
-
 function appState() {
-  const config = loadConfig();
   return {
     version: app.getVersion(),
     // Started from the sources (npx electron .): the version is the placeholder from package.json.
     testInstance: !app.isPackaged,
-    configured: Boolean(config || settings.cloudTeam),
-    cloudTeam: settings.cloudTeam ?? null,
-    team: config ? { teamName: config.teamName, memberName: config.memberName, serverUrl: config.serverUrl, inviteCode: config.inviteCode, ...serverSecurity(config) } : null,
-    // Team server on this PC: its certificate, so members can compare what their app remembered.
-    hostFingerprint: settings.server ? hostFingerprint() : null,
+    configured: Boolean(settings.cloudTeam),
+    cloudTeam: settings.cloudTeam,
+    planner: planner.state(),
+    /** Was in a team on the app's own server (up to 0.27) and isn't connected to the planner yet. */
+    hadOwnServerTeam: !settings.cloudTeam && hadOwnServerTeam(),
     settings,
-    status: { ...status, otherSession: feed.otherSession(), profile: activeProfile(), autoProfile, profileHotkey: displayKey(profileHotkey), line: statusLine(), waitingForIracing: waitingForSim(), vr: vrStatus(), overlay: overlayRunning(), editing: editing(), editHotkey: editHotkey() },
+    status: { ...status, server: linkStatus(), otherSession: feed.otherSession(), profile: activeProfile(), autoProfile, profileHotkey: displayKey(profileHotkey), line: statusLine(), waitingForIracing: waitingForSim(), vr: vrStatus(), overlay: overlayRunning(), editing: editing(), editHotkey: editHotkey() },
     autostartAvailable: app.isPackaged,
     cameraHotkeys: cameraInfo().hotkeys,
     pitImport,
@@ -701,16 +623,7 @@ function appState() {
 // IPC
 // ---------------------------------------------------------------------------
 
-ipcMain.handle('get-config', () => {
-  const c = settings.cloudTeam ? null : loadConfig();
-  return c ? { serverUrl: c.serverUrl, token: c.token, teamName: c.teamName, memberName: c.memberName } : null;
-});
-
 ipcMain.handle('app:state', () => appState());
-const cloud = require('./cloud-auth.cjs').cloudAuth({
-  safeStorage: require('electron').safeStorage, file: path.join(dataDir, 'cloud-device.bin'),
-  origin: cloudOrigin, open: url => shell.openExternal(url),
-});
 ipcMain.handle('cloud:endurance', async (event, cmd) => {
   const frame = event.senderFrame;
   if (!frame || event.sender !== pitWall?.webContents || frame !== event.sender.mainFrame) throw Error('forbidden');
@@ -721,90 +634,43 @@ ipcMain.handle('cloud:endurance', async (event, cmd) => {
     throw Error('forbidden');
   const team = settings.cloudTeam;
   if (!team) return null;
-  if (team.origin !== cloudOrigin || cmd && cmd.key?.teamId !== team.teamId) throw Error('team');
-  const response = await require('./endurance.cjs').endurance(team, cloud.token(), cmd, fetch);
+  if (cmd && cmd.key?.teamId !== team.teamId) throw Error('team');
+  const response = await require('./endurance.cjs').endurance(team, planner.token(), cmd, fetch);
   if (settings.cloudTeam !== team) throw Error('team');
   return response;
 });
-function selectTeam(team) {
-  const next = { ...settings, cloudTeam: team };
-  saveSettings(next);
-  settings = next;
-  Object.assign(status, { iracing: false, inCar: false, server: 'offline', serverText: '' });
-  setDriving(false);
-  startRecorder();
-  reloadDisplays();
-  refresh();
+/** Only the StintView window itself may change the planner connection. */
+function fromSetup(event) {
+  const frame = event.senderFrame;
+  if (!frame || event.sender !== setupWin?.webContents || frame !== event.sender.mainFrame) return false;
+  const target = new URL(frame.url);
+  const expected = process.env.VITE_DEV_URL ? new URL(process.env.VITE_DEV_URL)
+    : require('node:url').pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html'));
+  return target.origin === expected.origin && target.pathname === expected.pathname && /^#\/setup(?:\/|$)/.test(target.hash);
 }
-let changingTeam = false;
-// A driver in several teams takes part in a start for one of them. Live data goes to that start's team,
-// so the app follows it: the server refuses any other team while the start runs.
-async function followStart() {
-  const team = settings.cloudTeam;
-  if (!team || team.origin !== cloudOrigin || changingTeam) return;
-  try {
-    const start = await cloud.live();
-    if (start?.teamId && start.teamId !== team.teamId && settings.cloudTeam === team && !changingTeam)
-      selectTeam({ teamId: start.teamId, teamName: start.teamName, origin: cloudOrigin });
-  } catch { /* Offline or not paired: keep the chosen team. */ }
-}
-setTimeout(followStart, 5000).unref?.();
-setInterval(followStart, 60000).unref?.();
-for (const method of ['beginPair', 'finishPair', 'unlink', 'readRendererState', 'teams', 'select']) {
-  ipcMain.handle('cloud:' + method, async (event, code) => {
-    const frame = event.senderFrame;
-    if (!frame || event.sender !== setupWin?.webContents || frame !== event.sender.mainFrame)
-      throw Error('forbidden');
-    const target = new URL(frame.url);
-    const expected = process.env.VITE_DEV_URL ? new URL(process.env.VITE_DEV_URL)
-      : require('node:url').pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html'));
-    if (target.origin !== expected.origin || target.pathname !== expected.pathname ||
-        !/^#\/setup(?:\/|$)/.test(target.hash)) throw Error('forbidden');
-    if (changingTeam) throw Error('busy');
-    changingTeam = method === 'select' || method === 'unlink';
-    try {
-      if (method === 'select') {
-        if (code === null) return selectTeam(null);
-        const team = (await cloud.teams()).find(t => t.teamId === code);
-        if (!team) throw Error('forbidden');
-        return selectTeam({ teamId: code, teamName: team.teamName, origin: cloudOrigin });
-      }
-      if (method === 'unlink' && settings.cloudTeam) throw Error('select-local-first');
-      return await cloud[method](code);
-    }
-    catch { throw Error('cloud-auth-failed'); }
-    finally { if (method === 'select' || method === 'unlink') changingTeam = false; }
+for (const [name, run] of Object.entries({
+  // Waits for the approval in the browser: don't hold the window's call that long.
+  connect: (address) => { void planner.connect(String(address ?? '')); },
+  cancel: () => planner.cancel(),
+  disconnect: () => planner.disconnect(),
+  sync: () => planner.sync(true),
+  select: (teamId) => planner.select(teamId),
+  open: () => openPlanner(),
+})) {
+  ipcMain.handle(`planner:${name}`, async (event, arg) => {
+    if (!fromSetup(event)) throw Error('forbidden');
+    await run(arg);
   });
 }
 
-ipcMain.handle('app:join', async (_e, { serverUrl, inviteCode, memberName }) => {
-  await register(serverUrl, 'join', { inviteCode: String(inviteCode ?? '').trim(), memberName: String(memberName ?? '').trim() });
-  startRecorder();
-  applySettings();
-  reloadDisplays();
-  return appState();
-});
-
-ipcMain.handle('app:create', async (_e, { serverUrl, teamName, memberName, hostHere }) => {
-  if (hostHere) {
-    updateSettings({ server: true });
-    await waitForRelay();
-  }
-  const url = hostHere ? `http://localhost:${settings.serverPort}` : normalizeUrl(serverUrl);
-  await register(url, 'create', { teamName: String(teamName ?? '').trim(), memberName: String(memberName ?? '').trim() });
-  startRecorder();
-  applySettings();
-  reloadDisplays();
-  return appState();
-});
-
 ipcMain.handle('app:settings', (_e, patch) => {
-  const allowed = ['language', 'overlay', 'onlyWithIracing', 'autostart', 'server', 'profiles', 'profileMode', 'pitStop', 'messages', 'vrRecenter'];
+  const allowed = ['language', 'overlay', 'onlyWithIracing', 'autostart', 'shareLaps', 'profiles', 'profileMode', 'pitStop', 'messages', 'vrRecenter'];
   const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([k]) => allowed.includes(k)));
   // { profiles: { driving: { output?, panels?, opacity? } } } – only what changed, per profile.
   if (clean.profiles) clean.profiles = patchProfiles(clean.profiles);
   if ('profileMode' in clean) clean.profileMode = cleanProfileMode(clean.profileMode);
   if ('language' in clean) clean.language = cleanLanguage(clean.language);
+  if ('shareLaps' in clean) clean.shareLaps = Boolean(clean.shareLaps);
   if ('overlay' in clean) clean.overlay = Boolean(clean.overlay);
   if ('onlyWithIracing' in clean) clean.onlyWithIracing = Boolean(clean.onlyWithIracing);
   if (clean.pitStop) clean.pitStop = cleanPitStop({ ...settings.pitStop, ...clean.pitStop });
@@ -812,6 +678,7 @@ ipcMain.handle('app:settings', (_e, patch) => {
   if ('vrRecenter' in clean) clean.vrRecenter = cleanVrRecenter(clean.vrRecenter);
   if ('messages' in clean) clean.messages = Array.isArray(clean.messages) ? cleanMessages(clean.messages) : null;
   updateSettings(clean);
+  if (clean.shareLaps) shareLaps();
   return appState();
 });
 
@@ -859,24 +726,6 @@ ipcMain.handle('app:radio', () => radioState());
 // Video panel: windows to choose from, and the chosen one's capture source now.
 registerVideoIpc();
 
-ipcMain.handle('app:leave', async () => {
-  const { response } = await dialog.showMessageBox(setupWin ?? undefined, {
-    type: 'question',
-    buttons: [t('leave.cancel'), t('leave.confirm')],
-    defaultId: 0,
-    cancelId: 0,
-    message: t('leave.question'),
-    detail: t('leave.detail'),
-  });
-  if (response !== 1) return appState();
-  clearConfig();
-  startRecorder(); // without a team now
-  Object.assign(status, { iracing: false, inCar: false, server: 'offline', serverText: '' });
-  applySettings();
-  reloadDisplays();
-  return appState();
-});
-
 // Updates: button in tray and window instead of "restart twice".
 ipcMain.handle('app:update-check', () => { checkNow(); return appState(); });
 ipcMain.handle('app:update-install', () => installNow());
@@ -888,7 +737,6 @@ ipcMain.handle('app:lap-import', async (_e, choose) => {
   await startLapImport(Boolean(choose));
   return appState();
 });
-ipcMain.handle('app:planner-open', () => openPlanner());
 
 let announced = '';
 function onUpdateChange(u) {
@@ -920,13 +768,16 @@ app.whenReady().then(() => {
   registerProfileHotkey();
   tray = new Tray(nativeImage.createFromPath(ICON));
   tray.on('click', () => openSetup());
+  started = true;
   startRecorder();
+  connectTeam();
+  planner.run();
   startCamera((msg) => recorder?.post(msg) ?? false);
-  startMessages(msg => settings.cloudTeam ? feed.sendCloud(msg) : recorder?.post(msg) ?? false);
+  startMessages(feed.sendCloud);
   applySettings();
   setupUpdates(onUpdateChange);
   // First run (or started manually): show the window. Autostart passes --hidden.
-  if ((!settings.cloudTeam && !loadConfig()) || !process.argv.includes('--hidden')) openSetup();
+  if (!settings.cloudTeam || !process.argv.includes('--hidden')) openSetup();
 });
 
 // A tray app keeps running without windows.
@@ -938,7 +789,6 @@ app.on('before-quit', () => {
   feed.switchFeed(null);
   stopCamera();
   stopMessages();
-  stopRelay();
   stopVr();
   stopOverlay();
   watchRecenter(null);

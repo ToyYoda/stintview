@@ -1,38 +1,41 @@
 // Data for the display pages (monitor overlay panels, VR panels) – since 0.25 from one place:
-// one team relay connection here in the main process and this PC's own recorder data; each page
-// subscribes with the message types its panel shows and gets only those (before, every panel
-// window had its own connection, received everything and re-rendered for each message).
+// one connection to the planner here in the main process and this PC's own recorder data; each page
+// subscribes with the message types its panel shows and gets only those.
 const path = require('node:path');
 const { ipcMain, webContents } = require('electron');
 const { setTeamCar } = require('./camera.cjs');
 
 const BUNDLES = path.join(__dirname, '..', 'dist-bundles');
-/** No page left (displays off, profile switch): the connection closes after this long. */
-const LINGER_MS = 10_000;
 
 /** webContents id -> Set of telemetry types (null = everything). */
 const subscribers = new Map();
-let loadConfig = () => null;
-let serverTarget = () => Promise.reject(new Error('no team'));
+/** The team's latest state, for pages that open later (null = no team). */
 let teamFeed = null;
 let cloud = null;
+/** Everything the link needs to connect again. */
+let current = null;
+let linkState = 'off'; // 'off' | 'connecting' | 'connected' | 'error'
 
+/**
+ * Another planner team (null = none): new connection, and the pages forget the old team's data.
+ * The recorder keeps running; what it has said so far goes along to the new team.
+ */
 function switchFeed(options) {
   cloud?.stop();
-  cloud = null;
-  stopTeamFeed();
+  cloud = teamFeed = null;
+  current = options;
+  linkState = 'off';
   setOtherSession(false);
-  if (!options) return;
+  if (!options) return broadcast('feed', { t: 'feed-conn', conn: 'no-config', error: null, teamName: '', reset: true });
   const { teamId, teamName, token, origin, status } = options;
-  // Reuse TeamFeed's snapshot cache without starting its local transport.
-  const cache = teamFeed = new (bundle().TeamFeed)(null, '', {
+  const cache = teamFeed = new (bundle().TeamFeed)({
     onMessage(m) {
       teamCar(m);
       broadcast('feed', m);
-      if (m.t === 'message') onTeamMessage(m);
     },
     onState: m => broadcast('feed', m),
   });
+  broadcast('feed', { t: 'feed-conn', conn: 'connecting', error: null, teamName, reset: true });
   const bridge = require(path.join(BUNDLES, 'cloud-bridge.cjs'));
   cloud = require('./cloud-link.cjs').cloudLink({
     ...bridge,
@@ -40,14 +43,19 @@ function switchFeed(options) {
     local: onLocalTelemetry,
     receive: m => cache.onMessage(m),
     state(conn, reason, sending) {
-      setOtherSession(reason === 'other-session');
-      cache.setState({ conn: conn === 'standby' ? 'connected' : conn, teamName });
-      status(conn, sending);
+      linkState = conn === 'standby' ? 'connected' : conn;
+      // Remembered for our session, also in the garage: the displays don't flip on every pit exit.
+      if (conn === 'standby') setOtherSession(reason === 'other-session');
+      else if (sending || linkState !== 'connected') setOtherSession(false);
+      cache.setState({ conn: linkState, teamName });
+      status(linkState, Boolean(sending));
     },
   });
   void cloud.connectCloud(teamId);
+  // The claim first: without it the link drops telemetry.
+  const said = [...localLatest.values()].sort((a, b) => (b.t === 'driving') - (a.t === 'driving'));
+  for (const m of said) cloud.publishLocal(m);
 }
-let lingerTimer = null;
 
 // Own recorder: latest message per type (not inputs), for pages that open later.
 const localLatest = new Map();
@@ -70,7 +78,6 @@ function broadcast(channel, msg) {
     const part = typeof msg === 'object' ? forDisplay(msg, types) : msg;
     if (part) wc.send(channel, part);
   }
-  if (!subscribers.size) lingerStop();
 }
 
 /** Lets the camera hotkeys know which car to jump back to (the team's car). */
@@ -79,48 +86,12 @@ function teamCar(m) {
   for (const s of sessions) setTeamCar({ carIdx: s.carIdx, carNumber: s.carNumber, sessionId: s.sessionId });
 }
 
-function startTeamFeed() {
-  if (lingerTimer) clearTimeout(lingerTimer);
-  lingerTimer = null;
-  if (teamFeed) return;
-  const config = loadConfig();
-  if (!config) return;
-  const { TeamFeed } = bundle();
-  teamFeed = new TeamFeed(serverTarget, config.token, {
-    onMessage: (m) => {
-      teamCar(m);
-      broadcast('feed', m);
-    },
-    onState: (state) => broadcast('feed', state),
-  });
-  teamFeed.start();
-}
-
-function stopTeamFeed() {
-  if (lingerTimer) clearTimeout(lingerTimer);
-  lingerTimer = null;
-  teamFeed?.stop();
-  teamFeed = null;
-}
-
-function lingerStop() {
-  if (cloud || !teamFeed || lingerTimer) return;
-  lingerTimer = setTimeout(() => {
-    lingerTimer = null;
-    if (!subscribers.size) stopTeamFeed();
-  }, LINGER_MS);
-}
-
 /** A page subscribes; answers with everything so far (team and own), filtered for it. */
 ipcMain.handle('feed:subscribe', (e, types) => {
   const wc = e.sender;
   const wanted = Array.isArray(types) ? new Set(types.map(String)) : null;
-  if (!subscribers.has(wc.id)) wc.once('destroyed', () => {
-    subscribers.delete(wc.id);
-    if (!subscribers.size) lingerStop();
-  });
+  if (!subscribers.has(wc.id)) wc.once('destroyed', () => subscribers.delete(wc.id));
   subscribers.set(wc.id, wanted);
-  startTeamFeed();
   const { forDisplay } = bundle();
   const team = teamFeed?.snapshot() ?? null;
   return {
@@ -129,13 +100,6 @@ ipcMain.handle('feed:subscribe', (e, types) => {
     prefer: otherSession,
   };
 });
-
-/** Team joined or left: connect again with the new access (or none). */
-function restartTeamFeed() {
-  if (cloud) return;
-  stopTeamFeed();
-  if (subscribers.size) startTeamFeed();
-}
 
 function setOtherSession(on) {
   if (on === otherSession) return;
@@ -148,26 +112,25 @@ function onLocalTelemetry(msg) {
   if (msg.t === 'session') {
     // Another session: the old laps, standings etc. don't belong to it.
     const prev = localLatest.get('session');
-    if (prev && (prev.sessionId !== msg.sessionId || prev.sessionType !== msg.sessionType)) localLatest.clear();
+    if (prev && (prev.sessionId !== msg.sessionId || prev.sessionType !== msg.sessionType)) {
+      const driving = localLatest.get('driving');
+      localLatest.clear();
+      if (driving) localLatest.set('driving', driving);
+    }
+    if (prev && prev.sessionId !== msg.sessionId) setOtherSession(false);
   }
   if (msg.t !== 'inputs' && msg.t !== 'send-message') localLatest.set(msg.t, msg);
   broadcast('local', msg);
 }
 
-/** Team messages via the recorder's connection (on time also when the relay feed lags). */
-function onTeamMessage(msg) {
-  broadcast('team-message', msg);
-}
-
 module.exports = {
-  init: (opts) => { ({ loadConfig, serverTarget } = opts); },
-  restartTeamFeed,
   switchFeed,
+  /** Tries the current team again after the planner refused it. */
+  reconnect: () => switchFeed(current),
+  refused: () => linkState === 'error',
   publishLocal: msg => cloud ? cloud.publishLocal(msg) : onLocalTelemetry(msg),
   sendCloud: msg => cloud?.send(msg) ?? false,
   setOtherSession,
-  onLocalTelemetry,
-  onTeamMessage,
   clearLocal: () => localLatest.clear(),
   localDriving: () => Boolean(localLatest.get('driving')?.driving),
   otherSession: () => otherSession,

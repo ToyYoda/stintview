@@ -8,8 +8,6 @@
     "app": "pnpm --filter @stintview/overlay dev",
     "app:web": "pnpm --filter @stintview/overlay web",
     "dist": "pnpm --filter @stintview/overlay dist",
-    "relay": "pnpm --filter @stintview/server start",
-    "relay:dev": "pnpm --filter @stintview/server dev",
     "recorder": "pnpm --filter @stintview/recorder start",
     "test": "vitest run",
     "typecheck": "pnpm -r typecheck"

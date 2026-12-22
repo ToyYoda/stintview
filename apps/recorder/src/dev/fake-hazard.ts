@@ -1,27 +1,20 @@
 /**
- * Dev tool: pretends to be the driving recorder and raises "Unfall voraus" for ~15 s,
+ * Dev tool: the app runs it instead of the recorder (STINTVIEW_DEMO=fake-hazard). It raises "Unfall voraus" for ~15 s,
  * so the overlay banner can be checked without a live race.
- * Usage: tsx src/dev/fake-hazard.ts   (uses the normal config / STINTVIEW_CONFIG)
  * For website shots: STINTVIEW_DEMO_DRIVER / _TRACK / _CAR set the names in the header.
  */
-import WebSocket from 'ws';
-import { PROTOCOL_VERSION, pack, type ClientMessage } from '@stintview/protocol';
-import { loadConfig, serverTarget } from '../config.ts';
-import { wsTarget } from '../server-link.ts';
+import type { ClientMessage } from '@stintview/protocol';
+import { post } from './app-port.ts';
 
-const config = loadConfig();
-if (!config) throw new Error('no config');
-const target = wsTarget(await serverTarget(config));
-const ws = new WebSocket(target.url, target.options);
-const send = (m: ClientMessage) => ws.send(pack(m));
+const send = (msg: ClientMessage) => post({ t: 'telemetry', msg });
 const session = '999/999';
 const driver = process.env.STINTVIEW_DEMO_DRIVER ?? 'Test Fahrer';
 const track = process.env.STINTVIEW_DEMO_TRACK ?? 'Teststrecke';
 const car = process.env.STINTVIEW_DEMO_CAR ?? 'Testauto';
 
-ws.on('open', async () => {
-  ws.send(pack({ t: 'hello', v: PROTOCOL_VERSION, token: config.token, role: 'recorder' }));
-  await new Promise((r) => setTimeout(r, 300));
+setTimeout(async () => {
+  post({ t: 'iracing', connected: true });
+  post({ t: 'car', inCar: true, driverName: driver });
   send({ t: 'driving', driving: true, driverName: driver, session });
   send({
     t: 'session', track, car, driverName: driver, teamName: 'Test',
@@ -47,5 +40,5 @@ ws.on('open', async () => {
     await new Promise((r) => setTimeout(r, 500));
   }
   send({ t: 'driving', driving: false, driverName: driver, session });
-  setTimeout(() => ws.close(), 300);
-});
+  post({ t: 'car', inCar: false, driverName: '' });
+}, 3000); // the app connects to the planner first

@@ -20,7 +20,6 @@ function onSetting(channel, cb) {
 
 contextBridge.exposeInMainWorld('stintview', {
   // Overlay widgets
-  getConfig: () => ipcRenderer.invoke('get-config'),
   onEditMode: (cb) => onSetting('edit-mode', (on, hotkey) => cb(on, hotkey)),
   setEditMode: (on, profile) => ipcRenderer.invoke('app:edit', on, profile),
   // Clickable buttons in the otherwise click-through overlay
@@ -43,15 +42,13 @@ contextBridge.exposeInMainWorld('stintview', {
   // UI language ('de' | 'en')
   onLanguage: (cb) => onSetting('language', (l) => cb(l)),
   // Display data (since 0.25 one connection in the app): subscribe with the telemetry types the
-  // panel shows (null = all) â€“ resolves with everything so far; then the team relay's messages
-  // and this PC's own recorder's (displays without a team server), only those types
+  // panel shows (null = all) â€“ resolves with everything so far; then the team's messages
+  // and this PC's own recorder's (displays without a team), only those types
   subscribeFeed: (types) => ipcRenderer.invoke('feed:subscribe', types),
   onFeed: (cb) => ipcRenderer.on('feed', (_e, m) => cb(m)),
   onLocal: (cb) => ipcRenderer.on('local', (_e, m) => cb(m)),
   // true while the team streams another iRacing session: show this PC's own data
   onLocalPrefer: (cb) => ipcRenderer.on('local-prefer', (_e, on) => cb(on)),
-  // Team messages through this PC's recorder (arrive before the page's own connection)
-  onTeamMessage: (cb) => ipcRenderer.on('team-message', (_e, m) => cb(m)),
   // Spectator camera
   setHazard: (carIdx) => ipcRenderer.send('app:hazard', carIdx),
   camera: (action, targetCarIdx) => ipcRenderer.invoke('app:camera', action, targetCarIdx),
@@ -66,26 +63,23 @@ contextBridge.exposeInMainWorld('stintview', {
   videoSource: (want) => ipcRenderer.invoke('video:source', want),
   // Setup window
   getState: () => ipcRenderer.invoke('app:state'),
-  beginPair: () => ipcRenderer.invoke('cloud:beginPair'),
-  finishPair: code => ipcRenderer.invoke('cloud:finishPair', code),
-  unlink: () => ipcRenderer.invoke('cloud:unlink'),
-  cloudTeams: () => ipcRenderer.invoke('cloud:teams'),
-  selectCloud: id => ipcRenderer.invoke('cloud:select', id),
+  // Planner: address, pairing, teams – changes arrive with the app state
+  plannerConnect: (address) => ipcRenderer.invoke('planner:connect', address),
+  plannerCancel: () => ipcRenderer.invoke('planner:cancel'),
+  plannerDisconnect: () => ipcRenderer.invoke('planner:disconnect'),
+  plannerSync: () => ipcRenderer.invoke('planner:sync'),
+  plannerSelect: (teamId) => ipcRenderer.invoke('planner:select', teamId),
   endurance: command => ipcRenderer.invoke('cloud:endurance', command),
-  cloudState: () => ipcRenderer.invoke('cloud:readRendererState'),
   onState: (cb) => ipcRenderer.on('app-state', (_e, state) => cb(state)),
-  join: (data) => ipcRenderer.invoke('app:join', data),
-  create: (data) => ipcRenderer.invoke('app:create', data),
   updateSettings: (patch) => ipcRenderer.invoke('app:settings', patch),
   // VR recenter coupled to iRacing: learn the key/button (resolves after the press, Esc or 20 s)
   recenterLearn: () => ipcRenderer.invoke('app:recenter-learn'),
   recenterCancel: () => ipcRenderer.invoke('app:recenter-cancel'),
-  leave: () => ipcRenderer.invoke('app:leave'),
   checkUpdate: () => ipcRenderer.invoke('app:update-check'),
   installUpdate: () => ipcRenderer.invoke('app:update-install'),
   pitImport: (choose) => ipcRenderer.invoke('app:pit-import', choose),
-  // Stint planner: lap times from the .ibt archive; open the page (resolves { error })
+  // Stint planner: lap times from the .ibt archive; open the page in the browser
   lapImport: (choose) => ipcRenderer.invoke('app:lap-import', choose),
   openPitWall: () => ipcRenderer.invoke('app:pitwall'),
-  openPlanner: () => ipcRenderer.invoke('app:planner-open'),
+  openPlanner: () => ipcRenderer.invoke('planner:open'),
 });

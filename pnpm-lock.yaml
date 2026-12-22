@@ -154,25 +154,6 @@ importers:
         specifier: ^8.5.13
         version: 8.18.1
 
-  apps/server:
-    dependencies:
-      '@stintview/planner':
-        specifier: workspace:*
-        version: link:../../packages/planner
-      '@stintview/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
-      '@stintview/relay-core':
-        specifier: workspace:*
-        version: link:../../packages/relay-core
-      ws:
-        specifier: ^8.18.0
-        version: 8.22.0
-    devDependencies:
-      '@types/ws':
-        specifier: ^8.5.13
-        version: 8.18.1
-
   packages/planner: {}
 
   packages/planner-ui:

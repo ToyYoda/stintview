@@ -1,9 +1,6 @@
 import { decode, encode } from '@msgpack/msgpack';
 export type { Actor, CloudFrame } from './cloud';
 
-export const PROTOCOL_VERSION = 3;
-
-export type Role = 'recorder' | 'overlay';
 export type Wheel = 'LF' | 'RF' | 'LR' | 'RR';
 export const WHEELS: readonly Wheel[] = ['LF', 'RF', 'LR', 'RR'];
 
@@ -13,18 +10,6 @@ export type Triple = [number, number, number];
 // ---------------------------------------------------------------------------
 // Client -> server
 // ---------------------------------------------------------------------------
-
-export interface Hello {
-  t: 'hello';
-  v: number;
-  token: string;
-  role: Role;
-  /**
-   * Optional server messages this client understands (additive, no version bump):
-   * 'messages' = team messages (`message`, `Snapshot.messages`). Older clients omit it.
-   */
-  features?: string[];
-}
 
 /** Colours a team message can have. */
 export const MESSAGE_COLORS = ['red', 'amber', 'green', 'blue', 'purple', 'white'] as const;
@@ -383,19 +368,6 @@ export type TelemetryType = Telemetry['t'];
 // Server -> clients
 // ---------------------------------------------------------------------------
 
-export interface Welcome {
-  t: 'welcome';
-  teamId: string;
-  teamName: string;
-  memberName: string;
-}
-
-export interface ErrorMsg {
-  t: 'error';
-  code: 'auth' | 'protocol' | 'version';
-  message: string;
-}
-
 /** To a recorder whose driving claim was refused (another driver is streaming or another session is running). */
 export interface Standby {
   t: 'standby';
@@ -431,8 +403,8 @@ export interface TeamMessage {
   at: number;
 }
 
-export type ClientMessage = Hello | DrivingState | Telemetry | SendMessage;
-export type ServerMessage = Welcome | ErrorMsg | Standby | ActiveDriver | Snapshot | Telemetry | TeamMessage;
+export type ClientMessage = DrivingState | Telemetry | SendMessage;
+export type ServerMessage = Standby | ActiveDriver | Snapshot | Telemetry | TeamMessage;
 
 const TELEMETRY_TYPES = new Set<string>(['inputs', 'status', 'fuel', 'tyres', 'session', 'weather', 'hazard', 'standings', 'pitplan']);
 
@@ -450,18 +422,4 @@ export function unpack<T extends { t: string }>(data: ArrayBuffer | Uint8Array):
     throw new Error('invalid message');
   }
   return msg as T;
-}
-
-// ---------------------------------------------------------------------------
-// HTTP API (team management)
-// ---------------------------------------------------------------------------
-
-export interface CreateTeamRequest { teamName: string; memberName: string }
-export interface JoinTeamRequest { inviteCode: string; memberName: string }
-export interface TeamCredentials {
-  teamId: string;
-  teamName: string;
-  memberName: string;
-  inviteCode: string;
-  token: string;
 }

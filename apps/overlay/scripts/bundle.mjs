@@ -1,24 +1,29 @@
-// Bundles the recorder and the relay server into single CommonJS files that the desktop
-// app runs as Electron utility processes – so users don't need Node.js installed – and the
-// display pages' team connection, which the app's main process loads (since 0.25), and the
-// encrypted link to the team server it uses for that (since 0.26).
+// Bundles the recorder into a single CommonJS file that the desktop app runs as an Electron utility
+// process – so users don't need Node.js installed – and what the app's main process loads: the
+// planner connection and the display pages' data (since 0.25). With --demo also the demo tools the
+// app can run instead of the recorder (STINTVIEW_DEMO, see CLAUDE.md); never part of a release.
 import { build } from 'esbuild';
+import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const apps = join(here, '..', '..');
 
+const outdir = join(here, '..', 'dist-bundles');
+rmSync(outdir, { recursive: true, force: true }); // bundles of an older version don't get into the installer
+
 await build({
   entryPoints: {
     'cloud-bridge': join(apps, 'recorder', 'src', 'cloud-bridge.ts'),
     recorder: join(apps, 'recorder', 'src', 'main.ts'),
-    server: join(apps, 'server', 'src', 'main.ts'),
     'team-feed': join(apps, 'recorder', 'src', 'team-feed.ts'),
-    // Encrypted link to the team server for the main process (joining, stint planner; since 0.26).
-    'server-link': join(apps, 'recorder', 'src', 'server-link.ts'),
+    ...(process.argv.includes('--demo') ? {
+      'demo-standings': join(apps, 'recorder', 'src', 'dev', 'demo-standings.ts'),
+      'fake-hazard': join(apps, 'recorder', 'src', 'dev', 'fake-hazard.ts'),
+    } : {}),
   },
-  outdir: join(here, '..', 'dist-bundles'),
+  outdir,
   bundle: true,
   platform: 'node',
   target: 'node20',

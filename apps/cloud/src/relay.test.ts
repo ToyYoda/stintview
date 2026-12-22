@@ -207,6 +207,8 @@ test('every team gets live telemetry, and a driver sends only to the team of his
   await db.prepare("INSERT INTO devices(deviceId,userId,tokenHash,expiresMs) VALUES ('d','u',?,0)").bind(await hash('token')).run();
   const headers = {authorization:'Bearer token',upgrade:'websocket','sec-websocket-protocol':'stintview.v1'};
   const open = (team:string)=>mf.dispatchFetch('http://localhost/api/v1/teams/'+team+'/stream',{headers});
+  await db.prepare("INSERT INTO user_names VALUES ('u','dana#1')").run();
+  await db.prepare("INSERT INTO user_profiles VALUES ('u','Dana','Dana Doe')").run();
   const live = async()=>(await mf.dispatchFetch('http://localhost/api/v1/devices/live',{method:'POST',headers:{authorization:'Bearer token'}})).json();
   // Without an entry for a running start, any of the driver's teams may receive.
   expect(await live()).toEqual({});
@@ -224,6 +226,9 @@ test('every team gets live telemetry, and a driver sends only to the team of his
   second.webSocket!.addEventListener('message',e=>messages.push(decode(new Uint8Array(e.data as ArrayBuffer))));
   second.webSocket!.accept();
   await expect.poll(()=>messages[0]?.t).toBe('ready');
+  // Team messages carry the name from the sender's profile, not an id.
+  second.webSocket!.send(encode({t:'send-message',text:'Box',color:'red'}));
+  await expect.poll(()=>messages.find(m=>m.t==='message')).toMatchObject({text:'Box',from:'Dana'});
   second.webSocket!.close();
   expect((await open('c')).status).toBe(403);
 },20000);

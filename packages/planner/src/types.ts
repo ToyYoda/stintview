@@ -1,13 +1,10 @@
-/**
- * Stint planner (SPEC A22): lap times collected by the recorders, races with availabilities
- * and the stint plan. Shared by recorder (laps), team server (storage, API) and the planner page.
- */
+/** Lap times collected by the recorders and what the planner derives from them. */
 
 export type LapSession = 'race' | 'practice' | 'qualify';
 
 /** One completed lap of a team member, recorded live or read from an old .ibt file. */
 export interface LapRecord {
-  /** Random, given once by the recorder; the server ignores ids it already has. */
+  /** Random, given once by the recorder. */
   id: string;
   /** iRacing TrackID (layout) and its name with configuration, e.g. "Suzuka – Grand Prix". */
   track: number;
@@ -44,58 +41,3 @@ export interface DriverStats {
 
 /** [from, to] in ms since 1970. */
 export type Interval = [number, number];
-
-/** What a participant entered for a race (and what the race admin set for them). */
-export interface Participant {
-  avail: Interval[];
-  /** Stints in a row at most. */
-  maxStints: number;
-  /** false = only spotting. */
-  drives: boolean;
-  /** Manual lap time in s instead of the measured pace (race admin). */
-  lapTime: number | null;
-  /** Manual fuel per lap in litres (race admin). */
-  fuel: number | null;
-}
-
-export interface PlanStint {
-  driver: string | null;
-  spotter: string | null;
-  laps: number;
-}
-
-export interface Race {
-  id: string;
-  name: string;
-  /** iRacing TrackID / CarID of the lap data to use; null = entered by name, no data yet. */
-  track: number | null;
-  trackName: string;
-  car: number | null;
-  carName: string;
-  /** Start, ms since 1970. */
-  start: number;
-  /** Length in seconds. */
-  duration: number;
-  /** Time a pit stop with driver change costs, seconds. */
-  pitTime: number;
-  /** Usable litres per stint; null = from the lap data. */
-  tank: number | null;
-  createdBy: string;
-  /** Invited team members (names). */
-  invited: string[];
-  participants: Record<string, Participant>;
-  plan: PlanStint[] | null;
-  updatedAt: number;
-}
-
-/** Track/car combination the team has lap data for. */
-export interface Combo {
-  track: number;
-  trackName: string;
-  car: number;
-  carName: string;
-  drivers: number;
-  laps: number;
-}
-
-export const DEFAULT_PARTICIPANT: Participant = { avail: [], maxStints: 2, drives: true, lapTime: null, fuel: null };

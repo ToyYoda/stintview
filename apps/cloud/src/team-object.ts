@@ -26,7 +26,7 @@ export function deviceCommand(active:EntryKey|undefined,cmd:Command|null){
 type Attachment = {
   planner?: boolean;
   tier?: 'full' | 'reduced' | 'control';
-  actor: Actor; deviceId: string; sourceId: string; id: number; carEntryId: string;
+  actor: Actor; name?: string; deviceId: string; sourceId: string; id: number; carEntryId: string;
   epoch?: number; seq?: number; lastDataAt?: number; revoked?: boolean;
 };
 interface Socket {
@@ -310,18 +310,19 @@ export class TeamObject {
   private async upgrade(req: Request, env: MemberEnv, teamId: string) {
     const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);
     if (!bearer) return new Response(null, {status:401});
-    const row = await env.DB.prepare(`SELECT deviceId,userId,memberId,role,teamId
-      FROM devices JOIN members USING(userId) WHERE tokenHash=? AND teamId=?`)
-      .bind(await hash(bearer[1]!), teamId).first<Actor & { deviceId:string }>();
+    const row = await env.DB.prepare(`SELECT deviceId,userId,memberId,role,teamId,coalesce(nullif(p.displayName,''),n.name) AS name
+      FROM devices JOIN members USING(userId) LEFT JOIN user_profiles p USING(userId) LEFT JOIN user_names n USING(userId)
+      WHERE tokenHash=? AND teamId=?`)
+      .bind(await hash(bearer[1]!), teamId).first<Actor & { deviceId:string; name:string|null }>();
     if (!row || !await members(env).authorize(row,teamId)) return new Response(null,{status:403});
     // A driver entered for a running start sends to that start's team only.
     const running = await currentStart(env, row.userId, this.now());
     if (running && running.teamId !== teamId) return new Response(null,{status:409});
-    const {deviceId,...actor} = row;
+    const {deviceId,name,...actor} = row;
     const [client,socket] = new WebSocketPair();
     const sourceId = crypto.randomUUID(), carEntryId = env.PILOT_CAR_ENTRY_ID!;
     this.state.acceptWebSocket!(socket,[actor.memberId,'device:' + deviceId]);
-    socket.serializeAttachment({actor,deviceId,sourceId,carEntryId,id:parseInt(sourceId.replaceAll('-','').slice(0,13),16)});
+    socket.serializeAttachment({actor,...name?{name}:{},deviceId,sourceId,carEntryId,id:parseInt(sourceId.replaceAll('-','').slice(0,13),16)});
     socket.send(encode({t:'ready',sourceId,carEntryId} satisfies CloudControl));
     this.relay.expire(this.now());
     this.attach(socket);

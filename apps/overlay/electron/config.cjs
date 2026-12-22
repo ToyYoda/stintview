@@ -1,25 +1,18 @@
-// Team credentials (shared with the recorder) and app settings, both under %APPDATA%\StintView.
+// App settings under %APPDATA%\StintView.
 const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { homedir } = require('node:os');
 const path = require('node:path');
-const { systemLanguage, t } = require('./i18n.cjs');
+const { systemLanguage } = require('./i18n.cjs');
+const { plannerOrigin } = require('./planner-origin.cjs');
 const { brand } = require('./brand.cjs');
 
 // STINTVIEW_HOME redirects everything (tests, a second profile on one PC).
 // Each app (StintView / Backseat Racer) has its own folder, so both can run side by side.
 const dataDir = process.env.STINTVIEW_HOME ?? path.join(process.env.APPDATA ?? path.join(homedir(), 'AppData', 'Roaming'), brand.dataDirName);
+/** Beside it lie the recorder's files (laps.json, pit-model.json, …). */
 const configPath = () => process.env.STINTVIEW_CONFIG ?? path.join(dataDir, 'config.json');
 // Override only in an explicitly isolated test profile.
 const settingsPath = path.join(dataDir, 'app.json');
-/** Address of the planner service: `cloudOrigin` in app.json (own server), https only. Read once at start. */
-function plannerOrigin(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password ? url.origin : undefined;
-  } catch { return undefined; }
-}
-const cloudOrigin = (process.env.STINTVIEW_HOME && process.env.STINTVIEW_CLOUD_ORIGIN)
-  || plannerOrigin(readJson(settingsPath)?.cloudOrigin) || 'http://localhost:8797';
 const logDir = path.join(dataDir, 'logs');
 
 /** Columns of the Position panel that can be switched off. */
@@ -80,8 +73,9 @@ const DEFAULT_SETTINGS = {
   overlay: true, // show the panels at all
   onlyWithIracing: false, // start the displays only while the iRacing simulator runs
   autostart: true, // start with Windows
-  server: false, // run the team relay on this PC
-  serverPort: 8787,
+  cloudOrigin: null, // address of the planner
+  cloudTeam: null, // { teamId, teamName, origin }: the planner team this app is in
+  shareLaps: false, // averages of this PC's lap times to the planner
   // Two panel set-ups (since 0.23): one while this PC drives, one while watching. Each has its own
   // output, panels (shown, size, columns), and background opacity; positions live with the
   // overlay (monitor) and in vr.json (VR), per profile as well.
@@ -112,17 +106,18 @@ function writeJson(file, value) {
   writeFileSync(file, JSON.stringify(value, null, 2));
 }
 
-/** { serverUrl, token, teamId, teamName, memberName, inviteCode } or null. */
-const loadConfig = () => readJson(configPath());
-const saveConfig = (c) => writeJson(configPath(), c);
-const clearConfig = () => writeJson(configPath(), null);
+/**
+ * Up to 0.27 the app had a team server of its own; its access is still in config.json. It is left
+ * alone (going back to an old version keeps working) and only says that a hint is due.
+ */
+const hadOwnServerTeam = () => typeof readJson(configPath())?.token === 'string';
 
 function loadSettings() {
   const saved = readJson(settingsPath) ?? {};
   // Up to 0.7: separate switches and panel ticks for monitor and VR. Now one output at a time.
   const legacy = saved.output === undefined;
   const output = legacy ? (saved.vr && saved.overlay === false ? 'vr' : 'monitor') : cleanOutput(saved.output);
-  const { vr: _legacyVr, output: _o, panels: _p, opacity: _op, ...rest } = saved;
+  const { vr: _legacyVr, output: _o, panels: _p, opacity: _op, server: _s, serverPort: _sp, ...rest } = saved;
   // Up to 0.22: one set-up for everything – it becomes both profiles.
   const single = {
     output,
@@ -135,6 +130,8 @@ function loadSettings() {
     onlyWithIracing: saved.onlyWithIracing === true,
     language: cleanLanguage(saved.language),
     profiles: Object.fromEntries(PROFILE_IDS.map((id) => [id, cleanProfile(saved.profiles?.[id], single)])),
+    cloudOrigin: plannerOrigin((process.env.STINTVIEW_HOME && process.env.STINTVIEW_CLOUD_ORIGIN) || saved.cloudOrigin),
+    shareLaps: saved.shareLaps === true,
     profileMode: cleanProfileMode(saved.profileMode),
     pitStop: cleanPitStop(saved.pitStop),
     // Stays null until edited, so the defaults follow the UI language.
@@ -265,67 +262,7 @@ const panelConfig = (settings) => Object.fromEntries(PANEL_IDS.map((id) => [id, 
 }]));
 const saveSettings = (s) => writeJson(settingsPath, s);
 
-/** Encrypted link to the team server (since 0.26; recorder bundle, see server-link.ts). */
-const serverLink = () => require(path.join(__dirname, '..', 'dist-bundles', 'server-link.cjs'));
-
-/**
- * Where to reach the team server for the next connection. A config from before 0.26 learns the
- * server's certificate on the way (first connection after the update) and keeps it.
- */
-function serverTarget() {
-  const c = loadConfig();
-  if (!c) return Promise.reject(new Error('no team'));
-  return serverLink().resolveServer(c, (access) => {
-    const now = loadConfig();
-    if (now?.token === c.token) saveConfig({ ...now, ...access });
-  });
-}
-
-/** 'local' | 'encrypted' | 'plain' and the remembered certificate's fingerprint (StintView window). */
-function serverSecurity(config) {
-  const { fingerprint, security } = serverLink();
-  return { security: security(config), fingerprint: config.serverCert ? fingerprint(config.serverCert) : null };
-}
-
-/** Joins or creates a team on the relay and stores the credentials (and the server's certificate). */
-async function register(serverUrl, kind, body) {
-  const base = normalizeUrl(serverUrl);
-  const { firstContact, request } = serverLink();
-  let res;
-  let contact;
-  try {
-    contact = await firstContact(base);
-    res = await request(contact.target, kind === 'create' ? '/api/teams' : '/api/join', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      timeoutMs: 8000,
-    });
-  } catch {
-    throw new Error(t('join.unreachable', { url: base }));
-  }
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(json.error === 'unknown invite code' ? t('join.unknownCode') : (json.error ?? t('join.error', { status: res.status })));
-  }
-  const config = { ...json, ...contact.access };
-  saveConfig(config);
-  return config;
-}
-
-/** "beispiel.dyndns.org:8787" -> "http://beispiel.dyndns.org:8787" */
-function normalizeUrl(input) {
-  const s = String(input ?? '').trim();
-  if (!s) throw new Error(t('join.noAddress'));
-  const withScheme = /^https?:\/\//i.test(s) ? s : `http://${s}`;
-  try {
-    return new URL(withScheme).origin;
-  } catch {
-    throw new Error(t('join.badAddress', { address: s }));
-  }
-}
-
 module.exports = {
-  cloudOrigin, plannerOrigin, dataDir, logDir, configPath, loadConfig, saveConfig, clearConfig, loadSettings, saveSettings, register, normalizeUrl, serverTarget, serverSecurity, serverLink,
+  dataDir, logDir, configPath, hadOwnServerTeam, loadSettings, saveSettings,
   cleanLanguage, cleanPanels, cleanOpacity, cleanOutput, cleanPitStop, cleanMessages, cleanVrRecenter, cleanProfile, cleanProfileMode, PROFILE_IDS, panelsFor, panelConfig, MESSAGE_COLORS,
 };

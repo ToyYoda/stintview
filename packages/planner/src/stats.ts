@@ -1,4 +1,4 @@
-import type { Combo, DriverStats, LapRecord } from './types.ts';
+import type { DriverStats, LapRecord } from './types.ts';
 
 /** Newest laps per driver and combination that count for the stats. */
 const RECENT = 100;
@@ -38,19 +38,4 @@ export function lapStats(laps: readonly LapRecord[], track: number, car: number)
     fuel: fuel === null ? null : round(fuel, 3),
     tank: tanks.length ? round(Math.max(...tanks), 2) : null,
   };
-}
-
-/** Track/car combinations in the laps of all members, most laps first. */
-export function combos(byMember: Record<string, readonly LapRecord[]>): Combo[] {
-  const map = new Map<string, Combo & { who: Set<string> }>();
-  for (const [member, laps] of Object.entries(byMember)) {
-    for (const l of laps) {
-      const key = `${l.track}/${l.car}`;
-      let c = map.get(key);
-      if (!c) map.set(key, c = { track: l.track, trackName: l.trackName, car: l.car, carName: l.carName, drivers: 0, laps: 0, who: new Set() });
-      c.laps++;
-      c.who.add(member);
-    }
-  }
-  return [...map.values()].map(({ who, ...c }) => ({ ...c, drivers: who.size })).sort((a, b) => b.laps - a.laps);
 }

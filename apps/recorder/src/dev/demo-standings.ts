@@ -1,19 +1,13 @@
 /**
  * Dev tool: sends a realistic-looking Position, Duel and Boxenstopp panel (fictitious names) for ~60 s,
- * e.g. for website screenshots. Pretends to be the driving recorder.
- * Usage: tsx src/dev/demo-standings.ts [--best] [--no-team]   (--best: qualifying view; uses the normal config / STINTVIEW_CONFIG)
+ * e.g. for website screenshots. The app runs it instead of the recorder (see CLAUDE.md):
+ * STINTVIEW_DEMO="demo-standings [--best] [--no-team]"   (--best: qualifying view)
  */
-import WebSocket from 'ws';
-import { PROTOCOL_VERSION, pack, type ClientMessage, type StandingRow } from '@stintview/protocol';
-import { loadConfig, serverTarget } from '../config.ts';
-import { wsTarget } from '../server-link.ts';
+import type { ClientMessage, StandingRow } from '@stintview/protocol';
 import { bestProjection, classBestStandings, classStandings, computeBestStandings, relativeRows, type BestLap, type CarInfo, type CarProgress } from '../standings.ts';
+import { post } from './app-port.ts';
 
-const config = loadConfig();
-if (!config) throw new Error('no config');
-const target = wsTarget(await serverTarget(config));
-const ws = new WebSocket(target.url, target.options);
-const send = (m: ClientMessage) => ws.send(pack(m));
+const send = (msg: ClientMessage) => post({ t: 'telemetry', msg });
 // STINTVIEW_DEMO_SESSION=<SessionID/SubSessionID>: same session as another recorder (two drivers, one session).
 const session = process.env.STINTVIEW_DEMO_SESSION ?? '999/998';
 
@@ -91,9 +85,9 @@ NEC.forEach(([className, classColor, classSpeed, count, makes], k) => {
 const necRow = (r: StandingRow): StandingRow => ({ ...r, ...necExtra.get(r.carIdx) });
 const necBest: BestLap[] = necField.map((c) => ({ carIdx: c.carIdx, best: c.bestLap ?? null, lastLap: c.lastLap, classId: c.classId }));
 
-ws.on('open', async () => {
-  ws.send(pack({ t: 'hello', v: PROTOCOL_VERSION, token: config.token, role: 'recorder' }));
-  await new Promise((r) => setTimeout(r, 300));
+setTimeout(async () => {
+  post({ t: 'iracing', connected: true });
+  post({ t: 'car', inCar: true, driverName: 'Outcast Endurance' });
   send({ t: 'driving', driving: true, driverName: 'Outcast Endurance', session });
   const rows: StandingRow[] = DEMO.map(([pos, number, country, name, gap, lapsGap, tyreLaps, lastLap, inPit], i) => ({
     pos, carIdx: i, number, country, name, gap, lapsGap, tyreLaps, lastLap, inPit, isTeam: pos === 9, ...extra(i),
@@ -165,5 +159,5 @@ ws.on('open', async () => {
     await new Promise((r) => setTimeout(r, 500));
   }
   send({ t: 'driving', driving: false, driverName: 'Outcast Endurance', session });
-  setTimeout(() => ws.close(), 300);
-});
+  post({ t: 'car', inCar: false, driverName: '' });
+}, 3000); // the app connects to the planner first
