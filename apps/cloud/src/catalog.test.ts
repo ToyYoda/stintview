@@ -17,7 +17,7 @@ test('calendarFilter', async ({onTestFinished}) => {
     durableObjects:{TEAMS:{className:'TeamObject',useSQLite:true}}});
   onTestFinished(async () => {await mf.dispose();rmSync(dir,{recursive:true,maxRetries:3})});
   const db = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup','0005_catalog','0006_training','0008_names']) {
+  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup','0005_catalog','0006_training','0008_names','0009_starts','0010_profiles','0011_tracks']) {
     const sql = readFileSync(new URL('../migrations/' + migration + '.sql',import.meta.url),'utf8');
     for (const statement of sql.split(';').filter(s=>s.trim())) await db.prepare(statement).run();
   }
@@ -143,4 +143,27 @@ test('calendarFilter', async ({onTestFinished}) => {
   expect(second.eventId).toBe(planned[0].key.eventId);
   expect(second.slotId).not.toBe(slotId);
   expect(await (await api('catalog/preview',[later])).json()).toEqual([]);
+  // A driver in two teams takes part in a start for one of them only.
+  await db.prepare("INSERT INTO teams VALUES ('b','B')").run();
+  await db.prepare("INSERT INTO members VALUES ('mb','b','u','member'), ('cb','b','admin','chief')").run();
+  expect((await api('teams/b/races',{slotId})).status).toBe(200);
+  expect((await self(register)).status).toBe(204);
+  const elsewhere = await api('teams/b/roster',register,'u');
+  expect(elsewhere.status).toBe(409);
+  expect(await elsewhere.json()).toEqual({error:'other-team',team:'A'});
+  expect((await api('teams/b/roster',{...register,windows:[]},'u')).status).toBe(204);
+  expect((await self({...register,windows:[]})).status).toBe(204);
+  expect((await api('teams/b/roster',register,'u')).status).toBe(204);
+  expect(await db.prepare("SELECT teamId FROM starts WHERE userId='u'").all()).toMatchObject({results:[{teamId:'b'}]});
+  // Each entry names its car model; a second car gets its own entry.
+  expect((await api('teams/b/races',{slotId,model:'Not a path'})).status).toBe(422);
+  expect((await api('teams/b/races',{slotId,carEntryId:'first',model:'porsche992rgt3'})).status).toBe(200);
+  expect((await api('teams/b/races',{slotId,carEntryId:'bmwm4gt3',model:'bmwm4gt3'})).status).toBe(200);
+  expect((await list('teams/b/races')).map(r=>[r.key.carEntryId,r.model]).sort()).toEqual([['bmwm4gt3','bmwm4gt3'],['first','porsche992rgt3']]);
+  // One profile for all teams: the name reaches the roster of every team.
+  expect((await api('profile',{displayName:'Ulli',iracingName:'Ulrich Example'},'u')).status).toBe(204);
+  expect(await (await api('session',undefined,'u')).json()).toMatchObject({profile:{displayName:'Ulli',iracingName:'Ulrich Example'}});
+  for (const team of ['a','b'])
+    expect((await (await api('teams/'+team+'/roster',undefined,'u')).json() as any).profile.displayName).toBe('Ulli');
+  expect((await api('profile',{displayName:' '},'u')).status).toBe(422);
 },20000);

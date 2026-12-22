@@ -55,7 +55,8 @@ const labels={
   team:['Team','Team'],create:['Team anlegen','Create team'],invite:['Einladungslink erneuern','Rotate invitation link'],
   ban:['Sperren','Ban'],confirm:['Mitglied dauerhaft sperren? Der bisherige Einladungslink wird ungültig.','Ban member permanently? The current invitation link stops working.'],
   races:['Rennübersicht','Race overview'],noRaces:['Keine kommenden Rennen','No upcoming races'],
-  inPlan:['Im Plan','In plan'],show:['Anzeigen','Show'],signedIn:['Angemeldet als','Signed in as'],
+  inPlan:['Im Plan','In plan'],show:['Anzeigen','Show'],otherTeam:['Für diesen Start bist du schon gemeldet bei','For this start you are already entered with'],starts:['Starts','starts'],driverProfile:['Fahrerprofil','Driver profile'],
+  manage:['Team verwalten','Manage team'],chief:['Teamchef','Team chief'],member:['Fahrer','Driver'],signedIn:['Angemeldet als','Signed in as'],
   calendar:['Rennkalender','Race calendar'],empty:['Noch kein Rennen im Plan. Der Teamchef übernimmt Rennen aus der Rennübersicht.','No race planned yet. The team chief adds races from the race overview.'],slot:['Startzeit','Start time'],
   copy:['Start übernehmen','Add start'],car:['Fahrzeug','Car'],addCar:['Fahrzeug hinzufügen','Add car'],
   changed:['Geänderter Katalogeintrag','Updated catalogue entry'],name:['Anzeigename','Display name'],
@@ -98,7 +99,16 @@ const labels={
     'Only figures without names go to the AI. Numbers and actions stay those of the calculation.'],
   aiNone:['Keine KI-Erklärung verfügbar. Der Vergleich gilt unverändert.','No AI explanation available. The comparison stands as it is.'],
   aiRank:['KI-Einschätzung · Platz','AI view · rank'],aiFactors:['entscheidend','key factors'],
-  aiConsent:['Zusagen nötig','Agreements needed'],aiConflict:['Konflikte','Conflicts']
+  aiConsent:['Zusagen nötig','Agreements needed'],aiConflict:['Konflikte','Conflicts'],
+  myTeams:['Meine Teams','My teams'],myProfile:['Mein Profil','My profile'],
+  profileHint:['Gilt für alle deine Teams.','Applies to all your teams.'],
+  displayName:['So sieht dich dein Team','How your teams see you'],iracingName:['Dein Name in iRacing','Your name in iRacing'],
+  backTeams:['Meine Teams','My teams'],ourRaces:['Unsere Rennen','Our races'],available:['Verfügbare Rennen','Available races'],
+  createPlan:['Plan erstellen','Create plan'],joinPlan:['Beitreten','Join'],firstCar:['Welches Fahrzeug fährt als erstes?','Which car is the first entry?'],
+  chooseCar:['Fahrzeug wählen','Choose car'],entered:['Gemeldet','Entered'],notEntered:['Nicht gemeldet','Not entered'],
+  noTeams:['Du bist noch in keinem Team. Lege eins an oder öffne einen Einladungslink.','You are not in a team yet. Create one or open an invitation link.'],
+  tankHint:['Tank vorbelegt aus der Fahrzeugliste. Ändert iRacing die BoP, hier korrigieren.','Tank prefilled from the car list. Correct it here when iRacing changes the BoP.'],
+  noOurRaces:['Noch kein Plan. Unter „Verfügbare Rennen“ einen Start wählen.','No plan yet. Pick a start under “Available races”.'],
 } as const;
 export const words=(lang:'de'|'en')=>(key:keyof typeof labels)=>labels[key][lang==='de'?0:1];
 export type Translate=ReturnType<typeof words>;

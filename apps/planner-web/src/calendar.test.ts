@@ -32,7 +32,7 @@ test('mobileSignUp',async()=>{
   const el=document.body.appendChild(document.createElement('div'));
   const root=createRoot(el);
   const onExpired=vi.fn();
-  const render=async(lang:'de'|'en',key=lang)=>act(async()=>root.render(createElement(Calendar,{teamId:'a',t:words(lang),key,onExpired})));
+  const render=async(lang:'de'|'en',key=lang)=>act(async()=>root.render(createElement(Calendar,{teamId:'a',t:words(lang),key,onExpired,slot:'s',go:()=>{}})));
   const click=async(text:string)=>act(async()=>Array.from(el.querySelectorAll('button')).find(b=>b.textContent===text)!.click());
   await render('de');
   expect(el.textContent).not.toContain('Fahrzeug hinzufügen');
@@ -125,8 +125,8 @@ test('two tabs keep a local draft on the original revision',async()=>{
     {role:'chief',memberId:'c',members:[],registrations:[],profile:{displayName:'C',maxDrive:2,maxActive:3}})));
   const tabs=[document.createElement('div'),document.createElement('div')];
   const roots=tabs.map(el=>createRoot(el));
-  await act(async()=>roots.forEach(root=>root.render(createElement(Calendar,{teamId:'a',t:words('de'),onExpired:vi.fn()}))));
-  const field=()=>tabs[0]!.querySelectorAll<HTMLInputElement>('.sv-settings input')[2]!;
+  await act(async()=>roots.forEach(root=>root.render(createElement(Calendar,{teamId:'a',t:words('de'),onExpired:vi.fn(),slot:'s',go:()=>{}}))));
+  const field=()=>tabs[0]!.querySelectorAll<HTMLInputElement>('.sv-settings input')[0]!;
   await act(async()=>{
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field(),'83');
     field().dispatchEvent(new Event('input',{bubbles:true}));
@@ -163,7 +163,7 @@ test('saved availability reaches an open draft and marks people who are away',as
   await render(7200000);
   expect(cell(2).className).not.toContain('away');
   // An open draft kept the windows it was started with, so the planner ignored the change.
-  const field=el.querySelectorAll<HTMLInputElement>('.sv-settings input')[2]!;
+  const field=el.querySelectorAll<HTMLInputElement>('.sv-settings input')[0]!;
   await act(async()=>{
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,'83');
     field.dispatchEvent(new Event('input',{bubbles:true}));
