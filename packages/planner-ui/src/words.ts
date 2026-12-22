@@ -55,7 +55,7 @@ const labels={
   team:['Team','Team'],create:['Team anlegen','Create team'],invite:['Einladungslink erneuern','Rotate invitation link'],
   ban:['Sperren','Ban'],confirm:['Mitglied dauerhaft sperren? Der bisherige Einladungslink wird ungültig.','Ban member permanently? The current invitation link stops working.'],
   races:['Rennübersicht','Race overview'],noRaces:['Keine kommenden Rennen','No upcoming races'],
-  inPlan:['Im Plan','In plan'],show:['Anzeigen','Show'],starts:['Starts','starts'],driverProfile:['Fahrerprofil','Driver profile'],
+  inPlan:['Im Plan','In plan'],show:['Anzeigen','Show'],otherTeam:['Für diesen Start bist du schon gemeldet bei','For this start you are already entered with'],starts:['Starts','starts'],driverProfile:['Fahrerprofil','Driver profile'],
   manage:['Team verwalten','Manage team'],chief:['Teamchef','Team chief'],member:['Fahrer','Driver'],signedIn:['Angemeldet als','Signed in as'],
   calendar:['Rennkalender','Race calendar'],empty:['Noch kein Rennen im Plan. Der Teamchef übernimmt Rennen aus der Rennübersicht.','No race planned yet. The team chief adds races from the race overview.'],slot:['Startzeit','Start time'],
   copy:['Start übernehmen','Add start'],car:['Fahrzeug','Car'],addCar:['Fahrzeug hinzufügen','Add car'],

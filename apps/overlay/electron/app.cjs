@@ -737,6 +737,19 @@ function selectTeam(team) {
   refresh();
 }
 let changingTeam = false;
+// A driver in several teams takes part in a start for one of them. Live data goes to that start's team,
+// so the app follows it: the server refuses any other team while the start runs.
+async function followStart() {
+  const team = settings.cloudTeam;
+  if (!team || team.origin !== cloudOrigin || changingTeam) return;
+  try {
+    const start = await cloud.live();
+    if (start?.teamId && start.teamId !== team.teamId && settings.cloudTeam === team && !changingTeam)
+      selectTeam({ teamId: start.teamId, teamName: start.teamName, origin: cloudOrigin });
+  } catch { /* Offline or not paired: keep the chosen team. */ }
+}
+setTimeout(followStart, 5000).unref?.();
+setInterval(followStart, 60000).unref?.();
 for (const method of ['beginPair', 'finishPair', 'unlink', 'readRendererState', 'teams', 'select']) {
   ipcMain.handle('cloud:' + method, async (event, code) => {
     const frame = event.senderFrame;

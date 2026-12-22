@@ -37,6 +37,25 @@ export function entries(sql: RaceSql) {
     all:()=>read<Registration>('SELECT payload FROM registrations')};
 }
 
+/**
+ * A driver takes part in a start for one team only. Taking part means having at least one availability window.
+ * Returns the name of the other team when the start is already taken there.
+ */
+export async function claimStart(env:MemberEnv,userId:string,teamId:string,slotId:string,
+  race:{startMs:number;durationSec:number},taking:boolean):Promise<string|null> {
+  if (!taking) {
+    await env.DB.prepare('DELETE FROM starts WHERE userId=? AND slotId=? AND teamId=?').bind(userId,slotId,teamId).run();
+    return null;
+  }
+  const endMs = race.startMs + race.durationSec*1000;
+  await env.DB.prepare(`INSERT INTO starts VALUES (?,?,?,?,?) ON CONFLICT(userId,slotId)
+    DO UPDATE SET startMs=excluded.startMs,endMs=excluded.endMs WHERE teamId=excluded.teamId`)
+    .bind(userId,slotId,teamId,race.startMs,endMs).run();
+  const owner = await env.DB.prepare('SELECT teamId,name FROM starts JOIN teams USING(teamId) WHERE userId=? AND slotId=?')
+    .bind(userId,slotId).first<{teamId:string;name:string}>();
+  return owner && owner.teamId!==teamId ? owner.name : null;
+}
+
 export async function rosterRequest(req:Request,env:MemberEnv,sql:RaceSql,changed?:(memberId:string,slotId:string)=>void) {
   const actor = await authenticate(req,env);
   if (!actor) return new Response(null,{status:403});
@@ -64,12 +83,14 @@ export async function rosterRequest(req:Request,env:MemberEnv,sql:RaceSql,change
         JSON.stringify({displayName:displayName.trim(),maxDrive,maxActive}));
     } else if (body.type==='register') {
       const {slotId,windows,zone,maxDrive=profile.maxDrive,maxActive=profile.maxActive,spotterOnly=false} = body;
-      if (typeof slotId!=='string' || !Array.isArray(windows) || windows.length>128 ||
-        !positive(maxDrive) || !positive(maxActive) || typeof spotterOnly!=='boolean' ||
-        ![...sql.exec('SELECT payload FROM races WHERE slotId=?',slotId)].length) return invalid();
+      const race = typeof slotId==='string' ? [...sql.exec('SELECT payload FROM races WHERE slotId=?',slotId)][0] : undefined;
+      if (!race || !Array.isArray(windows) || windows.length>128 ||
+        !positive(maxDrive) || !positive(maxActive) || typeof spotterOnly!=='boolean') return invalid();
+      const merged = mergeWindows(windows.map(w=>parseWindow(w,zone)));
+      const busy = await claimStart(env,actor.userId,teamId,slotId,JSON.parse(race.payload),merged.length>0);
+      if (busy) return Response.json({error:'other-team',team:busy},{status:409});
       const previous = store.registration(memberId,slotId);
-      store.save({slotId,memberId,maxDrive,maxActive,spotterOnly,carEntryId:previous?.carEntryId ?? null,
-        windows:mergeWindows(windows.map(w=>parseWindow(w,zone)))});
+      store.save({slotId,memberId,maxDrive,maxActive,spotterOnly,carEntryId:previous?.carEntryId ?? null,windows:merged});
       changed?.(memberId,slotId);
     } else return invalid();
   } catch (error) {

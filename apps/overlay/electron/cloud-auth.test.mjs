@@ -17,7 +17,7 @@ test('pairOnce', async ({ onTestFinished }) => {
     rmSync(dir, { recursive: true, maxRetries: 3 });
   });
   const DB = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity', '0002_members', '0003_devices', '0008_names']) {
+  for (const migration of ['0001_identity', '0002_members', '0003_devices', '0008_names','0009_starts']) {
     const sql = readFileSync(new URL('../../cloud/migrations/' + migration + '.sql', import.meta.url), 'utf8');
     for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
   }
@@ -35,7 +35,7 @@ test('pairOnce', async ({ onTestFinished }) => {
   const file = dir+'/device';
   const safeStorage = { isEncryptionAvailable:()=>true, encryptString:s=>Buffer.from(s.split('').reverse().join('')),
     decryptString:b=>b.toString().split('').reverse().join('') };
-  const { teams, beginPair, finishPair, unlink, readRendererState } = cloudAuth({
+  const { teams, live, beginPair, finishPair, unlink, readRendererState } = cloudAuth({
     safeStorage, file, open, request:(url,init)=>fetch(new Request(url,init),env)
   });
   const { deviceCode:code,url } = await beginPair();
@@ -49,6 +49,9 @@ test('pairOnce', async ({ onTestFinished }) => {
   expect(await readRendererState()).not.toHaveProperty('token');
   const token = safeStorage.decryptString(readFileSync(file));
   expect(await teams()).toEqual([{teamId:'a',teamName:'A'}]);
+  expect(await live()).toEqual({});
+  await DB.prepare("INSERT INTO starts VALUES ('u','slot','a',?,?)").bind(now+3600000,now+7200000).run();
+  expect(await live()).toEqual({teamId:'a',teamName:'A',slotId:'slot'});
   const changed = cloudAuth({ safeStorage, file, open, origin:'https://test.invalid' });
   expect(changed.readRendererState().paired).toBe(false);
   expect(() => changed.token()).toThrow();

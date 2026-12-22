@@ -33,7 +33,7 @@ test('pilot WebSocket via Worker and SQLite TeamObject, device revocation', asyn
     durableObjects:{TEAMS:{className:'TeamObject',useSQLite:true}}});
   onTestFinished(async () => {await mf.dispose();rmSync(dir,{recursive:true,maxRetries:3})});
   const db = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup','0008_names']) {
+  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup','0008_names','0009_starts']) {
     const sql = readFileSync(new URL('../migrations/' + migration + '.sql',import.meta.url),'utf8');
     for (const statement of sql.split(';').filter(s=>s.trim())) await db.prepare(statement).run();
   }
@@ -185,3 +185,45 @@ test('hibernation reattaches socket, honors attachment sequence, reclaims uncert
   await uncertain.webSocketMessage(socket,claim.slice().buffer as ArrayBuffer);
   expect(seen.at(-1)).toMatchObject({t:'lease',epoch:2,seq:0});
 });
+
+test('every team gets live telemetry, and a driver sends only to the team of his running start', async ({onTestFinished}) => {
+  const bundle = await build({entryPoints:[fileURLToPath(new URL('./index.ts',import.meta.url))],
+    bundle:true,format:'esm',write:false});
+  const root = fileURLToPath(new URL('../.wrangler/',import.meta.url));
+  mkdirSync(root,{recursive:true});
+  const dir = mkdtempSync(root+'teams-');
+  const mf = new Miniflare({d1Persist:dir+'/db',durableObjectsPersist:dir+'/do',modules:true, script:bundle.outputFiles[0]!.text, compatibilityDate:'2026-05-01',
+    bindings:{ORIGIN:'http://localhost',ADMIN_DISCORD_ID:'22',PILOT_CAR_ENTRY_ID:'car'},d1Databases:['DB'],
+    durableObjects:{TEAMS:{className:'TeamObject',useSQLite:true}}});
+  onTestFinished(async () => {await mf.dispose();rmSync(dir,{recursive:true,maxRetries:3})});
+  const db = await mf.getD1Database('DB');
+  for (const migration of ['0001_identity','0002_members','0003_devices','0004_cleanup','0008_names','0009_starts']) {
+    const sql = readFileSync(new URL('../migrations/' + migration + '.sql',import.meta.url),'utf8');
+    for (const statement of sql.split(';').filter(s=>s.trim())) await db.prepare(statement).run();
+  }
+  await db.prepare("INSERT INTO users VALUES ('u','11')").run();
+  await db.prepare("INSERT INTO teams VALUES ('a','A'),('b','B')").run();
+  await db.prepare("INSERT INTO members VALUES ('ma','a','u','member'),('mb','b','u','member')").run();
+  await db.prepare("INSERT INTO devices(deviceId,userId,tokenHash,expiresMs) VALUES ('d','u',?,0)").bind(await hash('token')).run();
+  const headers = {authorization:'Bearer token',upgrade:'websocket','sec-websocket-protocol':'stintview.v1'};
+  const open = (team:string)=>mf.dispatchFetch('http://localhost/api/v1/teams/'+team+'/stream',{headers});
+  const live = async()=>(await mf.dispatchFetch('http://localhost/api/v1/devices/live',{method:'POST',headers:{authorization:'Bearer token'}})).json();
+  // Without an entry for a running start, any of the driver's teams may receive.
+  expect(await live()).toEqual({});
+  const first = await open('a');
+  expect(first.status).toBe(101);
+  first.webSocket!.accept();
+  first.webSocket!.close();
+  const now = Date.now();
+  await db.prepare("INSERT INTO starts VALUES ('u','slot','b',?,?)").bind(now+30*60000,now+6*3600000).run();
+  expect(await live()).toEqual({teamId:'b',teamName:'B',slotId:'slot'});
+  expect((await open('a')).status).toBe(409);
+  const second = await open('b');
+  expect(second.status).toBe(101);
+  const messages:any[] = [];
+  second.webSocket!.addEventListener('message',e=>messages.push(decode(new Uint8Array(e.data as ArrayBuffer))));
+  second.webSocket!.accept();
+  await expect.poll(()=>messages[0]?.t).toBe('ready');
+  second.webSocket!.close();
+  expect((await open('c')).status).toBe(403);
+},20000);

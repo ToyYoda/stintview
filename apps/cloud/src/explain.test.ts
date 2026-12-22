@@ -82,7 +82,7 @@ test('explanations only for members of the team, on request', async ({ onTestFin
     rmSync(dir, { recursive: true, maxRetries: 3 });
   });
   const DB = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity', '0002_members','0008_names']) {
+  for (const migration of ['0001_identity', '0002_members','0008_names','0009_starts']) {
     const sql = readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8');
     for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
   }

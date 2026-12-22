@@ -2,7 +2,7 @@ import {Inbox} from './Inbox';
 import {saveView,clearView} from './offline';
 import React,{useState,useEffect,useRef} from 'react';
 import {dispatch,watch,type Snapshot} from './sync';
-import {snapshot,loadCalendar,request,teamPath,type Published,type Race,type Roster} from './api';
+import {snapshot,loadCalendar,refusal,request,teamPath,type HttpError,type Published,type Race,type Roster} from './api';
 import {Availability,LimitFields} from './Availability';
 import {mobileWords as m,type Translate} from './i18n';
 
@@ -22,8 +22,9 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
   const [selected,select]=useState('');
   const [tab,setTab]=useState<Tab>('calendar');
   const [unread,setUnread]=useState(0);
-  const [status,setMessage]=useState<''|'error'|'saved'|'conflict'>('');
-  const message=status&&t(status);
+  const [status,setMessage]=useState<''|'error'|'saved'|'conflict'|'otherTeam'>('');
+  const [otherTeam,setOtherTeam]=useState('');
+  const message=status&&t(status)+(status==='otherTeam'?' '+otherTeam:'');
   const [busy,setBusy]=useState(false);
   const [link,setLink]=useState('');
   const [offline,setOffline]=useState(!navigator.onLine);
@@ -72,6 +73,10 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
   function failed(error:unknown){
     if(error instanceof Error&&error.message==='403'){clearView();setData(undefined);setMessage('error')}
     else if(error instanceof Error&&error.message==='401')onExpired();
+    else if(refusal(error)==='other-team'){
+      setOtherTeam(String((error as HttpError).body&&((error as HttpError).body as {team?:unknown}).team||''));
+      setMessage('otherTeam');
+    }
     else if(error instanceof Error&&error.message==='409'){
       setMessage('conflict');
       load().catch(stale);

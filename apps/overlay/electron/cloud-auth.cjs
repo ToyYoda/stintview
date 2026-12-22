@@ -16,6 +16,12 @@ function cloudAuth({ safeStorage, file, open, request = fetch, origin = local })
     if (!response.ok) throw Error('teams-failed');
     return response.json();
   }
+  /** The team of the start this PC's driver is entered for, from an hour before it until its end ({} if none). */
+  async function live() {
+    const response = await post('live', {}, { Authorization: 'Bearer ' + token() });
+    if (!response.ok) throw Error('live-failed');
+    return response.json();
+  }
   let pending;
   function secure() {
     if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text')
@@ -67,7 +73,7 @@ function cloudAuth({ safeStorage, file, open, request = fetch, origin = local })
     if (!result.ok) throw Error('unlink-failed');
     fs.unlinkSync(file);
   }
-  return { teams, token, beginPair, finishPair, unlink, readRendererState };
+  return { teams, live, token, beginPair, finishPair, unlink, readRendererState };
 }
 
 module.exports = { cloudAuth };

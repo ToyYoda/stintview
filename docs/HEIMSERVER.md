@@ -40,7 +40,7 @@ Der Planner läuft ohne Cloudflare-Konto in einem Docker-Container. Es ist derse
    ```
 
    Port 8797 selbst nicht am Router freigeben.
-5. Die Adresse öffnen, mit Discord anmelden und das Team anlegen. Nur die in `ADMIN_DISCORD_ID` eingetragene Person darf das. Danach einmal `docker compose restart`: Gibt es genau ein Team, übernimmt der Dienst es für die Live-Telemetrie. Bei mehreren Teams `PILOT_TEAM_ID` setzen.
+5. Die Adresse öffnen, mit Discord anmelden und das Team anlegen. Nur die in `ADMIN_DISCORD_ID` eingetragene Person darf das. Live-Daten bekommt jedes Team, ein Neustart ist dafür nicht nötig. Der PC eines Fahrers sendet an das Team, für das er beim laufenden Start gemeldet ist.
 6. Auf jedem Rennrechner StintView beenden, in `%APPDATA%\StintView\app.json` die Zeile `"cloudOrigin": "https://<adresse>",` ergänzen und neu starten. Danach das Gerät wie gewohnt koppeln.
 
 ## Sicherung und Rückspielen

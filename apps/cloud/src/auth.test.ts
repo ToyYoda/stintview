@@ -21,7 +21,7 @@ beforeEach(async () => {
   mf = new Miniflare({ script: 'export default {}', modules: true, compatibilityDate: '2026-05-01',
     d1Databases: ['DB'], d1Persist: dir });
   const DB = await mf.getD1Database('DB');
-  for (const file of ['0001_identity.sql', '0008_names.sql']) {
+  for (const file of ['0001_identity.sql', '0008_names.sql', '0009_starts.sql']) {
     const sql = readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8');
     for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
   }
