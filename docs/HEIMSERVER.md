@@ -41,7 +41,7 @@ Der Planner läuft ohne Cloudflare-Konto in einem Docker-Container. Es ist derse
 
    Port 8797 selbst nicht am Router freigeben.
 5. Die Adresse öffnen, mit Discord anmelden, unter **Mein Profil** den Namen eintragen und unter **Meine Teams** das Team anlegen. Jede angemeldete Person kann bis zu zehn Teams gründen und ist dort Teamchef; `ADMIN_DISCORD_ID` pflegt nur die Rennliste. Live-Daten bekommt jedes Team, ein Neustart ist dafür nicht nötig. Der PC eines Fahrers sendet an das Team, für das er beim laufenden Start gemeldet ist.
-6. Auf jedem Rennrechner StintView beenden, in `%APPDATA%\StintView\app.json` die Zeile `"cloudOrigin": "https://<adresse>",` ergänzen und neu starten. Danach das Gerät wie gewohnt koppeln.
+6. Auf jedem Rennrechner StintView öffnen, im Reiter **Team** die Adresse `https://<adresse>` eintragen, **Mit dem Planner verbinden** wählen und den PC im Browser bestätigen. Die Person muss dafür schon Mitglied eines Teams sein.
 
 ## Sicherung und Rückspielen
 

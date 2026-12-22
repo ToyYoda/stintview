@@ -54,7 +54,7 @@ Im Profil stehen anfangs zwei Fahrstints und drei aktive Stints am Stück. Du ka
 
 Zuerst im Repository mit `pnpm --filter @stintview/planner-web build` die Weboberfläche bauen. Der Worker verwendet das Ergebnis aus `apps/planner-web/dist`. Nach Änderungen an der Oberfläche erneut bauen.
 
-Nach Installation der Workspace-Abhängigkeiten im Ordner `apps/cloud` ausführen. Die lokale Testdatenbank liegt getrennt von StintView unter `.wrangler`. Der Desktop-Teamserver verwendet weiterhin seinen bisherigen Port.
+Nach Installation der Workspace-Abhängigkeiten im Ordner `apps/cloud` ausführen. Die lokale Testdatenbank liegt getrennt von StintView unter `.wrangler`.
 
 ```powershell
 $env:WRANGLER_SEND_METRICS = 'false'
@@ -78,12 +78,12 @@ Bei 100 Litern nutzbarem Tankinhalt, einem Liter Reserve und 3,4 Litern je Runde
 
 Für Rennen mit der vereinbarten Fair-Share-Regel teilst du die geschätzten Teamrunden durch die Zahl der bei iRacing gemeldeten Fahrer und anschließend durch vier. Runde erst das Ergebnis auf. Bei zwei Fahrern sind für 100 und 104 Teamrunden jeweils 13 Runden pro Fahrer nötig. Steigt die Prognose auf 105 Runden, werden es 14. Eine gemeldete Reserve zählt mit, reine Spotter ohne Fahrermeldung zählen nicht mit.
 
-### Trainingsdaten im geschlossenen Test
+### Trainingsdaten
 
-Standardmäßig bleiben Trainingswerte lokal. Für den technischen Test kann der Gerätebetreiber im isolierten Testprofil zwei Umgebungsvariablen setzen. `STINTVIEW_TRAINING_TEAM` muss der ID des ausgewählten Cloud-Teams entsprechen. `STINTVIEW_TRAINING_SINCE` gibt den Freigabezeitpunkt als Millisekunden seit dem 1. Januar 1970 UTC an. Nur neuere geeignete Trainingsrunden dürfen in die Zusammenfassung eingehen. Das schließt lokal importierte Runden ein. Verwende dafür ausschließlich synthetische Testdaten. Zum Beenden der Freigabe entferne die Variablen vor dem nächsten Start. Bereits übertragene Daten werden dadurch nicht gelöscht.
+Trainingswerte bleiben auf dem PC, bis die Person im Reiter **Team** der Desktop-App **Durchschnittswerte an den Planner senden** einschaltet. Dann gehen je Strecke und Auto Tempo, Verbrauch und Rundenzahl an das gewählte Team, auch aus früheren und aus .ibt-Dateien eingelesenen Runden. Einzelne Runden verlassen den PC nicht. Ausschalten beendet die Übertragung, löscht aber keine bereits übertragenen Werte.
 
 ### Getrennte Testumgebung
 
-Im lokalen Testprofil darf `STINTVIEW_CLOUD_ORIGIN` bei gesetztem `STINTVIEW_HOME` auf eine eigene HTTPS-Testumgebung zeigen. Jede Adresse verwendet einen eigenen Geräteschlüssel. Standard ist `http://localhost:8797`. Für die schreibgeschützte Vorschau die Adresse nicht umstellen. Ohne aktiviertes Cloud-Team verwendet der Desktop weiterhin die lokalen Einstellungen.
+Im lokalen Testprofil darf `STINTVIEW_CLOUD_ORIGIN` bei gesetztem `STINTVIEW_HOME` auf eine eigene HTTPS-Testumgebung zeigen. Jede Adresse verwendet einen eigenen Geräteschlüssel. Für den lokalen Worker ist auch `http://localhost:8797` erlaubt, sonst nur https. Ohne die Variable gilt die Adresse aus dem Reiter **Team**. Ohne verbundenes Team zeigen die Anzeigen nur die eigenen Sessions.
 
 Für den schreibgeschützten Worker `stintview-planner-test` erzeugt `node preview/prepare.mjs` im Ordner `apps/cloud` eine lokale Vorschau unter `.wrangler/preview`. Die Konfiguration verweist ohne Argument auf eine Platzhalter-ID. Nur die beiden explizit kopierten Dateien sind als Assets vorgesehen. Die Freigabe der Demo umfasst weder ein Update des Haupt-Workers noch echte Konten. Ein Deployment des normalen `wrangler.jsonc` wäre eine andere Umgebung.

@@ -22,7 +22,7 @@ body:
       options:
         - Driving myself / Selbst gefahren
         - Watching a teammate drive / Teamkollegen zugeschaut
-        - Team manager (team server on my PC) / Teamchef (Team-Server auf meinem PC)
+        - Team manager / Teamchef
         - Without a team (solo) / Ohne Team (allein)
         - Installation / update
         - Other / Sonstiges
@@ -70,5 +70,5 @@ body:
     attributes:
       label: Screenshots and logs / Screenshots und Protokolle
       description: |
-        Drag files in here. Logs: tray icon menu → "Open logs" → `recorder.log` (and `server.log` for the team manager). Please check them for anything you don't want to share (names, addresses).
-        Dateien hier hineinziehen. Protokolle: Menü des Tray-Symbols → „Protokolle öffnen“ → `recorder.log` (beim Teamchef auch `server.log`). Bitte vorher auf Dinge prüfen, die du nicht teilen willst (Namen, Adressen).
+        Drag files in here. Logs: tray icon menu → "Open logs" → `recorder.log`. Please check them for anything you don't want to share (names, addresses).
+        Dateien hier hineinziehen. Protokolle: Menü des Tray-Symbols → „Protokolle öffnen“ → `recorder.log`. Bitte vorher auf Dinge prüfen, die du nicht teilen willst (Namen, Adressen).

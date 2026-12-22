@@ -2,6 +2,13 @@
 
 Alle veröffentlichten Versionen, neueste zuerst. Installer und Updates: [GitHub Releases](https://github.com/ToyYoda/stintview/releases) – die App aktualisiert sich selbst.
 
+## 0.28.0 – noch nicht veröffentlicht
+
+- **Teams aus dem Planner:** StintView übernimmt deine Teams jetzt aus dem Planner. Im Reiter **Team** die Adresse des Planners eintragen, einmal im Browser bestätigen, fertig. Bist du in mehreren Teams, wählst du dort, für welches StintView gerade läuft. Für einen Start, für den du eingetragen bist, wechselt StintView eine Stunde vorher selbst zum richtigen Team.
+- **Kein Team-Server mehr in StintView:** Der PC des Teamchefs muss nicht mehr durchlaufen, Portfreigabe und Einladungscodes entfallen. **Alle müssen sich einmal neu verbinden**, alte Teams werden nicht übernommen. Dafür brauchst du ein Konto im Planner (Anmeldung mit Discord) und die Mitgliedschaft in einem Team dort.
+- **Rundenzeiten:** Deine Durchschnittswerte gehen nur noch ans Team, wenn du es im Reiter **Team** einschaltest. Einzelne Runden bleiben auf deinem PC.
+- **Pitwall:** Neues Fenster für den zweiten Monitor mit Klassement, Streckenkarte, Zeiten, Sprit, Wetter und Telemetrie auf einen Blick.
+
 ## 0.27.8 – 12.12.2026
 
 - **Namen mit Umlauten und Akzenten, zweiter Teil:** Fuhr jemand mit einem chinesischen Namen mit, konnten in 0.27.7 wieder alle Namen mit Zeichen wie ä, ö, ü oder é falsch angezeigt werden. Das ist behoben.

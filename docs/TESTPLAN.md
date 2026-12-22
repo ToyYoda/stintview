@@ -76,7 +76,7 @@ Dauer: **Vorbereitung ~20 min pro Person (einmalig), Test-Session ~90 min.**
 
 | Rolle | Wer | Aufgabe |
 |---|---|---|
-| **H** – Host | Philipp (Teamchef) | betreibt den Team-Server in StintView, leitet den Test, sammelt Ergebnisse |
+| **H** – Host | Philipp (Teamchef) | ist Teamchef im Planner, leitet den Test, sammelt Ergebnisse |
 | **A** – Fahrer A | Teammitglied 1 | fährt das **Team-Auto** |
 | **B** – Fahrer B | Teammitglied 2 | übernimmt das Team-Auto beim Fahrerwechsel; fährt in Block 4 ein **zweites Auto** („Unfall-Auto“) |
 | **Z** – Zuschauer | wer gerade nicht fährt (oft H) | schaut die Session in iRacing zu, prüft Overlay und Kamera-Sprung |
@@ -90,30 +90,28 @@ Kommunikation während des Tests: **Discord-Sprachkanal**. Ein Protokollführer 
 
 ### Alle
 
-- [ ] **StintView 0.3.0** installiert (Download: <https://toyyoda.github.io/stintview/>). Version steht oben im StintView-Fenster. Ältere Versionen verbinden sich nicht (Protokoll v3).
-- [ ] Team beigetreten (Server-Adresse + Einladungscode von H).
+- [ ] **StintView 0.28.0 oder neuer** installiert (Download: <https://toyyoda.github.io/stintview/>). Version steht oben im StintView-Fenster. Ältere Versionen kennen den Planner nicht.
+- [ ] Im Planner mit Discord angemeldet und dem Team beigetreten (Einladungslink von H).
+- [ ] StintView mit dem Planner verbunden (Reiter **Team**).
 - [ ] iRacing im **randlosen Fenstermodus** (für das Monitor-Overlay).
 - [ ] Discord läuft.
 - [ ] Wer VR testet: SteamVR-Headset einsatzbereit.
 
 ### Host (H)
 
-- [ ] Router: Portweiterleitung **TCP 8787** auf den eigenen PC (UDP nicht nötig), PC mit fester interner IP.
-- [ ] DynDNS-Name eingerichtet oder aktuelle öffentliche IP notiert.
-- [ ] In StintView: **Team-Server auf diesem PC** an; Windows-Firewall-Abfrage wurde erlaubt.
-- [ ] Einladungscode + Adresse (`name.dyndns.org:8787`) ans Team geschickt.
+- [ ] Der Planner-Server läuft mit dem passenden Stand ([HEIMSERVER.md](HEIMSERVER.md)) und ist aus dem Internet erreichbar.
+- [ ] Team im Planner angelegt, Einladungslink und Adresse des Planners ans Team geschickt.
 - [ ] iRacing: **gehostete Session** vorbereitet (siehe Abschnitt 3).
 
 ### Vortest der Verbindung (5 min, am Vortag möglich)
 
-Ein Teammitglied tritt bei und schaut im StintView-Fenster auf den Status.
-
 | # | Schritt | Erwartet | Ergebnis |
 |---|---|---|---|
-| V1 | Teammitglied: *Team beitreten* mit Adresse + Code | Status **Team-Server: verbunden** | |
-| V2 | H: StintView-Menü → *Protokolle öffnen* → `server.log` | Zeile `recorder connected: <Name>` | |
+| V1 | Teammitglied: Reiter **Team** → Adresse eintragen → **Mit dem Planner verbinden** → PC im Browser bestätigen | Team erscheint unter **Deine Teams**, Status **Planner: verbunden** | |
+| V2 | dieselbe Person ohne Team im Planner | „Du bist im Planner noch in keinem Team“; nach Beitritt und **Teams neu laden** erscheint das Team | |
+| V3 | falsche Adresse eintragen | verständliche Meldung, erneuter Versuch möglich | |
 
-Klappt V1 nicht („Server nicht erreichbar“): Portweiterleitung, Firewall, Adresse/Port prüfen – erst dann weiter.
+Klappt V1 nicht: Adresse im Browser öffnen, Planner-Server und Reverse Proxy prüfen, erst dann weiter.
 
 ---
 
@@ -138,9 +136,9 @@ Jeder Testfall hat eine ID. In die Spalte **Ergebnis** eintragen: ✅ ok, ⚠️
 
 | # | Wer | Schritt | Erwartet | Ergebnis |
 |---|---|---|---|---|
-| 1.1 | alle | StintView-Fenster öffnen (Klick auf das rote „O“ in der Taskleiste) | Version **0.3.0**, Status *Team-Server: verbunden* | |
+| 1.1 | alle | StintView-Fenster öffnen (Klick auf das rote „O“ in der Taskleiste) | aktuelle Version, Status *Planner: verbunden* | |
 | 1.2 | alle | iRacing-Session betreten | Status *iRacing läuft* (bzw. *nicht im Auto*) | |
-| 1.3 | Neuinstallation (mind. 1 Person auf einem PC ohne Node.js) | Setup laden, SmartScreen „Trotzdem ausführen“, beitreten | StintView startet, verbindet sich; kein weiteres Programm nötig | |
+| 1.3 | Neuinstallation (mind. 1 Person auf einem PC ohne Node.js) | Setup laden, SmartScreen „Trotzdem ausführen“, mit dem Planner verbinden | StintView startet, verbindet sich; kein weiteres Programm nötig | |
 | 1.4 | alle | Menü → *Anzeigen einblenden* an, *am Monitor* gewählt | Kopfzeile oben links: „Niemand im Auto“, grauer Punkt | |
 
 ### Block 2 – Ein Fahrer, alle schauen zu (20 min)
@@ -172,7 +170,6 @@ A fährt, B übernimmt dasselbe Team-Auto.
 | 3.1 | A → B | regulärer Fahrerwechsel in der Box | Overlay wechselt binnen **~5 s** auf **B**; A: Status *Nicht im Auto* | |
 | 3.2 | alle | Sprit- und Reifen-Historie nach dem Wechsel | Runden und Reifenmessung von A bleiben sichtbar und laufen weiter | |
 | 3.3 | B | falls B schon „im Auto“ ist, bevor A raus ist | B: Status *Im Auto – Standby*, danach automatisch *Du fährst* | |
-| 3.4 | H | `server.log` | Zeilen `A is no longer active` / `B is now the active driver` in richtiger Reihenfolge | |
 | 3.5 | A (nach dem Wechsel) | A verfolgt in iRacing das Team-Auto (Kamera auf dem eigenen Team-Auto), während B fährt | A's StintView: **nicht** *Du fährst*; Overlay zeigt weiter **B**; in A's `recorder.log` **kein** `[car] … in the car` | |
 | 3.6 | B (fährt) | iRacing während der Fahrt schließen | Overlay: nach spätestens ~10 s *Niemand im Auto* | |
 
@@ -258,17 +255,18 @@ Absprache über Discord: B fährt ein Stück vor A her und stellt sein Auto dann
 | 4e.5 | A | während der Fahrt Strg+Umschalt+1 drücken | keine Nachricht (Kürzel sind beim Fahrer aus), iRacing bekommt die Taste | |
 | 4e.6 | Z | während A fährt (gern in VR) drei Nachrichten kurz hintereinander senden | bei A erscheint jede sofort und ersetzt die vorige; 10 s nach der letzten ist das Panel leer; nichts kommt später nach | |
 
-### Block 4f – Stintplaner (vor oder nach dem Rennen, ohne iRacing möglich)
+### Block 4f – Teams aus dem Planner (A33)
 
 | # | Wer | Schritt | Erwartet | Ergebnis |
 |---|---|---|---|---|
-| 4f.1 | alle | StintView-Fenster → Reiter **Planer** → **Rundenzeiten einlesen** | Fortschritt „x von y Dateien · n Runden“, danach „Fertig …“; darüber „… Runden auf diesem PC, alle beim Team-Server“ | |
-| 4f.2 | alle | ein paar Runden in iRacing fahren (Training reicht) | Zahl der Runden im Reiter **Planer** steigt; im recorder-Protokoll `[laps] 1:58… s, … l` und `[laps] uploaded …` | |
-| 4f.3 | H | **Stintplaner öffnen** | Browser öffnet die Planer-Seite, „angemeldet als H“; **Neues Rennen**: Strecke/Auto aus euren Daten wählbar, alle Mitglieder einladen, speichern | |
-| 4f.4 | alle | Planer öffnen, beim Rennen Verfügbarkeit ziehen, „Stints am Stück“ einstellen | eigene Zeile änderbar, fremde nicht; andere sehen die Änderung spätestens nach 20 s | |
-| 4f.5 | H | **Automatisch planen** | jeder Stint mit Fahrer + Spotter, schnellste zuerst, Grenzen eingehalten; Plan-Zeile im Raster; sonst Meldung, woran es scheitert | |
-| 4f.6 | H | einen Fahrer von Hand in einen Stint setzen, in dem er keine Zeit hat; dann **ab hier neu** | Stint rot markiert „Fahrer nicht verfügbar“; „ab hier neu“ behält die Stints davor | |
-| 4f.7 | H | Planer-Adresse (`http://<server>:8787/planner/`) in einem anderen Browser ohne Anmeldung öffnen | Hinweis „Bitte über StintView öffnen“, keine Daten sichtbar | |
+| 4f.1 | Person in zwei Teams | unter **Deine Teams** das andere Team wählen | Kopfzeile und Daten gehören zum neuen Team, nichts vom alten bleibt stehen | |
+| 4f.2 | dieselbe Person | im Planner für einen Start mit Team 2 eintragen, in StintView Team 1 wählen, bis 60 min vor den Start warten | StintView wechselt innerhalb von etwa einer Minute selbst zu Team 2, die Auswahl ist gesperrt, eigene Live-Daten erscheinen nur bei Team 2 | |
+| 4f.3 | dieselbe Person | während des Wechsels im Auto sitzen | der Recorder läuft weiter, die eigenen Anzeigen setzen nicht aus | |
+| 4f.4 | H | eine Person im Planner aus dem Team entfernen | bei ihr verschwindet das Team, die Anzeigen zeigen nur noch eigene Sessions | |
+| 4f.5 | Z | **Diesen PC trennen**, danach neu verbinden | erst „Ohne Team“, danach wieder verbunden | |
+| 4f.6 | alle | **Durchschnittswerte an den Planner senden** ist aus | im Planner erscheinen keine Trainingswerte dieser Person | |
+| 4f.7 | alle | Schalter einschalten, **Rundenzeiten einlesen**, ein paar Runden fahren | Zahl der Runden steigt, der Planner kennt danach Tempo und Verbrauch | |
+| 4f.8 | H | Update von einer Version mit eigenem Team-Server | Hinweis im Reiter **Team**, dass es ihn nicht mehr gibt; Anzeigen, Kürzel und Positionen unverändert | |
 
 ### Block 5 – Overlay bedienen (5 min)
 
@@ -311,11 +309,12 @@ Absprache über Discord: B fährt ein Stück vor A her und stellt sein Auto dann
 
 | # | Wer | Schritt | Erwartet | Ergebnis |
 |---|---|---|---|---|
-| 7.1 | A (fährt) | WLAN/Netzwerk 20 s trennen, dann wieder verbinden | bei Z: „Daten … s alt“ (gelber Punkt); bei A laufen die Anzeigen mit eigenen Daten weiter („Team-Server nicht erreichbar – nur Sessions auf diesem PC“); danach läuft es von selbst weiter | |
-| 7.2 | H | StintView beenden und neu starten (Server kurz weg) | alle: *keine Verbindung*; A's Anzeigen zeigen solange A's eigene Daten, bei Z „Nicht im Auto – Team-Server nicht erreichbar“ → nach Neustart automatisch *verbunden*; Overlay zeigt A wieder | |
+| 7.1 | A (fährt) | WLAN/Netzwerk 20 s trennen, dann wieder verbinden | bei Z: „Daten … s alt“ (gelber Punkt); bei A laufen die Anzeigen mit eigenen Daten weiter („Planner nicht erreichbar – nur Sessions auf diesem PC“); danach läuft es von selbst weiter | |
+| 7.2 | H | StintView beenden, während A fährt | bei allen anderen läuft alles weiter (kein PC im Team ist Server) | |
+| 7.2a | H | Planner-Container kurz neu starten | alle: *Planner nicht erreichbar*, A sieht eigene Daten; danach automatisch *verbunden*, das Overlay zeigt A wieder | |
 | 7.2d | Z | A fährt fürs Team, Z steigt in **derselben** Session in ein eigenes Auto (z. B. offenes Training) | Z's Anzeigen zeigen Z's Auto, Kopfzeile „Im Team fährt gerade A – hier dein eigenes Auto“; die anderen sehen weiter A; steigt A aus, übernimmt Z fürs Team und der Hinweis verschwindet; steigt Z aus, wieder A | |
 | 7.2c | Z | während A im Rennen fährt, selbst in einer anderen Session fahren (z. B. Test Drive) | Z's Anzeigen zeigen Z's eigene Session („Das Team fährt eine andere Session – hier deine eigene“), die anderen sehen weiter A; nach Verlassen der Test-Session wieder A | |
-| 7.2b | Z | auf einem PC ohne Team (Team verlassen oder frische Installation) selbst fahren | Anzeigen zeigen die eigene Session („Ohne Team – nur Sessions auf diesem PC“), Einrichtungsfenster startet im Reiter Team | |
+| 7.2b | Z | auf einem PC ohne Team (PC getrennt oder frische Installation) selbst fahren | Anzeigen zeigen die eigene Session („Ohne Team – nur Sessions auf diesem PC“), Einrichtungsfenster startet im Reiter Team | |
 | 7.3 | A | iRacing während der Fahrt beenden | Overlay: nach ~10 s niemand/idle, keine Fehlermeldungen | |
 | 7.4 | alle | Task-Manager: CPU/RAM von StintView während der Fahrt | CPU gering (einstelliger %-Bereich), keine wachsenden Speicherwerte | |
 | 7.5 | A | iRacing-FPS mit und ohne StintView (FPS-Anzeige in iRacing) | kein spürbarer Unterschied | |
@@ -326,18 +325,6 @@ Absprache über Discord: B fährt ein Stück vor A her und stellt sein Auto dann
 |---|---|---|---|---|
 | 8.1 | alle | nach einer neuen Version StintView beenden und starten | Menü zeigt „Update … wird beim Beenden installiert“ | |
 | 8.2 | alle | erneut beenden und starten | neue Versionsnummer im Fenster, Team-Zugang und Einstellungen unverändert | |
-
-### Block 8b – Verschlüsselte Verbindung (Update auf 0.26)
-
-| # | Wer | Schritt | Erwartet | Ergebnis |
-|---|---|---|---|---|
-| 8b.1 | alle | vor dem Update: Reiter **Team** ansehen | *Verbindung: unverschlüsselt – der Team-Server ist noch eine alte Version* (Mitglieder) bzw. *Team-Server auf diesem PC* (H) | |
-| 8b.2 | Z | auf 0.26 aktualisieren, **bevor** H aktualisiert hat | weiter *verbunden*, Daten kommen wie vorher an (unverschlüsselt, bis H aktualisiert) | |
-| 8b.3 | H | auf 0.26 aktualisieren | `server.log`: „listening … (TLS …), certificate AB:CD:…“; Reiter **Team** zeigt *Zertifikat dieses Servers* | |
-| 8b.4 | alle | nach H's Update | ohne Zutun wieder *verbunden*; Reiter **Team**: *Verbindung: verschlüsselt*, *Zertifikat* = derselbe Anfang wie bei H | |
-| 8b.5 | Z | eine noch nicht aktualisierte StintView (falls vorhanden) mit H's neuem Server | Status „encrypted connection required – update StintView“, nach Update verbunden | |
-| 8b.6 | Z | **Team verlassen** und mit Adresse + Code neu beitreten | sofort *Verbindung: verschlüsselt* | |
-| 8b.7 | H | **Stintplaner öffnen** (nur Mitglieder: Adresse im Browser beginnt mit `http://127.0.0.1:`) | Planer-Seite ohne Zertifikatswarnung, angemeldet | |
 
 ---
 
@@ -362,7 +349,7 @@ Pro Auffälligkeit an H (Discord oder Chat):
 1. **Test-ID** und **Uhrzeit**
 2. Was habt ihr getan, was ist passiert, was war erwartet?
 3. **Screenshot** (Win+Umschalt+S) des Overlays / StintView-Fensters
-4. Log-Dateien: StintView-Menü → **Protokolle öffnen** → `recorder.log` (jeder) und `server.log` (nur H)
+4. Log-Dateien: StintView-Menü → **Protokolle öffnen** → `recorder.log`
 
 H sammelt alles in der Ergebnistabelle und gibt es zur Auswertung weiter.
 
@@ -385,7 +372,6 @@ Anhang: screenshot.png, recorder.log
 - **Kamera-Sprung** nur beim Zuschauer, der dieselbe Session in iRacing schaut; nie beim Fahrer.
 - **VR-Panels** sind nicht anklickbar (nur Tastenkürzel).
 - **SmartScreen-Warnung** bei der Installation (Programm noch nicht signiert).
-- **Zertifikat geändert:** Richtet H den Team-Server neu ein, ohne den Ordner `%APPDATA%\StintView\server` mitzunehmen, melden alle „anderes Zertifikat“ und müssen neu beitreten – so gewollt.
 
 ## Pitwall (A31)
 

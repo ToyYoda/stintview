@@ -6,7 +6,6 @@
   "packageManager": "pnpm@9.15.4",
   "scripts": {
     "app": "pnpm --filter @stintview/overlay dev",
-    "app:web": "pnpm --filter @stintview/overlay web",
     "dist": "pnpm --filter @stintview/overlay dist",
     "recorder": "pnpm --filter @stintview/recorder start",
     "test": "vitest run",
