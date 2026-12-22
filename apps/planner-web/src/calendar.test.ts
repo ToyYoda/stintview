@@ -126,7 +126,7 @@ test('two tabs keep a local draft on the original revision',async()=>{
   const tabs=[document.createElement('div'),document.createElement('div')];
   const roots=tabs.map(el=>createRoot(el));
   await act(async()=>roots.forEach(root=>root.render(createElement(Calendar,{teamId:'a',t:words('de'),onExpired:vi.fn(),slot:'s',go:()=>{}}))));
-  const field=()=>tabs[0]!.querySelectorAll<HTMLInputElement>('.sv-settings input')[2]!;
+  const field=()=>tabs[0]!.querySelectorAll<HTMLInputElement>('.sv-settings input')[0]!;
   await act(async()=>{
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field(),'83');
     field().dispatchEvent(new Event('input',{bubbles:true}));
@@ -163,7 +163,7 @@ test('saved availability reaches an open draft and marks people who are away',as
   await render(7200000);
   expect(cell(2).className).not.toContain('away');
   // An open draft kept the windows it was started with, so the planner ignored the change.
-  const field=el.querySelectorAll<HTMLInputElement>('.sv-settings input')[2]!;
+  const field=el.querySelectorAll<HTMLInputElement>('.sv-settings input')[0]!;
   await act(async()=>{
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,'83');
     field.dispatchEvent(new Event('input',{bubbles:true}));

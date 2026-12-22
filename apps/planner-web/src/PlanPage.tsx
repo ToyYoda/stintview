@@ -10,12 +10,14 @@ import type {Translate} from './i18n';
 
 const defaults:PlanSettings={track:0,car:0,usableLitres:100,reserve:0,manualMinutes:60,pitSeconds:75,drivers:[]};
 type Props={t:Translate;entry:Race;current:Snapshot;snapshots:Snapshot[];training:Training[];roster:Roster;
-  run:(fn:()=>Promise<void>)=>Promise<void>;carName:string};
+  run:(fn:()=>Promise<void>)=>Promise<void>;carName:string;trackId:number};
 /** A new plan starts from the chosen car: its iRacing CarID (for practice data and the live link) and its tank. */
-const start=(entry:Race):PlanSettings=>{
+const start=(entry:Race,track:number):PlanSettings=>{
   const info=carInfo(entry.model);
-  return {...defaults,car:info?.id??0,usableLitres:info?.litres??defaults.usableLitres};
+  return {...defaults,track,car:info?.id??0,usableLitres:info?.litres??defaults.usableLitres};
 };
+/** Track and car come from the race list and the chosen car; a plan saved before an ID was known takes it now. */
+const known=(s:PlanSettings|undefined,entry:Race,track:number)=>s?{...s,track:s.track||track,car:s.car||carInfo(entry.model)?.id||0}:start(entry,track);
 export function PlanPage(props:Props){
   const [basis,hold]=useState<Props>();
   const conflict=!!basis&&basis.current.version!==props.current.version;
@@ -26,7 +28,7 @@ export function PlanPage(props:Props){
     hold={active=>hold(active?basis??props:undefined)} conflict={conflict}/>;
 }
 
-function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict,carName}:Props&{
+function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict,carName,trackId=0}:Props&{
   hold:(active:boolean)=>void;conflict:boolean
 }){
   const {key,race}=entry;
@@ -35,7 +37,7 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict,car
   const edit=!!mine||roster.role==='chief';
   const locked=!edit||!!current.finalized&&!current.live;
   const name=(id:string)=>roster.members.find(m=>m.memberId===id)?.displayName||id;
-  const [settings,setSettings]=useState(current.settings??start(entry));
+  const [settings,setSettings]=useState(known(current.settings,entry,trackId));
   const [plan,setPlan]=useState<Plan>(current.plan);
   const [dirty,change]=useState(false);
   const [busy,computing]=useState(false);
@@ -98,8 +100,9 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict,car
       <summary>{t('params')}</summary>
       <fieldset disabled={locked||busy||current.live}>
         <p>{t('settingsHint')} {!current.settings&&entry.model&&t('tankHint')}</p>
-        <div className="sv-settings">{(['track','car','usableLitres','reserve','manualMinutes','pitSeconds'] as const).map(k=>
-          <label key={k}>{t(k==='car'?'carId':k)}<input type="number" min={0} step="any" value={settings[k]||''}
+        <p><b>{race.layout}</b> · {carName}</p>
+        <div className="sv-settings">{(['usableLitres','reserve','manualMinutes','pitSeconds'] as const).map(k=>
+          <label key={k}>{t(k)}<input type="number" min={0} step="any" value={settings[k]||''}
             onChange={e=>configure({[k]:Number(e.target.value)})}/></label>)}
         {(['refuelRate','tyreSeconds','inSeconds','outSeconds'] as const).map(k=>
           <label key={k}>{t(k)}<input type="number" min={0} step="any" value={settings[k]||''}
@@ -159,7 +162,7 @@ function Editor({t,entry,current,snapshots,training,roster,run,hold,conflict,car
       {busy?<button onClick={()=>{stop();if(!dirty)hold(false)}}>{t('cancel')}</button>:locked?
         <button onClick={()=>send({type:'reopen'})}>{t('reopen')}</button>:<>
           {!current.live&&<button disabled={invalid} onClick={generate}>{t('generate')}</button>}
-          {dirty?<><button onClick={()=>{hold(false);setSettings(current.settings??start(entry));setPlan(current.plan);change(false);message(undefined)}}>{t('discard')}</button>
+          {dirty?<><button onClick={()=>{hold(false);setSettings(known(current.settings,entry,trackId));setPlan(current.plan);change(false);message(undefined)}}>{t('discard')}</button>
             <button className="primary" disabled={conflict||!covered(preview,input)||hard.some(v=>!['open-driver','open-spotter','fair-share'].includes(v.code))}
               onClick={()=>send({type:'save',draft:{settings:current.live?settings:safe,stints:preview.stints}})}>{t('savePlan')}</button></>:
             <>

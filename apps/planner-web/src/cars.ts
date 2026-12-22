@@ -44,3 +44,5 @@ export function car(path:string|undefined){
   }
   return undefined;
 }
+/** Same key as the server: "Name – Config" (iRacing) and "Name · Config" (race list) match. */
+export const trackKey=(name:string)=>name.toLowerCase().split(/\s+[–·-]\s+/).map(x=>x.trim()).filter(Boolean).join('|');

@@ -8,11 +8,11 @@ import {mobileWords as m,type Translate} from './i18n';
 
 import {LivePage} from './LivePage';
 import {Races} from './Races';
-import {allowedCars,car as carInfo} from './cars';
+import {allowedCars,car as carInfo,trackKey} from './cars';
 import {PlanPage} from './PlanPage';
 import type {Training} from '@stintview/planner';
 
-type Data={training:Training[];checked:number;snapshots:Snapshot[];catalog:Published[];races:Race[];roster:Roster};
+type Data={tracks:Map<string,number>;training:Training[];checked:number;snapshots:Snapshot[];catalog:Published[];races:Race[];roster:Roster};
 const describe=(race:Published)=>new Date(race.startMs).toLocaleString(document.documentElement.lang||'de',
   {weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+race.seriesId+' · '+race.layout;
 
@@ -44,8 +44,10 @@ export function Calendar({teamId,t,onExpired,userId,pushKey,slot,go}:{teamId:str
     const snapshots=await Promise.all(races.map(r=>snapshot(r.key)));
     const roster=await request<Roster>(base+'/roster');
     const training=await request<Training[]>(base+'/training');
+    const list=await request<{name:string;trackId:number}[]>('/tracks').catch(()=>[]);
+    const tracks=new Map(Array.isArray(list)?list.map(r=>[r.name,r.trackId]):[]);
     if(token!==generation.current)return;
-    show({training,catalog,races,roster,snapshots,checked:Date.now()});
+    show({tracks,training,catalog,races,roster,snapshots,checked:Date.now()});
     ring(n=>n+1);
   }
   function show(next:Data){
@@ -208,7 +210,7 @@ export function Calendar({teamId,t,onExpired,userId,pushKey,slot,go}:{teamId:str
       {cars.map(c=><React.Fragment key={JSON.stringify(c.key)}>
         <LivePage s={current(c)} roster={roster} entry={c} t={t} reload={load} apply={apply}/>
         {!current(c).race&&<PlanPage key={JSON.stringify([c.key.teamId,c.key.eventId,c.key.slotId,c.key.carEntryId,c.model])}
-        t={t} current={current(c)} snapshots={data.snapshots} entry={c} training={data.training} roster={roster} run={run} carName={carName(c)}/>}
+        t={t} current={current(c)} snapshots={data.snapshots} entry={c} training={data.training} roster={roster} run={run} carName={carName(c)} trackId={data.tracks.get(trackKey(race.layout))??0}/>}
       </React.Fragment>)}
     </>}
   </fieldset>;

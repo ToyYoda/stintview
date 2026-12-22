@@ -17,7 +17,7 @@ test('pairOnce', async ({ onTestFinished }) => {
     rmSync(dir, { recursive: true, maxRetries: 3 });
   });
   const DB = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity', '0002_members', '0003_devices', '0008_names','0009_starts','0010_profiles']) {
+  for (const migration of ['0001_identity', '0002_members', '0003_devices', '0008_names','0009_starts','0010_profiles','0011_tracks']) {
     const sql = readFileSync(new URL('../../cloud/migrations/' + migration + '.sql', import.meta.url), 'utf8');
     for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
   }

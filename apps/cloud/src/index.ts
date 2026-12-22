@@ -78,6 +78,10 @@ export async function fetch(req: Request, env: MemberEnv): Promise<Response> {
     else await db.prepare('DELETE FROM subscriptions WHERE memberId=? AND subscription=?').bind(actor.memberId,body.endpoint).run();
     return new Response(null,{status:204});
   }
+  if (get && pathname === '/api/v1/tracks') {
+    const rows = await env.DB.prepare('SELECT name,trackId FROM tracks').all();
+    return Response.json(rows.results,{headers:{'cache-control':'no-store'}});
+  }
   if (get && pathname === '/api/v1/teams') {
     const rows = await env.DB.prepare('SELECT teamId,name,role,memberId FROM teams JOIN members USING(teamId) WHERE userId=?')
       .bind(user.userId).all();
