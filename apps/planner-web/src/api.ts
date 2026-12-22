@@ -2,7 +2,7 @@ import {localChoices,type Interval,type EntryKey,type CatalogRow} from '@stintvi
 import type {Reply,Snapshot} from '../../../packages/protocol/src/cloud';
 
 export type Session={userId:string;name?:string|null;pushKey?:string;csrf:string;admin:boolean};
-export type Team={teamId:string;name:string};
+export type Team={teamId:string;name:string;role:'chief'|'member'};
 export type Published=CatalogRow & {slotId:string;eventId:string};
 export type Race={key:EntryKey;race:Published;correction:Published|null};
 export type Limits={maxDrive:number;maxActive:number};

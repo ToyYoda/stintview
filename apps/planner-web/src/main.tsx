@@ -39,6 +39,7 @@ function App(){
   const [pending,setPending]=useState(false);
   const [status,setStatus]=useState<'error'|'ok'|'transferFirst'>();
   const [revision,refresh]=useState(0);
+  const [creating,create]=useState(false);
   const teamId=selected||teams[0]?.teamId;
 
   async function perform(action:()=>Promise<void>,silent=false){
@@ -111,23 +112,23 @@ function App(){
           })}>{t(key==='invite'?'join':'pair')}</button>
           <button onClick={()=>{sessionStorage.removeItem(key);refresh(n=>n+1)}}>{t('cancel')}</button>
         </section>)}
-        {session.admin&&<details>
-          <summary>{t('create')}</summary>
+        <nav>{teams.map(team=><button key={team.teamId} aria-pressed={team.teamId===teamId}
+          onClick={()=>select(team.teamId)}>{team.name}<small>{t(team.role)}</small></button>)}
+          {session.admin&&<button className="add" aria-pressed={creating} onClick={()=>create(v=>!v)}>+ {t('create')}</button>}</nav>
+        {session.admin&&creating&&<section>
           <form className="row" onSubmit={e=>{
             e.preventDefault();
             const name=new FormData(e.currentTarget).get('name');
             perform(async()=>{
               const result=await request<{teamId:string}>('/teams',{name});
               await load();
-              select(result.teamId);
+              select(result.teamId);create(false);
             });
           }}>
             <label>{t('team')}<input name="name" required maxLength={100}/></label>
             <button>{t('create')}</button>
           </form>
-        </details>}
-        <nav>{teams.map(team=><button key={team.teamId} aria-pressed={team.teamId===teamId}
-          onClick={()=>select(team.teamId)}>{team.name}</button>)}</nav>
+        </section>}
         {teamId?<Calendar userId={session.userId} pushKey={session.pushKey} key={teamId+':'+revision} teamId={teamId} admin={session.admin} onExpired={()=>{setStatus(undefined);expire()}} t={t}/>:<p>{t('waiting')}</p>}
       </fieldset>}
   </>;

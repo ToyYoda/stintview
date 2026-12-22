@@ -4,20 +4,24 @@ import React,{useState,useEffect,useRef} from 'react';
 import {dispatch,watch,type Snapshot} from './sync';
 import {snapshot,loadCalendar,request,teamPath,type Published,type Race,type Roster} from './api';
 import {Availability,LimitFields} from './Availability';
-import type {Translate} from './i18n';
+import {mobileWords as m,type Translate} from './i18n';
 
 import {LivePage} from './LivePage';
+import {Races} from './Races';
 import {PlanPage} from './PlanPage';
 import type {Training} from '@stintview/planner';
 
 type Data={training:Training[];checked:number;snapshots:Snapshot[];catalog:Published[];races:Race[];roster:Roster};
 const describe=(race:Published)=>new Date(race.startMs).toLocaleString(document.documentElement.lang||'de',
-  {dateStyle:'medium',timeStyle:'long'})+' · '+race.seriesId+' · '+race.layout;
+  {weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+race.seriesId+' · '+race.layout;
 
+type Tab='calendar'|'races'|'inbox'|'profile'|'team';
 export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId:string;userId?:string;pushKey?:string;t:Translate;admin?:boolean;onExpired:()=>void}){
   const base=teamPath(teamId);
   const [data,setData]=useState<Data>();
   const [selected,select]=useState('');
+  const [tab,setTab]=useState<Tab>('calendar');
+  const [unread,setUnread]=useState(0);
   const [status,setMessage]=useState<''|'error'|'saved'|'conflict'>('');
   const message=status&&t(status);
   const [busy,setBusy]=useState(false);
@@ -105,12 +109,6 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
   const slots=new Map<string,Published>();
   for(const entry of races)slots.set(entry.key.slotId,entry.race);
   const slotId=selected&&slots.has(selected)?selected:races[0]?.key.slotId;
-  const upcoming=catalog.filter(r=>r.startMs+r.durationSec*1000>now);
-  const grouped=new Map<string,Published[]>();
-  for(const r of upcoming)grouped.set(r.eventId,[...grouped.get(r.eventId)??[],r]);
-  const events=[...grouped.values()];
-  const when=(ms:number)=>new Date(ms).toLocaleString(document.documentElement.lang||'de',
-    {weekday:'short',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'});
   const race=slotId&&slots.get(slotId);
   const cars=races.filter(r=>r.key.slotId===slotId);
   const entry=cars[0];
@@ -120,8 +118,12 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
   const current=(car:Race)=>data.snapshots[races.indexOf(car)]!;
   return <fieldset disabled={busy||offline}>
     {offline&&<p role="alert">{t('offline')} {Math.max(0,Math.floor((now-data.checked)/60000))} {t('minutes')}</p>}
-    <details>
-      <summary>{t('team')} · {roster.profile.displayName||t('name')}</summary>
+    <div role="tablist" className="tabs">
+      {([['calendar',t('calendar')],['races',t('races')],['inbox',m('inbox')+(unread?' · '+unread:'')],['profile',t('driverProfile')],
+        ...(admin&&chief?[['team',t('manage')]]:[])] as [Tab,string][]).map(([id,label])=>
+        <button key={id} role="tab" aria-selected={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
+    </div>
+    <div role="tabpanel" hidden={tab!=='profile'}>
       <form onSubmit={e=>{
         e.preventDefault();
         const d=new FormData(e.currentTarget);
@@ -132,38 +134,31 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
         <LimitFields t={t} value={roster.profile}/>
         <button>{t('profile')}</button>
       </form>
-      {admin&&chief&&<>
-        <button onClick={()=>run(async()=>setLink((await request<{url:string}>(base+'/invite',{})).url))}>{t('invite')}</button>
-        {link&&<input readOnly value={link} onFocus={e=>e.target.select()}/>}
-        {roster.members.filter(m=>m.memberId!==roster.memberId).map(m=>
-          <div className="row" key={m.memberId}>{m.displayName||m.memberId}
-            <button onClick={()=>confirm(t('confirm'))&&run(async()=>{await request(base+'/revoke',{memberId:m.memberId});setLink('')})}>{t('ban')}</button>
-            <button onClick={()=>confirm(t('confirmTransfer'))&&run(()=>request(base+'/transfer',{memberId:m.memberId}))}>{t('transfer')}</button>
-          </div>)}
-      </>}
-    </details>
-    {userId&&<Inbox teamId={teamId} pushKey={pushKey} t={t} select={select} checked={mail}
-      names={new Map(roster.members.map(m=>[m.memberId,m.displayName]))}/>}
-    <details open={!races.length}>
-      <summary>{t('races')} · {events.length}</summary>
-      {!events.length&&<p>{t('noRaces')}</p>}
-      {events.map(starts=><section key={starts[0]!.eventId}>
-        <h2>{starts[0]!.seriesId} · {starts[0]!.layout}</h2>
-        {starts[0]!.durationSec/3600} h · {starts[0]!.classes.join(' / ')} · {starts[0]!.season}
-        {starts.map(r=><div className="start" key={r.slotId}>
-          <span>{when(r.startMs)}</span>
-          {slots.has(r.slotId)?<><b>{t('inPlan')}</b><button onClick={()=>{select(r.slotId);setMessage('');
-            document.getElementById('calendar')?.scrollIntoView()}}>{t('show')}</button></>:
-            chief&&<button className="primary" onClick={()=>run(async()=>{await request(base+'/races',{slotId:r.slotId});select(r.slotId)})}>{t('copy')}</button>}
+    </div>
+    {admin&&chief&&<div role="tabpanel" hidden={tab!=='team'}><section>
+      <button onClick={()=>run(async()=>setLink((await request<{url:string}>(base+'/invite',{})).url))}>{t('invite')}</button>
+      {link&&<input readOnly value={link} onFocus={e=>e.target.select()}/>}
+      {roster.members.filter(m=>m.memberId!==roster.memberId).map(m=>
+        <div className="row" key={m.memberId}>{m.displayName||m.memberId}
+          <button onClick={()=>confirm(t('confirm'))&&run(async()=>{await request(base+'/revoke',{memberId:m.memberId});setLink('')})}>{t('ban')}</button>
+          <button onClick={()=>confirm(t('confirmTransfer'))&&run(()=>request(base+'/transfer',{memberId:m.memberId}))}>{t('transfer')}</button>
         </div>)}
-      </section>)}
-    </details>
-    <h1 id="calendar">{t('calendar')}</h1>
-    {!race?<p>{t('empty')}</p>:<>
+    </section></div>}
+    <div role="tabpanel" hidden={tab!=='inbox'}>
+      {userId&&<Inbox teamId={teamId} pushKey={pushKey} t={t} checked={mail} onUnread={setUnread}
+        select={slot=>{select(slot);setTab('calendar')}} names={new Map(roster.members.map(m=>[m.memberId,m.displayName]))}/>}
+    </div>
+    <div role="tabpanel" hidden={tab!=='races'}>
+      <Races catalog={catalog} now={now} planned={new Set(slots.keys())} chief={chief} t={t}
+        open={slot=>{select(slot);setMessage('');setTab('calendar')}}
+        take={slot=>run(async()=>{await request(base+'/races',{slotId:slot});select(slot)})}/>
+    </div>
+    <div role="tabpanel" id="calendar" hidden={tab!=='calendar'}>
+    {!race?<div className="row"><p>{t('empty')}</p><button onClick={()=>setTab('races')}>{t('races')}</button></div>:<>
       <label>{t('slot')}
         <select value={slotId} onChange={e=>{select(e.target.value);setMessage('')}}>
           {[...slots.values()].sort((a,b)=>a.startMs-b.startMs).map(r=>
-            <option key={r.slotId} value={r.slotId}>{describe(r)} {r.slot}</option>)}
+            <option key={r.slotId} value={r.slotId}>{describe(r)}</option>)}
         </select>
       </label>
       <section>
@@ -201,6 +196,7 @@ export function Calendar({teamId,t,admin=false,onExpired,userId,pushKey}:{teamId
         </React.Fragment>)}
       </>}
     </>}
+    </div>
     {!entry&&<p role="status">{message}</p>}
   </fieldset>;
 }
