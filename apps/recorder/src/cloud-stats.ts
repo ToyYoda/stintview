@@ -1,10 +1,10 @@
 import { lapStats, validLap, type LapRecord } from '@stintview/planner';
 
-export function aggregates(laps:LapRecord[],since?:number) {
-  if (!since || !Number.isSafeInteger(since) || since<0) return [];
+/** What the planner may get of this PC's laps: averages per track and car, no single laps. */
+export function aggregates(laps:LapRecord[]) {
   const groups = new Map<string,Map<number,LapRecord>>();
   for (const lap of laps) {
-    if (!validLap(lap) || lap.wet || lap.session==='qualify' || lap.at<=since) continue;
+    if (!validLap(lap) || lap.wet || lap.session==='qualify') continue;
     const key = lap.track+'/'+lap.car;
     const group = groups.get(key) ?? new Map<number,LapRecord>();
     group.set(lap.at,lap);

@@ -4,14 +4,16 @@ Live telemetry of the team member currently driving, as an overlay on top of iRa
 Specification and design decisions: [docs/SPEC.md](docs/SPEC.md) (the original concept, [docs/konzept.md](docs/konzept.md), is historical). **For team members:** installer and manual at <https://toyyoda.github.io/stintview/> ([INSTALL.md](INSTALL.md) in English / [ANLEITUNG.md](ANLEITUNG.md) in German).
 
 ```
-Driver PC ── Recorder ──ws──▶ Relay server ──ws──▶ Overlay (all team members)
+Driver PC ── Recorder ── App ──wss──▶ Planner server ──wss──▶ App ── Overlay (all team members)
 ```
 
 | Part | Path | Purpose |
 |---|---|---|
-| Desktop app | `apps/overlay` | Electron app (tray, setup, updates); starts the recorder and relay as background processes, shows the overlay on the monitor and as SteamVR panels |
-| Recorder | `apps/recorder` | reads iRacing telemetry, sends only while its own user is in the car; also a command-line tool |
-| Relay | `apps/server` | team rooms, invite codes, exactly one active source per team |
+| Desktop app | `apps/overlay` | Electron app (tray, setup, updates); starts the recorder as a background process, takes the teams from the planner, shows the overlay on the monitor and as SteamVR panels |
+| Recorder | `apps/recorder` | reads iRacing telemetry and hands it to the app; also a command-line tool |
+| Planner server | `apps/cloud` | sign-in, teams, races, live data with exactly one active source per team; runs on your own server ([docs/HEIMSERVER.md](docs/HEIMSERVER.md), German) or on Cloudflare |
+| Planner website | `apps/planner-web` | plan races and stints in the browser |
+| Team room rules | `packages/relay-core` | who is the active driver, what goes to whom |
 | Protocol | `packages/protocol` | message types (MessagePack) |
 | Logic | `packages/telemetry` | fuel per lap, tyre measurements, wear forecast, input downsampling |
 | Website | `site/` | download page (de/en), built from `ANLEITUNG.md` / `INSTALL.md` |
@@ -22,12 +24,12 @@ Requirements: Node 22, pnpm 9.
 
 ```bash
 pnpm install
-pnpm app            # desktop app with the Vite dev server (recorder/relay are bundled first)
+pnpm app            # desktop app with the Vite dev server (the recorder is bundled first)
 pnpm test
 pnpm typecheck
 ```
 
-The app keeps credentials, settings, VR layout and logs in `%APPDATA%\StintView`.
+The app keeps its settings, the planner access (encrypted by Windows), VR layout and logs in `%APPDATA%\StintView`.
 Use a separate profile for testing: `STINTVIEW_HOME=<folder>` redirects everything.
 
 App structure (`apps/overlay/electron/`):
@@ -37,10 +39,11 @@ App structure (`apps/overlay/electron/`):
 | `app.cjs` | entry point: tray menu, setup window (`#/setup`), background processes, autostart, updates |
 | `overlay-window.cjs` | transparent monitor overlay; move the panels via a button or the first free hotkey of `Ctrl+Shift+O`, `Ctrl+Alt+O`, `Ctrl+Shift+F9` |
 | `vr.cjs`, `openvr.cjs`, `d3d11.cjs` | SteamVR panels (OpenVR + D3D11 textures via koffi, no native build) |
-| `config.cjs` | credentials (`config.json`), settings (`app.json`), joining/creating a team |
+| `config.cjs` | settings (`app.json`) and folders |
+| `planner.cjs`, `cloud-auth.cjs`, `cloud-link.cjs` | connecting to the planner, teams, live connection |
 | `camera.cjs` | spectator camera: buttons/hotkeys "To incident" (Ctrl+Shift+J) and "Back" (Ctrl+Shift+K) → recorder (`apps/recorder/src/spectator.ts`, iRacing broadcast `CamSwitchNum`) |
 
-`scripts/bundle.mjs` bundles the recorder and relay with esbuild into `dist-bundles/`; the app runs them as an Electron `utilityProcess`, so users don't need Node.js.
+`scripts/bundle.mjs` bundles the recorder with esbuild into `dist-bundles/`; the app runs it as an Electron `utilityProcess`, so users don't need Node.js.
 
 ### Installer
 
@@ -60,17 +63,15 @@ Locally on Windows without developer mode, electron-builder fails to unpack `win
 
 ### Testing without iRacing
 
-Play back an `.ibt` file like a live race (recorder as a command-line tool, uses the same credentials):
+Let the app play back an `.ibt` file like a live race:
 
 ```bash
-pnpm recorder replay "D:\iRacing\telemetry\file.ibt" --start 60 --speed 4 --loop
+STINTVIEW_HOME=<folder> STINTVIEW_REPLAY="D:\iRacing\telemetry\file.ibt" STINTVIEW_REPLAY_OPTS="--start 60 --speed 4" pnpm app
 ```
 
-`--start` in minutes from the start of the file, `--speed` time-lapse factor. More commands: `pnpm recorder --help` (e.g. `join`, `create-team`, `run`). To watch the messages without an overlay: `pnpm --filter @stintview/recorder exec tsx src/dev/listen.ts`.
+`--start` in minutes from the start of the file, `--speed` time-lapse factor, `--loop` to repeat. The recorder on its own prints its log on the command line: `pnpm recorder --help`. Demo data for the panels an `.ibt` file can't fill: see `STINTVIEW_DEMO` in [CLAUDE.md](CLAUDE.md).
 
-Run the relay on its own: `pnpm relay` (port `8787` or `PORT`, teams in `%APPDATA%\StintView\server\teams.json` or `STINTVIEW_DATA`).
-
-Overlay in the browser (second monitor, OpenKneeboard): `pnpm app:web`, then `http://127.0.0.1:5173/`. Single widgets: `#/widget/inputs`, `#/widget/fuel`, `#/widget/tyres`, `#/widget/header`.
+A local planner server for tests: [docs/PLANNER.md](docs/PLANNER.md) (German). With `STINTVIEW_HOME` set, `STINTVIEW_CLOUD_ORIGIN` presets its address.
 
 VR diagnostics: `STINTVIEW_VR_DUMP=<folder>` (panels as PNG, works without SteamVR), `STINTVIEW_VR_FPS=45`, `STINTVIEW_VR_STATS=1` (frames per second per panel and CPU in the log). The panel layout is stored in `%APPDATA%\StintView\vr.json` (individual panels can be switched off there with `"enabled": false`).
 
@@ -79,8 +80,8 @@ Remote control for tests: start with `--remote-debugging-port=9333`, then `node 
 ## Known limitations
 
 - Tyres: iRacing provides carcass temperature and wear only during a pit stop; surface temperature and pressure not live at all. The widget shows the last measurement and estimates the current wear from the distance driven.
-- VR only via SteamVR. Headsets without SteamVR (e.g. Quest via Link/Air Link): OpenKneeboard with the single-widget URLs.
-- The relay uses a self-signed TLS certificate; the apps remember it at the first contact (trust on first use) and accept only that one afterwards (SPEC A27).
+- VR only via SteamVR. Headsets without SteamVR (e.g. Quest via Link/Air Link) are not supported.
+- Team features need a planner server. Without one the displays show the sessions on this PC only.
 
 ## License
 

@@ -12,9 +12,6 @@ import wordmarkUrl from '../assets/wordmark-light.webp';
 import './setup.css';
 
 const api = () => window.stintview!;
-/** First 8 bytes of a certificate fingerprint ("AB:CD:…") – enough to compare by eye. */
-const shortPrint = (fp: string) => fp.split(':').slice(0, 8).join(':');
-
 /** Setup and status window of the desktop app (route #/setup). */
 export function SetupPage() {
   const [state, setState] = useState<AppState | null>(null);
@@ -61,158 +58,79 @@ export function SetupPage() {
           ))}
         </div>
       </header>
-      {/* Also without a team: the displays then show this PC's own sessions; joining is in the Team tab. */}
+      {/* Also without a team: the displays then show this PC's own sessions; connecting is in the Team tab. */}
       <Dashboard state={state} onState={setState} />
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// No team yet: join or create one (Team tab)
+// Team tab: the planner (address, pairing, teams) and what it may get
 // ---------------------------------------------------------------------------
 
-function Onboarding({ onState, serverPort }: { onState(s: AppState): void; serverPort: number }) {
-  const [tab, setTab] = useState<'join' | 'create'>('join');
-  return (
-    <>
-      <p className="intro">{t('set.welcome')}</p>
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'join'} className={tab === 'join' ? 'on' : ''} onClick={() => setTab('join')}>{t('set.join')}</button>
-        <button role="tab" aria-selected={tab === 'create'} className={tab === 'create' ? 'on' : ''} onClick={() => setTab('create')}>{t('set.createTab')}</button>
-      </div>
-      {tab === 'join' ? <JoinForm onState={onState} /> : <CreateForm onState={onState} serverPort={serverPort} />}
-    </>
-  );
-}
-
-function useSubmit(action: () => Promise<AppState>, onState: (s: AppState) => void) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const submit = async (e: FormEvent) => {
+/** Teams come from the planner: connect this PC once in the browser, then the app knows them. */
+function PlannerCard({ state }: { state: AppState }) {
+  const { planner, cloudTeam: active } = state;
+  const [address, setAddress] = useState(planner.origin ?? '');
+  const connect = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      onState(await action());
-    } catch (err) {
-      // Electron prefixes IPC errors with "Error invoking remote method '…': Error: "
-      setError(String((err as Error).message ?? err).replace(/^.*?Error: /, ''));
-    } finally {
-      setBusy(false);
-    }
+    void api().plannerConnect(address);
   };
-  return { busy, error, submit };
-}
-
-function JoinForm({ onState }: { onState(s: AppState): void }) {
-  const [serverUrl, setServerUrl] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
-  const [memberName, setMemberName] = useState('');
-  const { busy, error, submit } = useSubmit(() => api().join({ serverUrl, inviteCode, memberName }), onState);
-  return (
-    <form className="card" onSubmit={submit}>
-      <Field label={t('set.serverAddress')} hint={t('set.serverHint')}>
-        <input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder={t('set.serverPlaceholder')} required autoFocus spellCheck={false} />
-      </Field>
-      <Field label={t('set.inviteCode')}>
-        <input value={inviteCode} onChange={(e) => setInviteCode(e.target.value.toUpperCase())} placeholder="ABCD-EFGH" required spellCheck={false} className="mono" />
-      </Field>
-      <Field label={t('set.yourName')} hint={t('set.yourNameHint')}>
-        <input value={memberName} onChange={(e) => setMemberName(e.target.value)} placeholder={t('set.namePlaceholder')} required maxLength={64} />
-      </Field>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="btn" disabled={busy}>{busy ? t('set.connecting') : t('set.join')}</button>
-    </form>
-  );
-}
-
-function CreateForm({ onState, serverPort }: { onState(s: AppState): void; serverPort: number }) {
-  const [hostHere, setHostHere] = useState(true);
-  const [serverUrl, setServerUrl] = useState('');
-  const [teamName, setTeamName] = useState('Outcast Endurance');
-  const [memberName, setMemberName] = useState('');
-  const { busy, error, submit } = useSubmit(() => api().create({ serverUrl, teamName, memberName, hostHere }), onState);
-  return (
-    <form className="card" onSubmit={submit}>
-      <label className="check">
-        <input type="checkbox" checked={hostHere} onChange={(e) => setHostHere(e.target.checked)} />
-        <span>{t('set.hostHere')} <small>{t('set.hostHereHint', { port: serverPort })}</small></span>
-      </label>
-      {!hostHere && (
-        <Field label={t('set.serverAddress')}>
-          <input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder={t('set.serverPlaceholder')} required spellCheck={false} />
+  const error = planner.error && <p className="error" role="alert">{t(`plan.error.${planner.error}`)}</p>;
+  if (!planner.paired) {
+    return (
+      <form className="card" onSubmit={connect}>
+        <h2>{t('plan.title')}</h2>
+        <p className="hint">{t(state.hadOwnServerTeam ? 'plan.moved' : 'plan.intro')}</p>
+        <Field label={t('plan.address')} hint={t('plan.addressHint')}>
+          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://planner.example.org" required disabled={planner.waiting} spellCheck={false} />
         </Field>
+        {error}
+        {planner.waiting ? (
+          <>
+            <p role="status">{t('plan.waiting')}</p>
+            <button type="button" className="btn ghost" onClick={() => api().plannerCancel()}>{t('plan.cancel')}</button>
+          </>
+        ) : <button className="btn">{t('plan.connect')}</button>}
+      </form>
+    );
+  }
+  const elsewhere = (teamId: string) => planner.startTeamId !== null && planner.startTeamId !== teamId;
+  return (
+    <section className="card">
+      <h2>{t('plan.title')}</h2>
+      <p className="hint">{t('plan.connectedTo', { address: planner.origin!.replace(/^https:\/\//, '') })}</p>
+      {error}
+      {!planner.teams && !planner.error && <p role="status">{t('plan.loading')}</p>}
+      {planner.teams?.length === 0 && <p>{t('plan.noTeams')}</p>}
+      {planner.teams && planner.teams.length > 0 && (
+        <div className="team-choice" role="radiogroup" aria-label={t('plan.teams')}>
+          {planner.teams.map((team) => (
+            <button key={team.teamId} type="button" role="radio" aria-checked={team.teamId === active?.teamId}
+              className={team.teamId === active?.teamId ? 'seg active' : 'seg'} disabled={elsewhere(team.teamId)}
+              onClick={() => api().plannerSelect(team.teamId)}>
+              {team.teamName}
+            </button>
+          ))}
+        </div>
       )}
-      <Field label={t('set.teamName')}>
-        <input value={teamName} onChange={(e) => setTeamName(e.target.value)} required maxLength={64} />
-      </Field>
-      <Field label={t('set.yourName')}>
-        <input value={memberName} onChange={(e) => setMemberName(e.target.value)} required maxLength={64} autoFocus />
-      </Field>
-      {hostHere && <p className="hint">{t('set.firewall', { port: serverPort })}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <button className="btn" disabled={busy}>{busy ? t('set.creating') : t('set.create')}</button>
-    </form>
+      {planner.teams && planner.teams.length > 1 && <p className="hint">{t(planner.startTeamId ? 'plan.startRunning' : 'plan.teamsHint')}</p>}
+      <div className="planner-actions">
+        <button type="button" className="btn" onClick={() => api().openPlanner()}>{t('plan.open')}</button>
+        <button type="button" className="linkish" onClick={() => api().plannerSync()}>{t('plan.reload')}</button>
+        <button type="button" className="linkish" onClick={() => api().plannerDisconnect()}>{t('plan.disconnect')}</button>
+      </div>
+    </section>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Configured: status and switches
-// ---------------------------------------------------------------------------
-
-function CloudCard({ active }: { active: AppState['cloudTeam'] }) {
-  const [paired, setPaired] = useState<boolean>();
-  const [code, setCode] = useState('');
-  const [teams, setTeams] = useState<{ teamId: string; teamName: string }[]>();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setFailed(false);
-    try { await action(); }
-    catch { setFailed(true); }
-    finally { setBusy(false); }
-  }
-  useEffect(() => { void run(async () => setPaired((await api().cloudState()).paired)); }, []);
-  return <section className="card">
-    <h2>{t('cloud.title')}{active && ' · ' + active.teamName}</h2>
-    {active && <p className="hint">{active.origin}</p>}
-    {active && <button disabled={busy} onClick={() => run(() => api().selectCloud(null))}>{t('cloud.local')}</button>}
-    {paired === false && <>
-      <button disabled={busy} onClick={() => run(async () => setCode((await api().beginPair()).deviceCode))}>{t('cloud.pair')}</button>
-      {code && <button disabled={busy} onClick={() => run(async () => {
-        if (!await api().finishPair(code)) throw Error();
-        setPaired(true);
-        setCode('');
-        setTeams(await api().cloudTeams());
-      })}>{t('cloud.finish')}</button>}
-    </>}
-    {paired && <>
-      <button disabled={busy} onClick={() => run(async () => setTeams(await api().cloudTeams()))}>{t('cloud.teams')}</button>
-      {!active && <button disabled={busy} onClick={() => run(async () => {
-        await api().unlink();
-        setTeams(undefined);
-        setPaired(false);
-      })}>{t('cloud.unlink')}</button>}
-      {teams?.length === 0 && <p>{t('cloud.empty')}</p>}
-      {teams?.map(team => <p key={team.teamId}>
-        <button disabled={busy || team.teamId === active?.teamId} onClick={() => run(() => api().selectCloud(team.teamId))}>
-          {t('cloud.choose')} · {team.teamName} ({team.teamId})
-        </button>
-      </p>)}
-    </>}
-    {failed && <p role="alert">{t('cloud.failed')}</p>}
-  </section>;
-}
-
-type Tab = 'status' | 'displays' | 'pit' | 'radio' | 'planner' | 'team' | 'keys';
-// The stint planner tab is hidden until the planner works (11.10.2026); add 'planner' here to show it again.
+type Tab = 'status' | 'displays' | 'pit' | 'radio' | 'team' | 'keys';
 const TABS: Tab[] = ['status', 'displays', 'pit', 'radio', 'team', 'keys'];
 const TAB_KEY = 'stintview.setupTab';
 
 /**
  * Last tab, or the hotkey overview when opened via "Tastaturkürzel …" in the tray menu;
- * without a team the Team tab (join or create).
+ * without a team the Team tab (connect to the planner).
  */
 function initialTab(configured: boolean): Tab {
   if (location.hash.endsWith('/keys')) return 'keys';
@@ -226,7 +144,7 @@ function initialTab(configured: boolean): Tab {
 
 function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): void }) {
   const [pitwall,savePitwall] = usePitwallColumns();
-  const { team, settings, status } = state;
+  const { settings, status } = state;
   const set = async (patch: Partial<AppState['settings']>) => onState(await api().updateSettings(patch));
   const serverDot = status.server === 'connected' || status.server === 'standby' ? 'ok' : status.server === 'error' ? 'bad' : 'warn';
   const [tab, setTabState] = useState<Tab>(() => initialTab(state.configured));
@@ -268,7 +186,7 @@ function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): 
         <h2>{t('set.status')}</h2>
         <ul className="status">
           {state.configured ? (
-            <li><Dot kind={serverDot} />{t('set.teamServer')}{status.server === 'error' ? `: ${status.serverText.replace(/^server error: /, '')}` : status.server === 'offline' ? t('set.noConnection') : t('set.connected')}</li>
+            <li><Dot kind={serverDot} />{t('set.plannerLink')}{status.server === 'error' ? t('set.refused') : status.server === 'offline' ? t('set.noConnection') : t('set.connected', { team: state.cloudTeam!.teamName })}</li>
           ) : (
             <li><Dot kind="idle" />{t('set.noTeam')}</li>
           )}
@@ -278,7 +196,6 @@ function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): 
           <li><Dot kind={status.inCar ? (status.server === 'standby' && !status.otherSession ? 'warn' : 'ok') : 'idle'} />{status.inCar ? (status.server === 'standby' && !status.otherSession ? t('set.standby') : status.server === 'connected' ? t('set.driving') : t('set.drivingLocal')) : t('set.notInCar')}</li>
           {status.waitingForIracing && <li><Dot kind="idle" />{t('set.waitingForIracing')}</li>}
           {settings.overlay && settings.profiles[status.profile].output === 'vr' && !status.waitingForIracing && <li><Dot kind={status.vr === 'connected' ? 'ok' : 'warn'} />{status.vr === 'connected' ? t('set.vrConnected') : t('set.vrWaiting')}</li>}
-          {settings.server && <li><Dot kind={status.relay === 'running' ? 'ok' : 'bad'} />{status.relay === 'running' ? t('set.relayRunning') : t('set.relayStopped')}</li>}
         </ul>
       </section>
       )}
@@ -361,38 +278,14 @@ function Dashboard({ state, onState }: { state: AppState; onState(s: AppState): 
         <RadioCard radio={state.radio} onChange={(messages) => set({ messages })} />
       )}
 
-      {tab === 'planner' && <PlannerCard state={state} onState={onState} />}
-
-      {tab === 'team' && <CloudCard active={state.cloudTeam} />}
-      {tab === 'team' && !state.configured && (
+      {tab === 'team' && (
         <>
-          <Onboarding onState={onState} serverPort={settings.serverPort} />
+          <PlannerCard state={state} />
+          <LapsCard state={state} onState={onState} onShare={(shareLaps) => set({ shareLaps })} />
           <section className="card">
             <Toggle checked={settings.autostart} disabled={!state.autostartAvailable} onChange={(v) => set({ autostart: v })} label={t('set.autostart')} hint={t('set.autostartHint')} />
           </section>
         </>
-      )}
-      {tab === 'team' && state.configured && !state.cloudTeam && (
-      <section className="card">
-        <h2>{t('set.team')}</h2>
-        <dl className="team">
-          <dt>{t('set.team')}</dt><dd>{team?.teamName}</dd>
-          <dt>{t('set.you')}</dt><dd>{team?.memberName}</dd>
-          <dt>{t('set.server')}</dt><dd className="mono">{team?.serverUrl}</dd>
-          <dt>{t('set.inviteCode')}</dt><dd className="mono">{team?.inviteCode}</dd>
-          <dt>{t('set.connection')}</dt>
-          <dd className={team?.security === 'plain' ? 'warn-text' : undefined}>
-            {t(team?.security === 'encrypted' ? 'set.connEncrypted' : team?.security === 'local' ? 'set.connLocal' : 'set.connPlain')}
-            {team?.fingerprint && <div className="mono cert" title={team.fingerprint}>{t('set.certificate')} {shortPrint(team.fingerprint)}</div>}
-          </dd>
-          {state.hostFingerprint && (
-            <><dt>{t('set.hostCertificate')}</dt><dd className="mono cert" title={state.hostFingerprint}>{shortPrint(state.hostFingerprint)}</dd></>
-          )}
-        </dl>
-        <Toggle checked={settings.autostart} disabled={!state.autostartAvailable} onChange={(v) => set({ autostart: v })} label={t('set.autostart')} hint={t('set.autostartHint')} />
-        <Toggle checked={settings.server} onChange={(v) => set({ server: v })} label={t('set.serverHere', { port: settings.serverPort })} hint={t('set.serverHereHint')} />
-        <button className="btn ghost" onClick={async () => onState(await api().leave())}>{t('set.leave')}</button>
-      </section>
       )}
 
       {tab === 'keys' && <HotkeyCard groups={state.hotkeys} />}
@@ -595,57 +488,33 @@ function PitStopCard({ pit, onChange, imp, onImport }: {
   );
 }
 
-/**
- * "Planer": open the stint planner (a page on the team server) and the lap times it plans
- * with – recorded while driving, older ones read from the .ibt archive.
- */
-function PlannerCard({ state, onState }: { state: AppState; onState(s: AppState): void }) {
-  const [error, setError] = useState<string | null>(null);
-  const [opening, setOpening] = useState(false);
+/** Lap times for the stint planner: counted here, averages to the planner only if switched on. */
+function LapsCard({ state, onState, onShare }: { state: AppState; onState(s: AppState): void; onShare(on: boolean): void }) {
   const imp = state.lapImport, counts = state.lapCounts;
-  const open = async () => {
-    setOpening(true);
-    setError((await api().openPlanner!()).error);
-    setOpening(false);
-  };
   return (
-    <>
-      <section className="card">
-        <h2>{t('set.planner')}</h2>
-        <p className="hint">{t('set.plannerHint')}</p>
-        {state.configured ? (
-          <button className="btn" disabled={opening} onClick={open}>{t('set.plannerOpen')}</button>
-        ) : <p className="hint">{t('set.plannerNoTeam')}</p>}
-        {error && <p className="error" role="alert" style={{ marginTop: 12 }}>{error}</p>}
-      </section>
-      <section className="card">
-        <h2>{t('set.lapsTitle')}</h2>
-        <p className="hint">{t('set.lapsHint')}</p>
-        <p className="laps-count">
-          {!counts ? t('set.lapsUnknown')
-            : counts.unsent ? t('set.lapsCount', { total: counts.total, unsent: counts.unsent })
-              : t('set.lapsAllSent', { total: counts.total })}
-        </p>
-        <div className="pit-import">
-          <p className="hint">{t('set.lapImportHint')}</p>
-          <div className="edit-row">
-            <button className="btn ghost" disabled={imp.running} onClick={async () => onState(await api().lapImport!(false))}>
-              {imp.running ? t('set.reading') : t('set.lapImport')}
-            </button>
-            <button className="linkish" disabled={imp.running} onClick={async () => onState(await api().lapImport!(true))}>{t('set.otherFolder')}</button>
-          </div>
-          {(imp.running || imp.finished) && (
-            <small className={imp.error ? 'bad' : ''}>
-              {imp.error ? imp.error
-                : imp.running ? t('set.lapImportProgress', { done: imp.done, total: imp.total || '…', laps: imp.laps, tracks: imp.tracks })
-                  : imp.total === 0 ? t('set.importNothing')
-                    : t('set.lapImportDone', { total: imp.total, laps: imp.laps, tracks: imp.tracks })}
-              {imp.folder && <><br />{imp.folder}</>}
-            </small>
-          )}
+    <section className="card">
+      <h2>{t('set.lapsTitle')}</h2>
+      <Toggle checked={state.settings.shareLaps} onChange={onShare} label={t('set.shareLaps')} hint={t('set.shareLapsHint')} />
+      <p className="laps-count">{counts?.total ? t('set.lapsCount', { total: counts.total }) : t('set.lapsUnknown')}</p>
+      <div className="pit-import">
+        <p className="hint">{t('set.lapImportHint')}</p>
+        <div className="edit-row">
+          <button className="btn ghost" disabled={imp.running} onClick={async () => onState(await api().lapImport!(false))}>
+            {imp.running ? t('set.reading') : t('set.lapImport')}
+          </button>
+          <button className="linkish" disabled={imp.running} onClick={async () => onState(await api().lapImport!(true))}>{t('set.otherFolder')}</button>
         </div>
-      </section>
-    </>
+        {(imp.running || imp.finished) && (
+          <small className={imp.error ? 'bad' : ''}>
+            {imp.error ? imp.error
+              : imp.running ? t('set.lapImportProgress', { done: imp.done, total: imp.total || '…', laps: imp.laps, tracks: imp.tracks })
+                : imp.total === 0 ? t('set.importNothing')
+                  : t('set.lapImportDone', { total: imp.total, laps: imp.laps, tracks: imp.tracks })}
+            {imp.folder && <><br />{imp.folder}</>}
+          </small>
+        )}
+      </div>
+    </section>
   );
 }
 

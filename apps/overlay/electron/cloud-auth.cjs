@@ -1,25 +1,27 @@
 const fs = require('node:fs');
+const { plannerOrigin } = require('./planner-origin.cjs');
 const local = 'http://localhost:8797';
 
 function cloudAuth({ safeStorage, file, open, request = fetch, origin = local }) {
   if (origin !== local) {
-    const url = new URL(origin);
-    if (url.protocol !== 'https:' || url.origin !== origin) throw Error('invalid-cloud-origin');
+    if (plannerOrigin(origin) !== origin) throw Error('invalid-cloud-origin');
     file += '.' + require('node:crypto').createHash('sha256').update(origin).digest('hex');
   }
   function token() {
     secure();
-    return safeStorage.decryptString(fs.readFileSync(file));
+    try { return safeStorage.decryptString(fs.readFileSync(file)); }
+    // Another Windows account or a restored folder: as good as no key, pair again.
+    catch { throw Object.assign(Error('key-unreadable'), { status: 401 }); }
   }
   async function teams() {
     const response = await post('teams', {}, { Authorization: 'Bearer ' + token() });
-    if (!response.ok) throw Error('teams-failed');
+    if (!response.ok) throw Object.assign(Error('teams-failed'), { status: response.status });
     return response.json();
   }
   /** The team of the start this PC's driver is entered for, from an hour before it until its end ({} if none). */
   async function live() {
     const response = await post('live', {}, { Authorization: 'Bearer ' + token() });
-    if (!response.ok) throw Error('live-failed');
+    if (!response.ok) throw Object.assign(Error('live-failed'), { status: response.status });
     return response.json();
   }
   let pending;
@@ -68,12 +70,21 @@ function cloudAuth({ safeStorage, file, open, request = fetch, origin = local })
   async function unlinkCurrent() {
     pending = undefined;
     if (!readRendererState().paired) return;
-    secure();
-    const result = await revoke(safeStorage.decryptString(fs.readFileSync(file)));
-    if (!result.ok) throw Error('unlink-failed');
-    fs.unlinkSync(file);
+    let key;
+    try { key = token(); }
+    catch (error) {
+      if (error.status !== 401) throw error;
+      return forget();
+    }
+    const result = await revoke(key);
+    if (!result.ok && result.status !== 401) throw Error('unlink-failed');
+    forget();
   }
-  return { teams, live, token, beginPair, finishPair, unlink, readRendererState };
+  /** The planner no longer knows this device. */
+  function forget() {
+    fs.rmSync(file, { force: true });
+  }
+  return { teams, live, token, beginPair, finishPair, unlink, forget, readRendererState };
 }
 
 module.exports = { cloudAuth };

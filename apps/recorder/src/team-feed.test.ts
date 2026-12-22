@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { WebSocketServer, type WebSocket } from 'ws';
-import { pack, unpack, type ServerMessage, type SessionInfo, type Status } from '@stintview/protocol';
+import { describe, expect, it } from 'vitest';
+import type { ServerMessage, SessionInfo, Status } from '@stintview/protocol';
 import { TeamFeed, forDisplay, type FeedState } from './team-feed.ts';
 import { parseSessionYaml } from './session.ts';
 
@@ -31,36 +30,15 @@ describe('forDisplay', () => {
 });
 
 describe('TeamFeed', () => {
-  let wss: WebSocketServer | null = null;
-  let feed: TeamFeed | null = null;
-  afterEach(() => {
-    feed?.stop();
-    wss?.close();
-  });
-
-  it('connects as display, reports the connection and keeps the latest state for later pages', async () => {
-    wss = new WebSocketServer({ port: 0 });
-    const port = (wss.address() as { port: number }).port;
-    const hello = new Promise<{ role: string }>((resolve) => wss!.on('connection', (ws: WebSocket) => {
-      ws.on('message', (d: Buffer) => {
-        resolve(unpack<{ t: string; role: string }>(d));
-        ws.send(pack({ t: 'welcome', v: 3, teamName: 'Outcast Endurance', memberName: 'X' } as unknown as ServerMessage));
-        ws.send(pack({ t: 'snapshot', active: { t: 'active', driverName: 'D', memberName: 'D', since: 1 }, telemetry: [session], messages: [] }));
-        ws.send(pack(status));
-        ws.send(pack(inputs));
-      });
-    }));
+  it('passes the team on and keeps the latest state for pages opening later', () => {
     const states: FeedState[] = [];
     const got: string[] = [];
-    let done!: () => void;
-    const all = new Promise<void>((r) => { done = r; });
-    feed = new TeamFeed(async () => ({ base: new URL(`http://localhost:${port}`), security: 'local' }), 'token', {
-      onState: (s) => states.push(s),
-      onMessage: (m) => { got.push(m.t); if (m.t === 'inputs') done(); },
-    });
-    feed.start();
-    expect((await hello).role).toBe('overlay');
-    await all;
+    const feed = new TeamFeed({ onState: (s) => states.push(s), onMessage: (m) => got.push(m.t) });
+    feed.setState({ conn: 'connected', teamName: 'Outcast Endurance' });
+    feed.onMessage({ t: 'snapshot', active: { t: 'active', driverName: 'D', memberName: 'D', since: 1 }, telemetry: [session], messages: [] });
+    feed.onMessage(status);
+    feed.onMessage(inputs);
+    feed.onMessage({ t: 'standby', reason: 'other-driver' });
     expect(states.at(-1)).toMatchObject({ conn: 'connected', teamName: 'Outcast Endurance' });
     expect(got).toEqual(['snapshot', 'status', 'inputs']);
     const later = feed.snapshot();

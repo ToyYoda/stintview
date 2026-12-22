@@ -10,7 +10,6 @@
   "main": "electron/app.cjs",
   "scripts": {
     "demo:pitwall": "vite build && node scripts/bundle.mjs && electron scripts/demo-pitwall.cjs",
-    "web": "vite",
     "bundle": "node scripts/bundle.mjs",
     "build": "vite build && node scripts/bundle.mjs",
     "dev": "node scripts/bundle.mjs && node electron/dev.mjs",

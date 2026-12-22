@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  PROTOCOL_VERSION, pack, unpack,
   type ActiveDriver, type ClientMessage, type Fuel, type InputSample, type Inputs, type ServerMessage,
   type Hazard, type MessageColor, type Snapshot, type Pitplan, type SessionInfo, type Standings, type Status, type TeamMessage, type Telemetry, type Tyres, type Weather,
 } from '@stintview/protocol';
@@ -12,8 +11,6 @@ export type ReceivedMessage = TeamMessage & { rx?: number };
 export interface RadioMessage { id: string; text: string; color: MessageColor; key: string | null }
 /** Messages to send and whether this PC's user is driving (then the Radio panel hides). */
 export interface RadioState { driving: boolean; messages: RadioMessage[] }
-
-export interface LocalConfig { serverUrl: string; token: string; teamName: string; memberName: string }
 
 /** Desktop app state, see electron/app.cjs appState(). */
 export interface HotkeyGroup {
@@ -67,22 +64,39 @@ export interface PanelSetting {
 /** Sent to the overlay pages: size factor and options per panel. */
 export type PanelConfig = Record<string, { scale: number; options: PanelOptions | null }>;
 
+/** Connection to the planner, see electron/planner.cjs. */
+export interface PlannerState {
+  /** Its address, null = not entered yet. */
+  origin: string | null;
+  /** This PC has been approved in the planner. */
+  paired: boolean;
+  /** Waiting for that approval in the browser. */
+  waiting: boolean;
+  /** Teams of the app's user; null = not loaded yet. */
+  teams: { teamId: string; teamName: string }[] | null;
+  /** Team of the start running now: the app stays with it until its end. */
+  startTeamId: string | null;
+  error: 'address' | 'unreachable' | 'storage' | 'expired' | 'revoked' | 'left' | null;
+}
+
 export interface AppState {
   version: string;
   /** Started from the sources, not installed: shown as "Testinstanz" instead of the version. */
   testInstance?: boolean;
   configured: boolean;
-  cloudTeam?: { teamId: string; teamName: string; origin: string } | null;
-  /** security: connection to the team server (since 0.26); fingerprint of its remembered certificate. */
-  team: { teamName: string; memberName: string; serverUrl: string; inviteCode: string; security: 'local' | 'encrypted' | 'plain'; fingerprint: string | null } | null;
-  /** Team server on this PC: fingerprint of its certificate (null = off or not started yet). */
-  hostFingerprint: string | null;
+  /** The planner team this app is in (null = none). */
+  cloudTeam: { teamId: string; teamName: string; origin: string } | null;
+  planner: PlannerState;
+  /** Was in a team on the app's own server (up to 0.27) and isn't in a planner team yet. */
+  hadOwnServerTeam: boolean;
   settings: {
     /** Panels shown at all. */
     overlay: boolean;
     /** Start the displays only while the iRacing simulator runs. */
     onlyWithIracing: boolean;
-    autostart: boolean; server: boolean; serverPort: number;
+    autostart: boolean;
+    /** Averages of this PC's lap times go to the planner. */
+    shareLaps: boolean;
     /** UI language. */
     language: 'de' | 'en';
     /** Panel set-ups while driving and while watching (since 0.23). */
@@ -99,9 +113,7 @@ export interface AppState {
     line: string;
     iracing: boolean;
     server: 'offline' | 'connected' | 'standby' | 'error';
-    serverText: string;
     inCar: boolean;
-    relay: 'off' | 'running' | 'error';
     /** Displays switched on, but held back until iRacing runs. */
     waitingForIracing: boolean;
     /** The team streams another iRacing session than this PC's: the displays show this PC's own. */
@@ -127,8 +139,8 @@ export interface AppState {
     running: boolean; finished: boolean; done: number; total: number; laps: number; tracks: number;
     folder: string | null; error: string | null;
   };
-  /** Lap times on this PC and how many aren't on the team server yet; null until the recorder reported. */
-  lapCounts: { total: number; unsent: number } | null;
+  /** Lap times kept on this PC; null until the recorder reported. */
+  lapCounts: { total: number } | null;
   hotkeys: HotkeyGroup[];
   radio: RadioState;
   update: {
@@ -143,7 +155,6 @@ export interface AppState {
 declare global {
   interface Window {
     stintview?: {
-      getConfig(): Promise<LocalConfig | null>;
       onEditMode(cb: (edit: boolean, hotkey: string | null) => void): void;
       /** Main monitor inside the overlay window (CSS px); the window spans all monitors. */
       onOverlayArea?(cb: (main: { x: number; y: number; width: number; height: number }) => void): void;
@@ -162,45 +173,40 @@ declare global {
       setPanelSize?(id: string, size: number): Promise<void>;
       onLanguage?(cb: (lang: 'de' | 'en') => void): void;
       /**
-       * Display data from the app (since 0.25 one team connection there): only the telemetry types
+       * Display data from the app (one team connection there): only the telemetry types
        * listed (null = all); resolves with everything so far – the team's (null = no team) and this PC's.
        */
       subscribeFeed?(types: readonly Telemetry['t'][] | null): Promise<{
         team: { state: FeedConnMessage; snapshot: Snapshot } | null; local: ClientMessage[]; prefer: boolean;
       }>;
-      /** The team relay's messages (welcome/error come as connection state). */
+      /** The team's messages and the connection state. */
       onFeed?(cb: (m: ServerMessage | FeedConnMessage) => void): void;
-      /** This PC's own recorder (no team server needed): live messages. */
+      /** This PC's own recorder (no team needed): live messages. */
       onLocal?(cb: (m: ClientMessage) => void): void;
       /** true while the team streams another iRacing session: show this PC's own data. */
       onLocalPrefer?(cb: (on: boolean) => void): void;
-      /** Team messages through this PC's recorder connection (desktop app, since 0.20). */
-      onTeamMessage?(cb: (m: TeamMessage) => void): void;
       setHazard?(carIdx: number | null): void;
       camera(action: 'incident' | 'back', targetCarIdx?: number): Promise<void>;
       getCameraInfo(): Promise<{ state: unknown; hotkeys: { incident: string | null; back: string | null } }>;
       onCamera(cb: (m: { t: 'camera-state' | 'camera-result' } & Record<string, unknown>) => void): void;
       getState(): Promise<AppState>;
       onState(cb: (state: AppState) => void): void;
-      cloudState(): Promise<{ paired: boolean }>;
-      beginPair(): Promise<{ deviceCode: string }>;
-      finishPair(code: string): Promise<boolean>;
-      unlink(): Promise<void>;
-      cloudTeams(): Promise<{ teamId: string; teamName: string }[]>;
-      selectCloud(id: string | null): Promise<void>;
-      join(data: { serverUrl: string; inviteCode: string; memberName: string }): Promise<AppState>;
-      create(data: { serverUrl: string; teamName: string; memberName: string; hostHere: boolean }): Promise<AppState>;
+      /** Planner: each change arrives with the next app state. */
+      plannerConnect(address: string): Promise<void>;
+      plannerCancel(): Promise<void>;
+      plannerDisconnect(): Promise<void>;
+      plannerSync(): Promise<void>;
+      plannerSelect(teamId: string): Promise<void>;
       updateSettings(patch: Partial<AppState['settings']>): Promise<AppState>;
       /** Waits for the next key/button pressed anywhere and saves it as VR recenter key. */
       recenterLearn?(): Promise<AppState>;
       recenterCancel?(): Promise<void>;
-      leave(): Promise<AppState>;
       checkUpdate(): Promise<AppState>;
       installUpdate(): Promise<void>;
       pitImport(choose: boolean): Promise<AppState>;
       lapImport?(choose: boolean): Promise<AppState>;
       openPitWall(): Promise<void>;
-      openPlanner?(): Promise<{ error: string | null }>;
+      openPlanner(): Promise<void>;
       sendMessage?(what: string | { text: string; color: MessageColor }): Promise<boolean>;
       getRadio?(): Promise<RadioState>;
       onRadio?(cb: (state: RadioState) => void): void;
@@ -210,12 +216,6 @@ declare global {
       videoSource?(want: VideoWindow): Promise<{ id: string; name: string } | null>;
     };
   }
-}
-
-export async function loadLocalConfig(): Promise<LocalConfig | null> {
-  if (window.stintview) return window.stintview.getConfig();
-  const res = await fetch('/local-config');
-  return res.ok ? res.json() : null;
 }
 
 /** Brake at least this much counts as braking (below: a foot resting on the pedal or a light dab). */
@@ -342,16 +342,16 @@ export class InputBuffer {
 export type ConnState = 'no-config' | 'connecting' | 'connected' | 'error';
 
 /** The app's team connection state (see apps/recorder/src/team-feed.ts). */
-export interface FeedConnMessage { t: 'feed-conn'; conn: ConnState; error: string | null; teamName: string }
+export interface FeedConnMessage { t: 'feed-conn'; conn: ConnState; error: string | null; teamName: string; reset?: true }
 
 export interface FeedState {
-  /** Connection to the team server (also while showing this PC's own data). */
+  /** Connection to the planner (also while showing this PC's own data). */
   conn: ConnState;
   error: string | null;
   teamName: string;
   /**
    * Showing this PC's own sessions, straight from its recorder: without a team, while the
-   * team server can't be reached, or while the team is in another session (desktop app only).
+   * planner can't be reached, or while the team is in another session (desktop app only).
    */
   local: boolean;
   /** Showing our own data because the team streams another iRacing session. */
@@ -420,15 +420,15 @@ function applyLocal(s: FeedState, m: ClientMessage): FeedState {
       const base = fresh ? { ...s, status: null, fuel: null, tyres: null, weather: null, hazard: null, standings: null, pitplan: null } : s;
       return applyTelemetry(base, m);
     }
-    case 'hello': case 'send-message': return s;
+    case 'send-message': return s;
     default: return applyTelemetry(s, m);
   }
 }
 
 /**
- * Connects to the team relay and exposes the latest telemetry. In the desktop app this PC's own
+ * The team's latest telemetry. In the desktop app this PC's own
  * recorder data comes along too; it is shown while this PC drives (always our own car, also when a
- * teammate streams to the team from the same session), while the team server isn't connected or
+ * teammate streams to the team from the same session), while the planner isn't connected or
  * the team streams another iRacing session than this PC.
  */
 /** This PC's standings count while nobody in the team drives – as long as they keep coming (iRacing open). */
@@ -449,12 +449,11 @@ function addMessage(s: FeedState, m: TeamMessage): FeedState {
   return { ...s, messages: [...s.messages.filter((x) => x.id !== m.id), { ...m, rx: Date.now() }].slice(-10) };
 }
 
-/** A team relay message (or the app's connection state) into the state; inputs go elsewhere. */
+/** A message of the team (or the app's connection state) into the state; inputs go elsewhere. */
 function applyTeam(s: FeedState, m: ServerMessage | FeedConnMessage): FeedState {
   switch (m.t) {
-    case 'feed-conn': return { ...s, conn: m.conn, error: m.error, teamName: m.teamName };
-    case 'welcome': return { ...s, conn: 'connected', error: null, teamName: m.teamName };
-    case 'error': return { ...s, conn: 'error', error: m.message };
+    // `reset`: another team from now on, nothing of the old one stays on display.
+    case 'feed-conn': return { ...(m.reset ? initial : s), conn: m.conn, error: m.error, teamName: m.teamName };
     case 'active': return { ...s, active: m };
     case 'snapshot': {
       // Reconnected: keep the arrival time of a message already shown (else it would vanish early).
@@ -469,7 +468,7 @@ function applyTeam(s: FeedState, m: ServerMessage | FeedConnMessage): FeedState 
 
 /**
  * `types`: the telemetry types the page shows (null = all). In the desktop app the data comes
- * through the app, which sends only those; in a browser the page connects to the relay itself.
+ * through the app, which sends only those; a browser has none.
  */
 export function useTeamFeed(types: readonly Telemetry['t'][] | null = null): { state: FeedState; inputs: InputBuffer } {
   const [team, setTeam] = useState<FeedState>(initial);
@@ -496,7 +495,7 @@ export function useTeamFeed(types: readonly Telemetry['t'][] | null = null): { s
 
   useEffect(() => {
     const api = window.stintview;
-    if (!api?.onLocal || !api.subscribeFeed || !api.onFeed) return;
+    if (!api?.onLocal || !api.subscribeFeed || !api.onFeed) return setTeam((s) => ({ ...s, conn: 'no-config' })); // a browser (development)
     api.onLocal((m) => {
       if (m.t === 'inputs') {
         if (showLocal.current) inputs.push(m);
@@ -506,7 +505,6 @@ export function useTeamFeed(types: readonly Telemetry['t'][] | null = null): { s
       setOwn((s) => applyLocal(s, m));
     });
     api.onLocalPrefer?.(setOtherSession);
-    api.onTeamMessage?.((m) => setTeam((s) => addMessage(s, m)));
     api.onFeed(onTeam);
     api.subscribeFeed(types).then(({ team, local, prefer }) => {
       setTeam((s) => (team ? applyTeam(applyTeam(s, team.state), team.snapshot) : { ...s, conn: 'no-config' }));
@@ -514,46 +512,6 @@ export function useTeamFeed(types: readonly Telemetry['t'][] | null = null): { s
       setOtherSession(prefer);
     }).catch(() => {});
   }, [inputs]); // once per page
-
-  // Browser (OpenKneeboard, development): the page's own connection to the relay.
-  useEffect(() => {
-    if (window.stintview?.subscribeFeed) return;
-    let ws: WebSocket | null = null;
-    let stopped = false;
-    let retry = 1000;
-    let timer: ReturnType<typeof setTimeout>;
-
-    const connect = async () => {
-      const config = await loadLocalConfig().catch(() => null);
-      if (!config) {
-        setTeam((s) => ({ ...s, conn: 'no-config' }));
-        return;
-      }
-      const url = new URL(config.serverUrl);
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.pathname = '/ws';
-      ws = new WebSocket(url);
-      ws.binaryType = 'arraybuffer';
-      ws.onopen = () => ws!.send(pack({ t: 'hello', v: PROTOCOL_VERSION, token: config.token, role: 'overlay', features: ['messages'] }));
-      ws.onmessage = (ev) => {
-        const m = unpack<ServerMessage>(ev.data as ArrayBuffer);
-        if (m.t === 'welcome') retry = 1000;
-        onTeam(m);
-      };
-      ws.onclose = () => {
-        if (stopped) return;
-        setTeam((s) => (s.conn === 'error' ? s : { ...s, conn: 'connecting' }));
-        timer = setTimeout(connect, retry);
-        retry = Math.min(retry * 2, 30_000);
-      };
-    };
-    connect();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      ws?.close();
-    };
-  }, [onTeam]);
 
   // Own data with the team connection's state (for the header) and the team messages.
   // Nobody in the team drives (e.g. after qualifying): the standings from this PC's own iRacing,

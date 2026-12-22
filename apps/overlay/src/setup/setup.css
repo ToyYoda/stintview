@@ -89,10 +89,6 @@ body.setup-body #root { height: auto; }
 .setup .sdot.warn { background: #ffb000; }
 .setup .sdot.bad { background: var(--o-red-hi); }
 
-.setup .team { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 14px; }
-.setup .team dt { color: var(--o-muted); }
-.setup .team dd { margin: 0; user-select: all; }
-.setup .team .cert { font-size: 11px; opacity: 0.75; }
 
 .setup .toggle { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; cursor: pointer; position: relative; }
 .setup .toggle.disabled { opacity: 0.5; cursor: default; }
@@ -128,6 +124,9 @@ body.setup-body #root { height: auto; }
 .setup .pit-form label { display: grid; grid-template-columns: 170px 110px auto; align-items: center; gap: 8px; font-size: 13px; }
 .setup .pit-form input, .setup .pit-form select { width: 110px; padding: 5px 8px; background: #111; color: inherit; border: 1px solid var(--o-line); border-radius: 4px; font: inherit; }
 .setup .pit-form select { width: auto; }
+.setup .team-choice { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.setup .planner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.setup .planner-actions .btn { margin: 0; }
 .setup .laps-count { margin: 0; font-weight: 600; }
 .setup .pit-import { margin-top: 14px; border-top: 1px solid var(--o-line); padding-top: 10px; }
 .setup .pit-import small { display: block; margin-top: 6px; color: var(--o-muted); word-break: break-all; }

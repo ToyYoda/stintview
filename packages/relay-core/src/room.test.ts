@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ServerMessage, Status, Telemetry } from '@stintview/protocol';
-import { ACTIVE_STALE_MS, Room, SESSION_STALE_MS, type Peer } from './room.ts';
+import { ACTIVE_STALE_MS, Room, SESSION_STALE_MS, type Peer } from './index.ts';
 
 const RACE = '100/5000';
 const PRACTICE = '101/6000';

@@ -64,10 +64,12 @@ describe('video panel', () => {
 });
 
 describe('planner service address', () => {
-  const { plannerOrigin } = createRequire(import.meta.url)('./config.cjs');
+  const { plannerOrigin } = createRequire(import.meta.url)('./planner-origin.cjs');
   it('accepts https only and reduces it to the origin', () => {
     expect(plannerOrigin('https://planner.example.org/')).toBe('https://planner.example.org');
-    for (const bad of [undefined, '', 'planner.example.org', 'http://planner.example.org', 'https://a:b@planner.example.org', 5])
-      expect(plannerOrigin(bad)).toBeUndefined();
+    expect(plannerOrigin(' planner.example.org/#/races ')).toBe('https://planner.example.org');
+    for (const bad of [undefined, null, '', 'http://planner.example.org', 'http://localhost.example.org', 'https://a:b@planner.example.org', 'ftp://x', 'a b', 5])
+      expect(plannerOrigin(bad)).toBeNull();
+    expect(plannerOrigin('http://localhost:8797/')).toBe('http://localhost:8797'); // planner on this PC, for tests
   });
 });

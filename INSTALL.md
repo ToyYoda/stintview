@@ -12,8 +12,10 @@ Time needed: about 3 minutes, once.
 
 ## What you get from your team manager
 
-1. The **server address**, e.g. `example.dyndns.org:8787`
-2. An **invite code**, e.g. `ABCD-EFGH`
+1. The **planner address**, e.g. `https://planner.example.org`
+2. An **invitation link** for your team in the planner
+
+The planner is the website where your team plans races, drivers and stints. It also tells StintView which teams you belong to. You need a **Discord account** to sign in.
 
 ---
 
@@ -25,22 +27,23 @@ Time needed: about 3 minutes, once.
 
 The installation needs no administrator rights and starts StintView afterwards.
 
-## Step 2: Join the team
+## Step 2: Connect to the planner
 
 StintView speaks **English and German**: it follows your Windows language, and you can switch any time with **DE / EN** at the top right of the StintView window.
 
-In the StintView window, under **Join team**, fill in:
+1. Open the **invitation link** in your browser, sign in with Discord and confirm that you join the team.
+2. In the StintView window, **Team** tab, enter the **Planner address** and click **Connect to the planner**.
+3. Your browser opens. Approve this PC there within two minutes.
 
-- **Server address** and **Invite code** from your team manager
-- **Your name** – this is how your team sees you
+StintView then shows your teams. Under *Status*, **Planner: connected** appears.
 
-Then click **Join team**. Under *Status*, **Team server: connected** appears.
+**Several teams:** if you are in more than one team, choose under **Your teams** which one StintView shows and sends data for. If you are entered for a start in the planner, StintView switches to that team by itself an hour before and stays there until the start is over. New teams appear within about ten minutes, or right away with **Reload teams**.
 
-The connection to the team server is **encrypted**. When you join, StintView remembers the team server's certificate and from then on only talks to exactly that server. The **Team** tab shows *Connection: encrypted*. There is no cloud: your data only goes to your team manager's team server.
+**Your data:** the connection to the planner is encrypted. While you are in the car, your team sees your live data. StintView only sends your averages from practice if you allow it (see [Lap times for the stint plan](#lap-times-for-the-stint-plan)).
 
 **Done.** You never need to set anything up again.
 
-**Without a team:** the displays also work without a team – or while the team server can't be reached. They then show your **own sessions** on this PC only; the header says "sessions on this PC only". As soon as the team connection is up, they show the teammate in the car again. The same applies when you drive in **another iRacing session** than your team (e.g. practice while the team races): your displays then show your own session ("The team is in another session – showing yours"); your team doesn't see it. **While you drive yourself, your displays always show your own car** – even when a teammate is out in the same session at the same time and streams to the team (e.g. two drivers in the same open practice). The header then says "… is driving for the team – showing your own car". Without a team, joining is in the StintView window under the **Team** tab.
+**Without a team:** the displays also work without a team – or while the planner can't be reached. They then show your **own sessions** on this PC only; the header says "sessions on this PC only". As soon as the team connection is up, they show the teammate in the car again. The same applies when you drive in **another iRacing session** than your team (e.g. practice while the team races): your displays then show your own session ("The team is in another session – showing yours"); your team doesn't see it. **While you drive yourself, your displays always show your own car** – even when a teammate is out in the same session at the same time and streams to the team (e.g. two drivers in the same open practice). The header then says "… is driving for the team – showing your own car". You can connect any time later in the **Team** tab.
 
 ---
 
@@ -97,21 +100,15 @@ As a spotter you can send your driver short calls that appear large in their ove
 - **Sending during the race:** show the **Radio** panel (**Displays** tab) and click a button – or press the hotkey shown in small print on the button (**Ctrl+Shift+1** to **9** for the first nine; fallbacks in the **Shortcuts** tab). In VR only the hotkeys work.
 - **Receiving:** show the **Messages** panel – ideally everyone, above all the driver. A message appears there for 10 seconds, large in its colour with the sender, then disappears; otherwise the panel is empty (a placeholder shows while moving the displays).
 - While **you are driving yourself**, the Radio panel is hidden and the hotkeys are off – iRacing keeps all its keys.
-- Everyone in the team needs StintView 0.11 or newer for this (including the PC running the team server).
+- Messages go through the planner. Sender and receivers must be connected in the same team.
 
-### Stint planner: planning a race
+### Lap times for the stint plan
 
-> **Hidden for now:** the stint planner is being reworked, so its tab and menu entry are not shown in the app for the time being.
+You plan races, sign-ups and stints in the **planner** (right-click the icon → **Open planner**). It can use your pace and fuel use:
 
-For team races StintView plans the stints – from your real lap times and from when everyone is available. Every stint gets a **driver** and a **spotter**.
-
-- **Open it:** StintView window → **Planner** tab → **Open stint planner** (or right-click the icon → **Open stint planner**). The planner opens in your browser; you are signed in automatically.
-- **Lap times:** StintView remembers every lap you drive (practice on your own too) and sends it to the team server. Older laps come from your telemetry files (.ibt) with **Read lap times** (**Planner** tab). They give your **pace** (median of your laps within 3 % of your best, dry, no qualifying), your **fuel use** and how many laps a full tank lasts for you.
-- **Create a race** (usually the team manager): **New race** → name, track and car (you can choose combinations the team has lap times for), start, length, time lost per pit stop, optionally fuel per stint, and **invite** team members.
-- **Enter your time** (everyone invited): mark your time in the **Availability** grid (click or drag), and under **Participants** set how many **stints in a row** you want to drive at most – or **spotter only**. Times are shown in your own time zone.
-- **Plan** (whoever created the race, and the team manager): **Plan automatically**. A stint is one full tank; the fastest drivers go first, equally fast ones get an even share. Driver and spotter must be available for the whole stint including the pit stop before it. If the plan doesn't work, the top line says why (e.g. "2 × no driver") and the stints concerned are marked.
-- **Change it by hand:** driver, spotter and laps of every stint can be changed; StintView recalculates the times and shows conflicts (not available, too many stints in a row, not enough fuel …). **replan from here** keeps the stints before and plans the rest again – handy during the race too.
-- The team manager needs StintView 0.17 or newer on the PC running the team server.
+- StintView remembers every lap you drive, practice on your own too. Single laps stay on your PC.
+- **Send averages to the planner** (**Team** tab) is **off** at first. When on, StintView sends your pace, fuel per lap and number of laps per track and car, including earlier laps.
+- Older laps come from your telemetry files (.ibt) with **Read lap times** (**Team** tab).
 
 ### Overlay in VR (SteamVR headsets)
 
@@ -164,9 +161,7 @@ The Planner reminds you 30 minutes before the first duty in a block. Check in at
 
 **Earlier handover.** If the proposed duty starts before your availability, check the role, new start and required arrival time. **Accept once** covers only this duty. The team applies the change separately. **Decline** leaves your availability unchanged. The request expires after five minutes or when the duty starts, whichever comes first.
 
-**Endurance Planner · development preview.** The [offline demonstration](docs/PLANNER.md) uses sample data. For the private cloud pilot, open your team invitation, choose “Sign in with Discord”, then confirm “Join team”. Keep the invitation in your private team channel. Banning a member invalidates the current link. **Hand over team lead** passes the lead to another member. The existing local setup remains available.
-
-In the **local pilot**, open **Team → Cloud**, select **Pair device in browser**, approve your own PC and click **Complete pairing** within two minutes. Choose **Load cloud teams**, then **Activate cloud team** for the intended team. To disconnect, choose **Use local settings** before **Unlink device**. The public demo does not support pairing.
+**Endurance Planner · development preview.** The [offline demonstration](docs/PLANNER.md) uses sample data. For the private cloud pilot, open your team invitation, choose “Sign in with Discord”, then confirm “Join team”. Keep the invitation in your private team channel. Banning a member invalidates the current link. **Hand over team lead** passes the lead to another member.
 
 In the private Planner, select your team and race start. Under **My availability**, choose **Add window** for each separate interval. Check the end date for overnight shifts. Choose **Remove** to delete an interval. Changes only count for the planner after **Save registration**. Overlapping windows are merged. Saving with no windows marks you unavailable for that start. The consecutive active stint limit counts driving and spotting together.
 
@@ -198,12 +193,12 @@ Check right away: **"Check for updates"** in the menu or at the bottom of the St
 |---|---|
 | "Windows protected your PC" | **More info → Run anyway** (see step 1). |
 | Antivirus blocks the installation | Happens occasionally with unsigned programs. Only download from the official address above and allow it in your antivirus. |
-| "Server not reachable" when joining | Check the address (including `:8787`). Ask your team manager whether their server is running. |
-| "Unknown invite code" | Typo in the code – ask your team manager. |
-| Status: **No connection to the team server** | Server not reachable or not started. StintView reconnects automatically. |
-| Status: **encrypted connection required – update StintView** | The team server is newer than your StintView – quit and restart StintView (update), otherwise download the setup again. |
-| Status: **The team server shows a different certificate than when you joined** | Your team manager set up the team server again (e.g. a new PC without a backup) – then click **Leave team** in the **Team** tab and join again. If they didn't change anything, tell them: someone might be intercepting the connection. |
-| Status: **server speaks protocol v…** | Your version doesn't match the server – quit and restart StintView (update), otherwise download the setup again. |
+| **This isn't a valid address** | The planner address starts with `https://`. Best copy it from your team manager's message. |
+| **The planner doesn't answer** or status **No connection to the planner** | Check your internet connection and open the address in your browser. If it doesn't work there either, ask your team manager. StintView reconnects automatically. |
+| **The approval in the browser is missing or came too late** | Click **Connect to the planner** again and approve the PC within two minutes. You must already be in a team in the planner. |
+| **You aren't in a team in the planner yet** | Open the invitation link and join, then **Reload teams**. |
+| **The planner no longer knows this PC** | The PC was removed in the planner. Connect it again. |
+| My old team is gone | StintView no longer comes with its own team server. Server addresses with `:8787` and invite codes no longer work, your teams now come from the planner (step 2). |
 | Status: **In the car – standby** | Normal during a driver change: you are shown as soon as the previous driver has left the car. If it stays that way, you are in a different session than the team. |
 | Overlay invisible on the monitor | Set iRacing to borderless window. |
 | Ctrl+Shift+O doesn't move anything (with AMD, their metrics overlay opens instead) | The hotkey belongs to another program. The active StintView hotkey is shown in the window – or use the **Move displays** button. |
@@ -211,27 +206,22 @@ Check right away: **"Check for updates"** in the menu or at the bottom of the St
 | "iRacing didn't accept the camera switch" | iRacing probably runs **as administrator** – Windows then blocks the camera control. Start iRacing normally (shortcut → Properties → Compatibility → untick "Run as administrator") or run StintView as administrator too. |
 | The StintView icon is missing | Start StintView from the Start menu. |
 
-For other problems: choose **Open logs** in the menu and send `recorder.log` or `server.log` to your team manager.
+For other problems: choose **Open logs** in the menu and send `recorder.log` to your team manager.
 
-Uninstall: Windows Settings → Apps → **StintView**. Your team credentials are kept in `%APPDATA%\StintView`.
+Uninstall: Windows Settings → Apps → **StintView**. Your settings are kept in `%APPDATA%\StintView`.
 
 ---
 
 ## For the team manager
 
-The team manager runs the team server – right inside StintView:
+Teams are created in the **planner**, not in StintView:
 
-1. Install StintView (step 1).
-2. In the window choose **Create team (team manager)**, keep **Run the team server on this PC** ticked, enter team name and your name, click **Create team**.
-3. Windows asks whether StintView may **accept connections** – **allow** it.
-4. Under *Team* you now see the **invite code** and the server. Send the invite code and your **public address** with port, e.g. `example.dyndns.org:8787`, to your team members.
+1. Sign in to the planner with Discord and **create a team**. You are its team manager.
+2. Send the team's **invitation link** and the **planner address** to your team members, in your private team channel only.
+3. Install and connect StintView (steps 1 and 2) like everyone else.
 
-So your team can reach you from the internet:
+Your PC does **not** have to run during the race when you aren't driving. StintView needs no port forwarding and no firewall exception. The planner runs on a server of its own; [HEIMSERVER.md](https://github.com/ToyYoda/stintview/blob/main/docs/HEIMSERVER.md) (German) explains how to set one up.
 
-- **Router port forwarding:** forward TCP **8787** to your PC.
-- Ideally set up a **DynDNS name**, so the address stays the same when your IP changes.
-- Your PC with StintView must be running for the whole race – even while someone else is driving.
-
-Team data is stored in the folder `%APPDATA%\StintView\server`: `teams.json` (team and access), `planner.json` (lap times and races of the stint planner), and `tls-key.pem` and `tls-cert.pem` – the certificate the server encrypts connections with. **Back up the whole folder** and take it along when you move to a new PC: without `teams.json` everyone has to join again, and without the two certificate files your team's apps report "different certificate" and have to join again as well. In the **Team** tab, *This server's certificate* shows the start of its fingerprint – your team members see the same value under *Connection* when everything is right. The stint planner uses the same port forwarding (TCP 8787); there is nothing else to set up.
+**Moving from the old team server:** old teams and invite codes are not carried over. Every team member signs in to the planner once, joins the team and connects StintView. Older versions can't reach the team server on your PC any more once you have updated, so everyone should move before the next race. You can then delete the port forwarding for 8787 in your router. The old folder `%APPDATA%\StintView\server` is left alone and no longer needed.
 
 **Publishing a new version** (in the project folder): `git tag v0.2.1` and `git push origin v0.2.1`. GitHub then builds `StintView-Setup.exe` and publishes it; all installed copies of StintView update themselves.

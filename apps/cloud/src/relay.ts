@@ -3,7 +3,8 @@ import { isTelemetry, unpack, type CloudFrame, type ServerMessage, type Telemetr
 import type { Actor } from './auth';
 import { account, tier, usage, type ExternalUsage, type Meter } from './budget';
 
-type Link = { id: number; sourceId: string; actor: Actor };
+/** `name`: what the team calls this person (profile), shown with their team messages. */
+type Link = { id: number; sourceId: string; actor: Actor; name?: string };
 export type Checkpoint = {
   meter?: Meter;
   room: ReturnType<Room['checkpoint']>;
@@ -53,7 +54,7 @@ export class Relay {
   }
 
   attach(link: Link, send: (msg: ServerMessage) => void) {
-    const peer = { id: link.id, memberName: link.actor.memberId, messages: true, send };
+    const peer = { id: link.id, memberName: link.name || link.actor.memberId, messages: true, send };
     this.peers.set(link.sourceId, peer);
     this.room.addOverlay(peer);
   }
@@ -84,7 +85,8 @@ export class Relay {
   claim(actor: Actor, sourceId: string, sessionId: string, nowMs: number, driverName = actor.memberId) {
     if (actor.teamId !== this.teamId || !sessionId) throw Error('invalid claim');
     this.expire(nowMs);
-    const peer = this.peers.get(sourceId) ?? {
+    const known = this.peers.get(sourceId);
+    const peer = known ?? {
       id: this.source?.sourceId === sourceId ? this.source.id : this.epoch + 1, memberName:actor.memberId, send() {},
     };
     const { activeId, raceSession } = this.room.checkpoint();
@@ -97,7 +99,7 @@ export class Relay {
     if (this.source && this.source.sourceId !== sourceId && this.source.id === peer.id) return 'standby';
     if (!this.room.driving(peer,true,driverName,sessionId)) return 'standby';
     if (this.source?.sourceId !== sourceId) {
-      this.source = { actor, sourceId, id:peer.id };
+      this.source = { actor, sourceId, id:peer.id, name:known?.memberName };
       this.epoch++;
       this.seq = -1;
     }
@@ -119,7 +121,7 @@ export class Relay {
       return msg;
     });
     this.historyChanged = batch.some(m => m.t === 'session' || m.t === 'fuel' || m.t === 'tyres');
-    const peer = { id:source.id, memberName:source.actor.memberId, send() {} };
+    const peer = { id:source.id, memberName:source.name || source.actor.memberId, send() {} };
     this.raceChanged=false;
     for (const msg of batch) {
       this.room.telemetry(peer,msg);
