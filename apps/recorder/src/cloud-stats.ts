@@ -12,9 +12,9 @@ export function aggregates(laps:LapRecord[],since?:number) {
   }
   return [...groups.values()].map(group=>{
     const recent = [...group.values()].sort((a,b)=>b.at-a.at).slice(0,100);
-    const {track,car,at,src} = recent[0]!;
+    const {track,car,at,src,trackName} = recent[0]!;
     const stats = lapStats(recent,track,car);
-    return {track,car,at,pace:stats.pace,litresPerLap:stats.fuel,samples:stats.laps,
+    return {track,...trackName?{trackName}:{},car,at,pace:stats.pace,litresPerLap:stats.fuel,samples:stats.laps,
       source:recent.every(l=>l.src===src) ? src : 'mixed'};
   });
 }

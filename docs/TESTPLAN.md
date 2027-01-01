@@ -57,7 +57,7 @@ Lokaler Nachweis 17.12.2026: Basis 207 Tests. Nach Teilplan 1 bestanden 213 Test
 
 Nur Testkonten, isoliertes Profil und lokale Bindungen verwenden. [Entwicklungsstand und Rundgang](PLANNER.md). Für den Test mit echten Konten ist eine separate Freigabe erforderlich.
 
-- [ ] Discord simulieren. Fremder oder wiederverwendeter Anmeldezustand scheitert. Ausschließlich der konfigurierte Administrator kann ein Team anlegen.
+- [ ] Discord simulieren. Fremder oder wiederverwendeter Anmeldezustand scheitert. Jede angemeldete Person kann bis zu zehn Teams anlegen (danach 429).
 - [ ] Mit zwei Mandanten und wiederholtem Beitritt testen. Widerruf, Linkrotation, Rechte nach einem Verbindungsabbruch und Sperre des alten Links prüfen.
 - [ ] Desktop koppeln und entkoppeln. Kein dauerhafter Schlüssel in URL, Logs oder Renderer. Gerätefreigabe nach zwei Minuten ungültig.
 - [ ] Teamexport ohne fremde Kontokennungen und Tokens. Löschung bei Verbindungsabbruch wiederholen. Keine doppelte Wirkung.

@@ -13,7 +13,8 @@ import { races } from './catalog';
 import { authenticate, hash } from './auth';
 import { raceRequest, type RaceSql } from './catalog';
 import { members, type MemberEnv } from './members';
-import { protocol, commitRemoval, type Removal } from './pilot';
+import { protocol, commitRemoval, liveTeam, type Removal } from './pilot';
+import { currentStart } from './devices';
 import { Relay, type Checkpoint } from './relay';
 
 /** Paired desktops (Pitwall) act only on the active race, with the same commands as Web and phone except planning setup. */
@@ -50,6 +51,8 @@ interface TeamState {
 
 export class TeamObject {
   private relay!: Relay;
+  /** The team this object belongs to, learned from the first team request and kept in storage. */
+  private teamId?: string;
   private armed?: number;
   /** A read carried a race on. Its reminders need a new alarm. */
   private moved = false;
@@ -64,13 +67,22 @@ export class TeamObject {
         if(armed==null||armed>next)await state.storage!.setAlarm(Math.ceil(next));
       }
     });
-    if (env?.PILOT_TEAM_ID) state.blockConcurrencyWhile!(async () => {
+    if (env?.PILOT_CAR_ENTRY_ID && state.blockConcurrencyWhile) state.blockConcurrencyWhile(async () => {
+      const stored: unknown = await state.storage!.get('team-id');
+      this.teamId = typeof stored === 'string' ? stored : env.PILOT_TEAM_ID;
+      if (liveTeam(env, this.teamId)) await this.restore(env, this.teamId!);
+    });
+  }
+
+  private async restore(env: MemberEnv, teamId: string) {
+    const state = this.state;
+    {
       const saved = await state.storage!.get('relay:' + env.PILOT_CAR_ENTRY_ID);
       const sockets = (state.getWebSockets() as Socket[]).filter(s=>!s.deserializeAttachment()?.planner);
       let gap: Socket | undefined;
       const live = sockets.filter(socket => {
         const a = socket.deserializeAttachment();
-        if (!a || a.revoked || a.carEntryId !== env.PILOT_CAR_ENTRY_ID || a.actor.teamId !== env.PILOT_TEAM_ID) {
+        if (!a || a.revoked || a.carEntryId !== env.PILOT_CAR_ENTRY_ID || a.actor.teamId !== teamId) {
           socket.close(4003,'revoked');
           return false;
         }
@@ -96,7 +108,7 @@ export class TeamObject {
         saved.seq = -1;
         saved.epoch++;
       }
-      this.relay = new Relay(env.PILOT_TEAM_ID!, saved);
+      this.relay = new Relay(teamId, saved);
       this.relay.expire(this.now());
       for (const socket of live) {
         const a = socket.deserializeAttachment();
@@ -120,7 +132,7 @@ export class TeamObject {
         }
         await this.persist();
       }
-    });
+    }
   }
 
   private attach(socket: Socket, sendSnapshot = true) {
@@ -231,6 +243,11 @@ export class TeamObject {
   async fetch(req: Request) {
     this.relay?.count(this.now(), false);
     const path = new URL(req.url).pathname;
+    const team = /^\/api\/v1\/teams\/([^/]+)\//.exec(path)?.[1];
+    if (team && !this.teamId && this.state.storage) {
+      this.teamId = decodeURIComponent(team);
+      await this.state.storage.put('team-id', this.teamId as unknown as Checkpoint);
+    }
     if(path==='/export'&&req.method==='GET'){
       const sql=this.state.storage?.sql;
       return Response.json(sql?exportRecords(sql,this.now()):{plans:[]});
@@ -245,8 +262,11 @@ export class TeamObject {
       return this.state.blockConcurrencyWhile!(() => rosterRequest(req,this.env!,this.state.storage!.sql!,this.plans().recheck).then(res=>this.changed(req,res)).finally(()=>this.arm()));
     if (/^\/api\/v1\/teams\/[^/]+\/races$/.test(path))
       return this.state.blockConcurrencyWhile!(() => raceRequest(req,this.env!,this.state.storage!.sql!).then(res=>this.changed(req,res)));
-    if (req.method === 'GET' && this.env?.PILOT_TEAM_ID && path === '/api/v1/teams/' + this.env.PILOT_TEAM_ID + '/stream')
-      return this.state.blockConcurrencyWhile!(() => this.upgrade(req,this.env!));
+    if (req.method === 'GET' && this.env && liveTeam(this.env, this.teamId) && path === '/api/v1/teams/' + encodeURIComponent(this.teamId!) + '/stream')
+      return this.state.blockConcurrencyWhile!(async () => {
+        if (!this.relay) await this.restore(this.env!, this.teamId!);
+        return this.upgrade(req,this.env!,this.teamId!);
+      });
     if (req.method === 'POST' && path === '/remove') {
       const change = await req.json() as Removal;
       return this.state.blockConcurrencyWhile!(async () => {
@@ -287,13 +307,16 @@ export class TeamObject {
     return this.state.blockConcurrencyWhile ? this.state.blockConcurrencyWhile(revoke) : revoke();
   }
 
-  private async upgrade(req: Request, env: MemberEnv) {
+  private async upgrade(req: Request, env: MemberEnv, teamId: string) {
     const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);
     if (!bearer) return new Response(null, {status:401});
     const row = await env.DB.prepare(`SELECT deviceId,userId,memberId,role,teamId
       FROM devices JOIN members USING(userId) WHERE tokenHash=? AND teamId=?`)
-      .bind(await hash(bearer[1]!), env.PILOT_TEAM_ID).first<Actor & { deviceId:string }>();
-    if (!row || !await members(env).authorize(row,env.PILOT_TEAM_ID!)) return new Response(null,{status:403});
+      .bind(await hash(bearer[1]!), teamId).first<Actor & { deviceId:string }>();
+    if (!row || !await members(env).authorize(row,teamId)) return new Response(null,{status:403});
+    // A driver entered for a running start sends to that start's team only.
+    const running = await currentStart(env, row.userId, this.now());
+    if (running && running.teamId !== teamId) return new Response(null,{status:409});
     const {deviceId,...actor} = row;
     const [client,socket] = new WebSocketPair();
     const sourceId = crypto.randomUUID(), carEntryId = env.PILOT_CAR_ENTRY_ID!;
@@ -307,7 +330,7 @@ export class TeamObject {
 
   async webSocketMessage(socket: Socket, bytes: ArrayBuffer | string) {
     const a = socket.deserializeAttachment();
-    if (!a || a.planner || a.revoked || a.actor.teamId !== this.env?.PILOT_TEAM_ID || a.carEntryId !== this.env?.PILOT_CAR_ENTRY_ID) return;
+    if (!a || a.planner || a.revoked || !this.teamId || a.actor.teamId !== this.teamId || a.carEntryId !== this.env?.PILOT_CAR_ENTRY_ID) return;
     const now = this.now();
     const counted = this.relay.count(now, true, {
       requests: Number(this.env?.PILOT_OTHER_REQUESTS),

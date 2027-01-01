@@ -92,33 +92,37 @@ export async function syncCatalog(env: MemberEnv) {
 }
 
 export interface RaceSql {
-  exec(query:string,...params:string[]): Iterable<{payload:string; carEntryId:string}>;
+  exec(query:string,...params:string[]): Iterable<{payload:string; carEntryId:string; model?:string|null}>;
 }
 
 export function races(env: MemberEnv, sql: RaceSql) {
   sql.exec('CREATE TABLE IF NOT EXISTS races(slotId TEXT PRIMARY KEY, payload TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS entries(slotId TEXT, carEntryId TEXT, PRIMARY KEY(slotId,carEntryId))');
+  // The car model (iRacing folder name, e.g. porsche992rgt3) an entry drives.
+  sql.exec('CREATE TABLE IF NOT EXISTS entry_models(slotId TEXT, carEntryId TEXT, model TEXT NOT NULL, PRIMARY KEY(slotId,carEntryId))');
 
-  async function copyRace(actor: Actor, slotId: string, carEntryId = 'first'): Promise<EntryKey> {
+  async function copyRace(actor: Actor, slotId: string, carEntryId = 'first', model?: unknown): Promise<EntryKey> {
     if (actor.role !== 'chief') throw new Response(null,{status:403});
     if (!label(slotId) || !label(carEntryId)) throw invalid();
+    if (model !== undefined && (typeof model !== 'string' || !/^[a-z0-9_]{1,64}$/.test(model))) throw invalid();
     const race = await current(env,slotId);
     if (!race || !eligible(race)) throw invalid();
     // Further vehicles share the same frozen parameters, even after a source correction.
     sql.exec('INSERT OR IGNORE INTO races VALUES (?,?)',slotId,JSON.stringify(race));
     sql.exec('INSERT OR IGNORE INTO entries VALUES (?,?)',slotId,carEntryId);
+    if (model) sql.exec('INSERT OR REPLACE INTO entry_models VALUES (?,?,?)',slotId,carEntryId,model);
     return {teamId:actor.teamId,eventId:race.eventId,slotId,carEntryId};
   }
 
   async function list(teamId:string) {
-    const rows = [...sql.exec('SELECT payload,carEntryId FROM races JOIN entries USING(slotId)')];
-    const copies = rows.map(({payload,carEntryId}) => ({race:JSON.parse(payload) as Published,carEntryId}));
+    const rows = [...sql.exec('SELECT payload,carEntryId,model FROM races JOIN entries USING(slotId) LEFT JOIN entry_models USING(slotId,carEntryId)')];
+    const copies = rows.map(({payload,carEntryId,model}) => ({race:JSON.parse(payload) as Published,carEntryId,model}));
     const catalog = await lookup(env,copies.map(x=>x.race.slotId));
-    return copies.map(({race,carEntryId}) => {
+    return copies.map(({race,carEntryId,model}) => {
       const {slotId,eventId} = race;
       const latest = catalog.get(slotId);
       const correction = latest && content(latest) !== content(race) ? latest : null;
-      return {key:{teamId,eventId,slotId,carEntryId},race,correction};
+      return {key:{teamId,eventId,slotId,carEntryId},race,correction,...model?{model}:{}};
     });
   }
   return {copyRace,list};
@@ -129,10 +133,10 @@ export async function raceRequest(req: Request, env: MemberEnv, sql: RaceSql) {
   if (!actor) return new Response(null,{status:403});
   const store = races(env,sql);
   if (req.method === 'GET') return Response.json(await store.list(actor.teamId));
-  const body = await req.json().catch(()=>null) as Partial<EntryKey> | null;
+  const body = await req.json().catch(()=>null) as Partial<EntryKey> & {model?:unknown} | null;
   if (!body?.slotId) return invalid();
   try {
-    return Response.json(await store.copyRace(actor,body.slotId,body.carEntryId));
+    return Response.json(await store.copyRace(actor,body.slotId,body.carEntryId,body.model));
   } catch (e) {
     if (e instanceof Response) return e;
     throw e;

@@ -2,22 +2,32 @@ import { hash, identity, validWrite, type Actor } from './auth';
 import { time, uuid, type Env } from './env';
 
 import type { MemberEnv } from './members';
+import { liveTeam } from './pilot';
 
 // Route pilot device deletion through the same object that serializes upgrades.
 // No successful deletion can race an in-flight handshake or leave its socket open.
 async function remove(env: MemberEnv, sql: string, ...args: string[]) {
-  const match = await env.DB.prepare('SELECT deviceId FROM devices WHERE ' + sql).bind(...args)
-    .first<{ deviceId: string }>();
+  const match = await env.DB.prepare('SELECT deviceId,userId FROM devices WHERE ' + sql).bind(...args)
+    .first<{ deviceId: string; userId: string | null }>();
   if (!match) return status(204);
-  if (env.PILOT_TEAM_ID) {
-    const result = await env.TEAMS?.getByName(env.PILOT_TEAM_ID).fetch(
+  const teams = (await env.DB.prepare('SELECT teamId FROM members WHERE userId=?').bind(match.userId).all<{ teamId: string }>())
+    .results.map(r => r.teamId).filter(team => liveTeam(env, team));
+  for (const team of teams) {
+    const result = await env.TEAMS?.getByName(team).fetch(
       new Request('https://team/device', { method:'POST', body:match.deviceId }));
-    return status(result?.ok ? 204 : 503);
+    if (!result?.ok) return status(503);
   }
   await env.DB.prepare('DELETE FROM devices WHERE deviceId=?').bind(match.deviceId).run();
   return status(204);
 }
 export {deviceActor} from './auth';
+
+export function currentStart(env: MemberEnv, userId: string, now: number) {
+  return env.DB.prepare(`SELECT s.teamId,t.name AS teamName,s.slotId FROM starts s JOIN teams t USING(teamId)
+    JOIN members m ON m.teamId=s.teamId AND m.userId=s.userId
+    WHERE s.userId=? AND s.startMs-3600000<=? AND s.endMs>=? ORDER BY s.startMs LIMIT 1`)
+    .bind(userId, now, now).first<{ teamId: string; teamName: string; slotId: string }>();
+}
 
 /** Pairings waiting for approval at the same time. Each one expires after two minutes. */
 const PENDING = 10;
@@ -36,6 +46,14 @@ export async function devices(req: Request, env: MemberEnv, op: string) {
     if (!rows.results.length && !await db.prepare('SELECT deviceId FROM devices WHERE tokenHash=?').bind(digest).first())
       return status(401);
     return json(rows.results);
+  }
+  if (op === 'live') {
+    // The team of the start this PC's driver takes part in, from an hour before it until its end.
+    const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);
+    if (!bearer) return status(401);
+    const device = await db.prepare('SELECT userId FROM devices WHERE tokenHash=?').bind(await hash(bearer[1]!)).first<{ userId: string | null }>();
+    if (!device) return status(401);
+    return json(await currentStart(env, device.userId ?? '', time(env)) ?? {});
   }
   if (op === 'unlink') {
     const bearer = req.headers.get('authorization')?.match(/^Bearer (\S+)$/);

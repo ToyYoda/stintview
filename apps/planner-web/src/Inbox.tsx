@@ -19,8 +19,8 @@ export function Offline({view,t}:{view:View;t:Translate}){
     </section>)}
   </div>;
 }
-export function Inbox({teamId,pushKey,t,select,names,checked}:{teamId:string;pushKey?:string;t:Translate;
-  select:(slot:string)=>void;names:Map<string,string>;checked:number}){
+export function Inbox({teamId,pushKey,t,select,names,checked,onUnread}:{teamId:string;pushKey?:string;t:Translate;
+  select:(slot:string)=>void;names:Map<string,string>;checked:number;onUnread?:(count:number)=>void}){
   const [items,set]=useState<Mail[]>([]);
   const [status,message]=useState<Mobile>();
   const [error,fail]=useState(false);
@@ -58,8 +58,9 @@ export function Inbox({teamId,pushKey,t,select,names,checked}:{teamId:string;pus
       message(enabled?'enabled':'disabled');
     }catch{message('unavailable')}finally{wait(false)}
   }
-  return <details id="inbox" open>
-    <summary>{m('inbox')} · {items.filter(n=>!n.seen).length}</summary>
+  const unread=items.filter(n=>!n.seen).length;
+  useEffect(()=>onUnread?.(unread),[unread]);
+  return <section id="inbox">
     {pushKey&&'PushManager' in window&&'serviceWorker' in navigator?<div className="row">
       <button disabled={busy} onClick={()=>change(true)}>{m('enable')}</button>
       <button disabled={busy} onClick={()=>change(false)}>{m('disable')}</button>
@@ -70,7 +71,7 @@ export function Inbox({teamId,pushKey,t,select,names,checked}:{teamId:string;pus
       <b>{m(n.type)} · {n.key.carEntryId==='first'?t('first'):n.key.carEntryId}</b>
       <p>{names.get(n.memberId)} · {date(n.start)} · {m(n.delivery)}</p>
       <div className="row">{n.seen?m('read'):<button onClick={()=>request(base+'/reminders',{id:n.id}).then(()=>load(true),()=>fail(true))}>{m('mark')}</button>}
-      <button onClick={()=>{select(n.key.slotId);document.querySelector('#calendar')?.scrollIntoView()}}>{m('plan')}</button></div>
+      <button onClick={()=>select(n.key.slotId)}>{m('plan')}</button></div>
     </section>)}
-  </details>;
+  </section>;
 }

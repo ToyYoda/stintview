@@ -39,14 +39,7 @@ for (const file of readdirSync(path.join(root, 'migrations')).filter(name => nam
   await db.batch([...parts.map(part => db.prepare(part)), db.prepare('INSERT INTO applied_migrations VALUES (?)').bind(file)]);
   console.log('Migration', file);
 }
-// The live relay serves one team. With a single team there is nothing to configure.
-if (!bindings.PILOT_TEAM_ID) {
-  const teams = (await db.prepare('SELECT teamId FROM teams LIMIT 2').all()).results;
-  if (teams.length === 1) {
-    bindings.PILOT_TEAM_ID = teams[0].teamId;
-    await mf.setOptions(options);
-  } else console.log(teams.length ? 'Several teams: set PILOT_TEAM_ID for live telemetry.' : 'No team yet: restart once after creating it.');
-}
+// Every team gets live telemetry; a driver's PC sends to the team of the start he is entered for.
 const inner = await mf.ready;
 
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png',

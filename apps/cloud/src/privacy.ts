@@ -15,7 +15,7 @@ export function privacy(env: MemberEnv) {
 
   async function self(userId: string) {
     const [account, memberships, devices, former, bans, training] = await db.batch([
-      db.prepare('SELECT userId,discordId,name FROM users LEFT JOIN user_names USING(userId) WHERE userId=?').bind(userId),
+      db.prepare('SELECT userId,discordId,name,displayName,iracingName FROM users LEFT JOIN user_names USING(userId) LEFT JOIN user_profiles USING(userId) WHERE userId=?').bind(userId),
       db.prepare('SELECT memberId,teamId,role FROM members WHERE userId=?').bind(userId),
       db.prepare('SELECT deviceId FROM devices WHERE userId=? AND tokenHash IS NOT NULL').bind(userId),
       db.prepare('SELECT memberId,teamId FROM former_members WHERE userId=?').bind(userId),

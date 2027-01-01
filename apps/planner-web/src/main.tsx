@@ -4,6 +4,7 @@ import {mobileWords} from './i18n';
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Calendar} from './Calendar';
+import {Home} from './Home';
 import {forget,refusal,request,type Session,type Team} from './api';
 import {words} from './i18n';
 import './app.css';
@@ -15,7 +16,15 @@ for(const key of ['invite','pair']){
   if(value)sessionStorage.setItem(key,value);
 }
 if(fragment.has('inbox'))sessionStorage.setItem('open','inbox');
-if(location.hash)history.replaceState(null,'','/');
+if(['invite','pair','inbox'].some(key=>fragment.has(key)))history.replaceState(null,'','/');
+/** Pages: #/ start page, #/team/<id> team page, #/team/<id>/race/<slot> one start of the team. */
+function route(){
+  const match=/^#\/team\/([^/]+)(?:\/race\/([^/]+))?/.exec(location.hash);
+  return {teamId:match?decodeURIComponent(match[1]!):'',slot:match?.[2]?decodeURIComponent(match[2]):''};
+}
+export const go=(teamId?:string,slot?:string)=>{
+  location.hash=teamId?'#/team/'+encodeURIComponent(teamId)+(slot?'/race/'+encodeURIComponent(slot):''):'#/';
+};
 
 function App(){
   const [lang,setLang]=useState<'de'|'en'>(localStorage.getItem('language')==='en'?'en':'de');
@@ -32,14 +41,19 @@ function App(){
   const [session,setSession]=useState<Session|null>();
   const [cached,show]=useState<View|null>(null);
   function expire(){
-    forget();clearView();show(null);setTeams([]);select('');setSession(null);
+    forget();clearView();show(null);setTeams([]);setSession(null);
   }
   const [teams,setTeams]=useState<Team[]>([]);
-  const [selected,select]=useState('');
+  const [place,move]=useState(route);
+  useEffect(()=>{
+    const changed=()=>move(route());
+    window.addEventListener('hashchange',changed);
+    return ()=>window.removeEventListener('hashchange',changed);
+  },[]);
   const [pending,setPending]=useState(false);
   const [status,setStatus]=useState<'error'|'ok'|'transferFirst'>();
   const [revision,refresh]=useState(0);
-  const teamId=selected||teams[0]?.teamId;
+  const team=teams.find(x=>x.teamId===place.teamId);
 
   async function perform(action:()=>Promise<void>,silent=false){
     setPending(true);
@@ -58,7 +72,6 @@ function App(){
       if(localStorage.getItem('planner-owner')!==account.userId)clearView();
       const list=await request<Team[]>('/teams');
       if(list.length)identify(account.userId,list.map(team=>team.teamId));else clearView();
-      select(old=>list.some(team=>team.teamId===old)?old:'');
       show(null);setSession(account);setTeams(list);
     }catch(error){
       if(error instanceof TypeError){
@@ -111,24 +124,14 @@ function App(){
           })}>{t(key==='invite'?'join':'pair')}</button>
           <button onClick={()=>{sessionStorage.removeItem(key);refresh(n=>n+1)}}>{t('cancel')}</button>
         </section>)}
-        {session.admin&&<details>
-          <summary>{t('create')}</summary>
-          <form className="row" onSubmit={e=>{
-            e.preventDefault();
-            const name=new FormData(e.currentTarget).get('name');
-            perform(async()=>{
-              const result=await request<{teamId:string}>('/teams',{name});
-              await load();
-              select(result.teamId);
-            });
-          }}>
-            <label>{t('team')}<input name="name" required maxLength={100}/></label>
-            <button>{t('create')}</button>
-          </form>
-        </details>}
-        <nav>{teams.map(team=><button key={team.teamId} aria-pressed={team.teamId===teamId}
-          onClick={()=>select(team.teamId)}>{team.name}</button>)}</nav>
-        {teamId?<Calendar userId={session.userId} pushKey={session.pushKey} key={teamId+':'+revision} teamId={teamId} admin={session.admin} onExpired={()=>{setStatus(undefined);expire()}} t={t}/>:<p>{t('waiting')}</p>}
+        {team?<>
+          <nav className="crumbs"><button onClick={()=>go()}>← {t('backTeams')}</button>
+            <b>{team.name}</b><small>{t(team.role)}</small></nav>
+          <Calendar userId={session.userId} pushKey={session.pushKey} key={team.teamId+':'+revision} teamId={team.teamId}
+            slot={place.slot} go={slot=>go(team.teamId,slot)} onExpired={()=>{setStatus(undefined);expire()}} t={t}/>
+        </>:<Home session={session} teams={teams} t={t} perform={perform} open={id=>go(id)}
+          save={async profile=>{await request('/profile',profile);await load()}}
+          create={async name=>{const result=await request<{teamId:string}>('/teams',{name});await load();go(result.teamId)}}/>}
       </fieldset>}
   </>;
 }

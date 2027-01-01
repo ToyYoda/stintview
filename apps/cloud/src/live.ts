@@ -16,7 +16,7 @@ export function activate(s:Snapshot,race:{startMs:number;durationSec:number},ses
   const progress={index:0,finishMs,pitSeconds:plannedStop(s.settings),stops:[]};
   if(session===null)s.race={...progress,startMs:s.serverMs};
   else{
-    if(!sample||!session||!same(session,sample.session)||session.track!==s.settings.track||session.car!==s.settings.car)return false;
+    if(!sample||!session||!same(session,sample.session)||(s.settings.track&&session.track!==s.settings.track)||(s.settings.car&&session.car!==s.settings.car))return false;
     try{s.race={...progress,binding:bind(s.key,sample.session),last:s.serverMs>=race.startMs?sample:undefined}}catch{return false}
   }
   if(session===null){

@@ -18,7 +18,7 @@ test('retryDeletion', async ({ onTestFinished }) => {
     rmSync(dir, { recursive: true, maxRetries: 3 });
   });
   const DB = await mf.getD1Database('DB');
-  for (const migration of ['0001_identity', '0002_members','0003_devices','0004_cleanup','0006_training','0007_push','0008_names']) {
+  for (const migration of ['0001_identity', '0002_members','0003_devices','0004_cleanup','0006_training','0007_push','0008_names','0009_starts','0010_profiles','0011_tracks']) {
     const sql = readFileSync(new URL('../migrations/' + migration + '.sql', import.meta.url), 'utf8');
     for (const stmt of sql.split(';').filter(s => s.trim())) await DB.prepare(stmt).run();
   }
@@ -56,6 +56,11 @@ test('retryDeletion', async ({ onTestFinished }) => {
   expect((await upload('a',1)).status).toBe(204);
   expect((await upload('b',1)).status).toBe(204);
   expect((await upload('c',1)).status).toBe(403);
+  // The layout name teaches the server the TrackID, so the planner can find it from the race list.
+  const named = await fetch(new Request(env.ORIGIN+'/api/v1/teams/b/training',{method:'POST',headers:{Authorization:'Bearer secret'},
+    body:JSON.stringify({track:1,trackName:'Circuit Paul Ricard – Grand Prix',car:2,pace:120,litresPerLap:null,samples:4,source:'ibt',at:2})}),env);
+  expect(named.status).toBe(204);
+  await expect((await get('tracks')).json()).resolves.toContainEqual({name:'circuit paul ricard|grand prix',trackId:1});
   expect((await get('teams/c/training')).status).toBe(403);
   expect((await fetch(new Request(env.ORIGIN+'/api/v1/teams/a/training'),env)).status).toBe(401);
   await expect((await get('teams/a/training')).json()).resolves.toMatchObject([{memberId:'one',samples:4}]);
